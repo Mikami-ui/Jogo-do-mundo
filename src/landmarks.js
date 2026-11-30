@@ -16,6 +16,8 @@ const sph = (g, r, x, y, z, hex, sy = 1) => { const m = new THREE.Mesh(new THREE
 
 function cristo() {
   const g = new THREE.Group(), c = 0xc9cabf;
+  box(g, 10, 60, 10, 0, -60, 0, 0x7d7c74);           // base de pedra até o chão (o morro é íngreme)
+  box(g, 15, 1.2, 15, 0, -1.2, 0, 0x9a988f);           // plataforma
   box(g, 6, 8, 6, 0, 0, 0, 0x8d8e88);
   cyl(g, 3.2, 1.9, 20, 0, 8, 0, c, 10);           // túnica
   box(g, 28, 2.1, 2.2, 0, 24.2, 0, c);            // braços abertos
@@ -136,7 +138,7 @@ function eye() {
 }
 
 export const LANDMARKS = [
-  { id: 'cristo', foot: 4, peak: 180, name: 'Cristo Redentor', lat: -22.95192, lon: -43.21049, r: 25, rot: 15, build: cristo },
+  { id: 'cristo', foot: 5, top: true, name: 'Cristo Redentor', lat: -22.95192, lon: -43.21049, r: 25, rot: 15, build: cristo },
   { id: 'eiffel', foot: 55, name: 'Torre Eiffel', lat: 48.85837, lon: 2.29448, r: 75, rot: 45, build: eiffel },
   { id: 'liberdade', foot: 20, name: 'Estátua da Liberdade', lat: 40.68925, lon: -74.0445, r: 60, rot: -45, build: liberty },
   { id: 'bigben', foot: 7, name: 'Big Ben', lat: 51.50073, lon: -0.12463, r: 18, rot: 10, build: bigben },
@@ -237,7 +239,8 @@ export class Landmarks {
     }
     const g0 = T.heightAt(p.x, p.z); if (!g0.ok) return null;
     let h = g0.h;
-    for (const fr of [0.5, 1]) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, g = T.heightAt(p.x + Math.cos(a) * it.foot * fr, p.z + Math.sin(a) * it.foot * fr); if (g.ok) h = Math.min(h, g.h); }
+    // em cume (top): assenta no ponto mais alto (a base de pedra desce até o chão); senão, no mais baixo
+    for (const fr of [0.5, 1]) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, g = T.heightAt(p.x + Math.cos(a) * it.foot * fr, p.z + Math.sin(a) * it.foot * fr); if (g.ok) h = it.top ? Math.max(h, g.h) : Math.min(h, g.h); }
     return { h, z: g0.z };
   }
   // colisores do monumento (caixas orientadas) no sistema de colisão do jogo

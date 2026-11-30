@@ -26,25 +26,25 @@ const $ = (id) => document.getElementById(id);
 
 // ---------------- lugares ----------------
 const PLACES = [
-  { n: 'Chamonix-Mont-Blanc', s: 'Alpes franceses, aos pés do Mont Blanc', lat: 45.905, lon: 6.86, alt: 1900, hd: 205, tag: 'ALPES' },
-  { n: 'Rio de Janeiro', s: 'Cristo Redentor, Pão de Açúcar e as praias', lat: -22.93, lon: -43.235, alt: 650, hd: 110, tag: 'BRASIL' },
-  { n: 'Grand Canyon', s: 'Arizona, EUA — 1.800 m de cânion', lat: 36.07, lon: -112.16, alt: 2500, hd: 30, tag: 'EUA' },
-  { n: 'Monte Everest', s: 'Himalaia, o teto do mundo (8.849 m)', lat: 27.93, lon: 86.88, alt: 8000, hd: 20, tag: 'NEPAL' },
-  { n: 'Fiorde de Geiranger', s: 'Noruega — paredões e cachoeiras', lat: 62.11, lon: 7.08, alt: 900, hd: 120, tag: 'NORUEGA' },
-  { n: 'Yosemite', s: 'El Capitan e Half Dome', lat: 37.72, lon: -119.66, alt: 1900, hd: 75, tag: 'EUA' },
-  { n: 'Monte Fuji', s: 'Japão — o vulcão sagrado', lat: 35.29, lon: 138.68, alt: 3600, hd: 45, tag: 'JAPÃO' },
-  { n: 'Torres del Paine', s: 'Patagônia chilena', lat: -51.0, lon: -73.0, alt: 1700, hd: 10, tag: 'CHILE' },
-  { n: 'Machu Picchu', s: 'Andes peruanos', lat: -13.17, lon: -72.535, alt: 2700, hd: 300, tag: 'PERU' },
-  { n: 'Dolomitas', s: 'Tre Cime di Lavaredo, Itália', lat: 46.6, lon: 12.27, alt: 2600, hd: 60, tag: 'ITÁLIA' },
-  { n: 'Nova York', s: 'Manhattan e o Central Park', lat: 40.70, lon: -74.02, alt: 450, hd: 25, tag: 'EUA' },
-  { n: 'Lençóis Maranhenses', s: 'Dunas e lagoas no Maranhão', lat: -2.53, lon: -43.12, alt: 400, hd: 90, tag: 'BRASIL' },
-  { n: 'Islândia — Landmannalaugar', s: 'Montanhas coloridas e vulcões', lat: 63.99, lon: -19.06, alt: 1300, hd: 160, tag: 'ISLÂNDIA' },
-  { n: 'Dubai', s: 'Burj Khalifa e o deserto', lat: 25.18, lon: 55.24, alt: 700, hd: 60, tag: 'EAU' },
-  { n: 'Kilimanjaro', s: 'O teto da África', lat: -3.13, lon: 37.30, alt: 6200, hd: 0, tag: 'TANZÂNIA' },
-  { n: 'Paris', s: 'Torre Eiffel, o Sena e os bulevares', lat: 48.845, lon: 2.277, alt: 420, hd: 50, tag: 'FRANÇA' },
-  { n: 'Londres', s: 'Big Ben, London Eye e o Tâmisa', lat: 51.492, lon: -0.135, alt: 380, hd: 40, tag: 'REINO UNIDO' },
-  { n: 'Pirâmides de Gizé', s: 'Quéops, Quéfren e Miquerinos', lat: 29.962, lon: 31.118, alt: 420, hd: 40, tag: 'EGITO' },
-  { n: 'Tóquio', s: 'A maior metrópole do mundo', lat: 35.69, lon: 139.79, alt: 600, hd: 45, tag: 'JAPÃO' },
+  { n: 'Chamonix-Mont-Blanc', s: 'Alpes franceses, de frente para o Mont Blanc', lat: 45.931, lon: 6.877, alt: 1700, tgt: [45.8327, 6.8652, 0], tag: 'ALPES' },
+  { n: 'Rio de Janeiro', s: 'Baía de Botafogo e o Pão de Açúcar', lat: -22.937, lon: -43.181, alt: 450, tgt: [-22.9495, -43.1562, 0], tag: 'BRASIL' },
+  { n: 'Grand Canyon', s: 'Arizona, EUA — 1.800 m de cânion', lat: 36.050, lon: -112.110, alt: 2500, tgt: [36.095, -112.100, -300], tag: 'EUA' },
+  { n: 'Monte Everest', s: 'Himalaia, o teto do mundo (8.849 m)', lat: 27.955, lon: 86.860, alt: 7600, tgt: [27.9881, 86.9252, 0], tag: 'NEPAL' },
+  { n: 'Fiorde de Geiranger', s: 'Noruega — paredões e cachoeiras', lat: 62.112, lon: 7.020, alt: 700, tgt: [62.1006, 7.2059, 0], tag: 'NORUEGA' },
+  { n: 'Yosemite', s: 'El Capitan e Half Dome', lat: 37.7155, lon: -119.677, alt: 1650, tgt: [37.7460, -119.5333, 0], tag: 'EUA' },
+  { n: 'Monte Fuji', s: 'Japão — o vulcão sagrado', lat: 35.300, lon: 138.670, alt: 3300, tgt: [35.3628, 138.7308, 0], tag: 'JAPÃO' },
+  { n: 'Torres del Paine', s: 'Patagônia chilena', lat: -51.000, lon: -72.960, alt: 1600, tgt: [-50.9423, -72.9606, 0], tag: 'CHILE' },
+  { n: 'Machu Picchu', s: 'Andes peruanos', lat: -13.172, lon: -72.537, alt: 2750, tgt: [-13.1643, -72.5450, 0], tag: 'PERU' },
+  { n: 'Dolomitas', s: 'Tre Cime di Lavaredo, Itália', lat: 46.600, lon: 12.270, alt: 2700, tgt: [46.6178, 12.2954, 0], tag: 'ITÁLIA' },
+  { n: 'Nova York', s: 'Manhattan e o Central Park', lat: 40.752, lon: -73.988, alt: 420, tgt: [40.7828, -73.9654, 0], tag: 'EUA' },
+  { n: 'Lençóis Maranhenses', s: 'Dunas e lagoas no Maranhão', lat: -2.660, lon: -42.960, alt: 300, tgt: [-2.6833, -42.9380, 0], tag: 'BRASIL' },
+  { n: 'Islândia — Landmannalaugar', s: 'Montanhas coloridas e vulcões', lat: 64.000, lon: -19.050, alt: 1100, tgt: [63.9706, -19.0806, 0], tag: 'ISLÂNDIA' },
+  { n: 'Dubai', s: 'Burj Khalifa e o deserto', lat: 25.180, lon: 55.240, alt: 700, tgt: [25.1970, 55.2741, 400], tag: 'EAU' },
+  { n: 'Kilimanjaro', s: 'O teto da África', lat: -3.130, lon: 37.300, alt: 6200, tgt: [-3.0764, 37.3540, 0], tag: 'TANZÂNIA' },
+  { n: 'Paris', s: 'Torre Eiffel, o Sena e os bulevares', lat: 48.845, lon: 2.277, alt: 420, tgt: [48.8583, 2.2945, 150], tag: 'FRANÇA' },
+  { n: 'Londres', s: 'Big Ben, London Eye e o Tâmisa', lat: 51.492, lon: -0.135, alt: 380, tgt: [51.5007, -0.1246, 50], tag: 'REINO UNIDO' },
+  { n: 'Pirâmides de Gizé', s: 'Quéops, Quéfren e Miquerinos', lat: 29.962, lon: 31.118, alt: 420, tgt: [29.9792, 31.1342, 70], tag: 'EGITO' },
+  { n: 'Tóquio', s: 'Tokyo Skytree e o rio Sumida', lat: 35.690, lon: 139.790, alt: 600, tgt: [35.7101, 139.8107, 300], tag: 'JAPÃO' },
   { n: 'Órbita da Terra', s: 'Comece a 400 km de altitude', lat: -12, lon: -48, alt: 400000, hd: 90, spd: 7600, tag: 'ESPAÇO' },
 ];
 
@@ -156,7 +156,7 @@ let weather = { ...WEATHER_PRESETS.clear, live: false };
 let liveWeather = null, wxPos = null, wxT = -1e9;
 let place = { name: '', sub: '' }, geoPos = null, geoT = -1e9, geoBusy = false;
 let atmoT = 0, lightningT = 5, flash = 0, exposure = 1;
-let arriving = false, arriveT = 0, spawnMin = 250;
+let arriving = false, arriveT = 0, spawnMin = 250, aimTarget = null;
 const env = { light: 1, humidity: 0.5, snowy: false, pr: 1 };
 const amb = [0.2, 0.25, 0.35], sunT = [1, 1, 1];
 
@@ -491,7 +491,7 @@ function renderChallenges() {
   $('ch-obj').innerHTML = `<div><b>${objectives.total}</b><small>Objetivos concluídos</small></div>` + Object.entries(OBJECTIVE_TYPES).map(([k, d]) => `<div><b>${objectives.counts[k] || 0}</b><small>${d.acao}</small></div>`).join('');
   const fe = $('ch-found'); fe.innerHTML = '';
   $('ch-found-n').textContent = `(${Object.keys(game.found).length}/${landmarks.items.length})`;
-  for (const L of landmarks.items) { const b = document.createElement('button'); b.textContent = (game.found[L.id] ? '✓ ' : '') + L.name; b.className = game.found[L.id] ? 'ok' : ''; b.title = 'Ir até lá'; b.onclick = () => go({ n: L.name, lat: L.lat - 0.007, lon: L.lon, alt: null, hd: 0 }); fe.appendChild(b); }
+  for (const L of landmarks.items) { const b = document.createElement('button'); b.textContent = (game.found[L.id] ? '✓ ' : '') + L.name; b.className = game.found[L.id] ? 'ok' : ''; b.title = 'Ir até lá'; b.onclick = () => go({ n: L.name, lat: L.lat - 0.007, lon: L.lon, alt: null, tgt: [L.lat, L.lon, 40] }); fe.appendChild(b); }
 }
 $('ch-rings').onclick = () => { if (playing) { game.startRings(); toggleMenu(false); } };
 $('ch-stop').onclick = () => { game.stop(); renderChallenges(); };
@@ -548,6 +548,8 @@ async function go(p) {
   player.x = 0; player.z = 0;
   player.y = p.alt ?? 1500;
   arriving = (p.alt ?? 1500) < 20000; arriveT = 0; spawnMin = p.alt == null ? 250 : 60;
+  aimTarget = p.tgt || null;
+  if (aimTarget) { const t = frame.toLocal(aimTarget[0], aimTarget[1]); p.hd = Math.atan2(t.x, -t.z) / DEG; }
   rig.yaw = (p.hd || 0) * DEG; rig.pitch = p.alt > 100000 ? -0.28 : -0.12;
   player.launch(rig.yaw, p.alt > 100000 ? 0 : -0.05, p.spd ?? 45);
   setBoost(S.boost ?? 1, true);
@@ -615,7 +617,16 @@ function tick() {
     arriveT += dt;
     terrain.needElev(player.x, player.z);
     const g = terrain.heightAt(player.x, player.z);
-    if ((g.ok && g.z >= 12) || arriveT > 25) { if (g.ok && player.y < g.h + spawnMin) player.y = g.h + spawnMin; arriving = false; }
+    if ((g.ok && g.z >= 12) || arriveT > 25) {
+      if (g.ok && player.y < g.h + spawnMin) player.y = g.h + spawnMin;
+      arriving = false;
+      if (aimTarget) { // mira o alvo (direção e inclinação)
+        const t = frame.toLocal(aimTarget[0], aimTarget[1]), dx = t.x - player.x, dz = t.z - player.z, d = Math.hypot(dx, dz), th = terrain.heightAt(t.x, t.z);
+        rig.yaw = Math.atan2(dx, -dz); player.yaw = rig.yaw;
+        if (th.ok) rig.pitch = clamp(Math.atan2(th.h + aimTarget[2] - player.y - 1, d), -0.6, 0.25);
+        aimTarget = null;
+      }
+    }
   } else if (playing && !menuOpen) { const n = dt > 0.04 ? 2 : 1; for (let i = 0; i < n; i++) player.update(dt / n, inp, terrain, world, rig); } // subpassos mantêm a física estável em aparelhos lentos
   for (const ev of player.events) {
     if (ev === 'boom') { sound.boom(); effects.boom(player, player.forward(fwdV)); rig.shake = 0.6; toast('Barreira do som!'); }
@@ -856,4 +867,4 @@ $('boot').textContent = 'Escolha um lugar para começar · versão ' + (typeof _
 loop();
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0);
-window.__jdm = { player, terrain, frame, go, G, S, setHour, rig, clouds, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
+window.__jdm = { player, terrain, frame, go, G, S, setHour, rig, clouds, PLACES, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
