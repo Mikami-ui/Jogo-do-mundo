@@ -142,7 +142,7 @@ export const LANDMARKS = [
   { id: 'eiffel', foot: 55, name: 'Torre Eiffel', lat: 48.85837, lon: 2.29448, r: 75, rot: 45, build: eiffel },
   { id: 'liberdade', foot: 20, name: 'Estátua da Liberdade', lat: 40.68925, lon: -74.0445, r: 60, rot: -45, build: liberty },
   { id: 'bigben', foot: 7, name: 'Big Ben', lat: 51.50073, lon: -0.12463, r: 18, rot: 10, build: bigben },
-  { id: 'eye', foot: 15, name: 'London Eye', lat: 51.50329, lon: -0.11955, r: 45, rot: 65, build: eye },
+  { id: 'eye', foot: 15, name: 'London Eye', lat: 51.50329, lon: -0.11955, r: 45, rot: -90, build: eye },
   { id: 'burj', foot: 28, name: 'Burj Khalifa', lat: 25.1972, lon: 55.27438, r: 70, rot: 0, build: burj },
   { id: 'quéops', foot: 115, name: 'Pirâmide de Quéops', lat: 29.97923, lon: 31.13423, r: 140, rot: 0, build: () => pyramid(230, 139) },
   { id: 'quéfren', foot: 107, name: 'Pirâmide de Quéfren', lat: 29.97611, lon: 31.13077, r: 130, rot: 0, build: () => pyramid(215, 136) },
