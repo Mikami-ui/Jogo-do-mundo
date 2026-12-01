@@ -161,7 +161,8 @@ let weather = { ...WEATHER_PRESETS.clear, live: false };
 let liveWeather = null, wxPos = null, wxT = -1e9;
 let place = { name: '', sub: '' }, geoPos = null, geoT = -1e9, geoBusy = false;
 let atmoT = 0, lightningT = 5, flash = 0, exposure = 1;
-let arriving = false, arriveT = 0, spawnMin = 250, aimTarget = null;
+let arriving = false, arriveT = 0, spawnMin = 250, aimTarget = null, relAlt = null;
+const LIFT = 0.18; // chegada olhando para o lugar: ele fica um pouco acima do meio da tela (o personagem não tapa)
 const env = { light: 1, humidity: 0.5, snowy: false, pr: 1 };
 const amb = [0.2, 0.25, 0.35], sunT = [1, 1, 1];
 
@@ -297,10 +298,27 @@ async function doSearch(q, out) {
     if (!r.length) out.innerHTML = '<button disabled>Nada encontrado.</button>';
     for (const p of r) {
       const b = document.createElement('button'); b.textContent = p.name;
-      b.onclick = () => go({ n: p.name.split(',')[0], lat: p.lat, lon: p.lon, alt: null, hd: 0 });
+      b.onclick = () => go(placeView(p));
       out.appendChild(b);
     }
   } catch (e) { out.innerHTML = '<button disabled>Não foi possível buscar agora.</button>'; }
+}
+// chegada olhando para o lugar (busca e "Ir até lá"): a câmera fica a v.dist metros dele, do lado v.bearing
+// (rumo a partir do lugar), v.h metros acima do chão do lugar, parada no ar e já mirando nele (v.aim = altura mirada).
+// Antes a busca deixava o jogador 1,5 km bem em cima do ponto, olhando para o norte: o lugar ficava fora da tela
+// (ex.: "Estátua da Liberdade" mostrava só a cidade de Nova York em volta).
+function viewOf(n, lat, lon, v, s = '') {
+  const b = v.bearing * DEG, k = 111320;
+  return { n, s, lat: lat + (Math.cos(b) * v.dist) / k, lon: lon + (Math.sin(b) * v.dist) / (k * Math.cos(lat * DEG)), alt: null, rel: v.h, spd: 0, tgt: [lat, lon, v.aim] };
+}
+function placeView(p) {
+  const n = p.name.split(',')[0];
+  // monumento do jogo a menos de 400 m do resultado: chega na frente dele
+  for (const L of landmarks.major) if (Math.hypot((p.lat - L.lat) * 111320, (p.lon - L.lon) * 111320 * Math.cos(L.lat * DEG)) < 400) return viewOf(n, L.lat, L.lon, landmarks.view(L));
+  // outro lugar: a distância segue o tamanho dele no mapa (estátua ou prédio ~500 m, bairro ~1 km, cidade até 4 km)
+  let S = 0; if (p.bb && p.bb.length === 4) S = Math.hypot((p.bb[1] - p.bb[0]) * 111320, (p.bb[3] - p.bb[2]) * 111320 * Math.cos(p.lat * DEG));
+  const D = clamp(0.35 * (S || 0) + 400, 500, 4000);
+  return viewOf(n, p.lat, p.lon, { dist: D, h: 0.25 * D, aim: 0, bearing: p.lat >= 0 ? 180 : 0 });
 }
 renderPlaces($('places'), (p) => go(p));
 renderPlaces($('menu-places'), (p) => go(p));
@@ -508,7 +526,7 @@ function renderChallenges() {
   $('ch-obj').innerHTML = `<div><b>${objectives.total}</b><small>Objetivos concluídos</small></div>` + Object.entries(OBJECTIVE_TYPES).map(([k, d]) => `<div><b>${objectives.counts[k] || 0}</b><small>${d.acao}</small></div>`).join('');
   const fe = $('ch-found'); fe.innerHTML = '';
   $('ch-found-n').textContent = `(${Object.keys(game.found).length}/${landmarks.major.length})`;
-  for (const L of landmarks.major) { const b = document.createElement('button'); b.textContent = (game.found[L.id] ? '✓ ' : '') + L.name; b.className = game.found[L.id] ? 'ok' : ''; b.title = 'Ir até lá'; b.onclick = () => go({ n: L.name, lat: L.lat - 0.007, lon: L.lon, alt: null, tgt: [L.lat, L.lon, 40] }); fe.appendChild(b); }
+  for (const L of landmarks.major) { const b = document.createElement('button'); b.textContent = (game.found[L.id] ? '✓ ' : '') + L.name; b.className = game.found[L.id] ? 'ok' : ''; b.title = 'Ir até lá'; b.onclick = () => go(viewOf(L.name, L.lat, L.lon, landmarks.view(L))); fe.appendChild(b); }
 }
 $('ch-rings').onclick = () => { if (playing) { game.startRings(); toggleMenu(false); } };
 $('ch-stop').onclick = () => { game.stop(); renderChallenges(); };
@@ -564,7 +582,7 @@ async function go(p) {
   terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.cellKey = ''; game.stop(true);
   player.x = 0; player.z = 0;
   player.y = p.alt ?? 1500;
-  arriving = (p.alt ?? 1500) < 20000; arriveT = 0; spawnMin = p.alt == null ? 250 : 60;
+  arriving = (p.alt ?? 1500) < 20000; arriveT = 0; relAlt = p.rel ?? null; spawnMin = relAlt != null ? 40 : p.alt == null ? 250 : 60;
   aimTarget = p.tgt || null;
   if (aimTarget) { const t = frame.toLocal(aimTarget[0], aimTarget[1]); p.hd = Math.atan2(t.x, -t.z) / DEG; }
   rig.yaw = (p.hd || 0) * DEG; rig.pitch = p.alt > 100000 ? -0.28 : -0.12;
@@ -634,13 +652,25 @@ function tick() {
     arriveT += dt;
     terrain.needElev(player.x, player.z);
     const g = terrain.heightAt(player.x, player.z);
+    // chegada "olhando para o lugar": a altura conta a partir do chão do lugar, e a câmera já mira nele enquanto carrega
+    if (relAlt != null && aimTarget) {
+      const t = frame.toLocal(aimTarget[0], aimTarget[1]); terrain.needElev(t.x, t.z);
+      const th = terrain.heightAt(t.x, t.z);
+      if (th.ok) {
+        player.y = Math.max(g.ok ? g.h + spawnMin : -1e9, th.h + relAlt);
+        const dx = t.x - player.x, dz = t.z - player.z; rig.yaw = Math.atan2(dx, -dz); player.yaw = rig.yaw;
+        rig.pitch = clamp(Math.atan2(th.h + aimTarget[2] - player.y - 1, Math.hypot(dx, dz)) - LIFT, -0.6, 0.25);
+      }
+    }
     if ((g.ok && g.z >= 12) || arriveT > 25) {
       if (g.ok && player.y < g.h + spawnMin) player.y = g.h + spawnMin;
+      const lift = relAlt != null ? LIFT : 0;
+      if (relAlt != null) { const bd = world.buildingAt(player.x, player.z); if (bd && player.y < bd.top + 12) player.y = bd.top + 12; relAlt = null; } // nunca dentro de prédio alto
       arriving = false;
       if (aimTarget) { // mira o alvo (direção e inclinação)
         const t = frame.toLocal(aimTarget[0], aimTarget[1]), dx = t.x - player.x, dz = t.z - player.z, d = Math.hypot(dx, dz), th = terrain.heightAt(t.x, t.z);
         rig.yaw = Math.atan2(dx, -dz); player.yaw = rig.yaw;
-        if (th.ok) rig.pitch = clamp(Math.atan2(th.h + aimTarget[2] - player.y - 1, d), -0.6, 0.25);
+        if (th.ok) rig.pitch = clamp(Math.atan2(th.h + aimTarget[2] - player.y - 1, d) - lift, -0.6, 0.25);
         aimTarget = null;
       }
     }

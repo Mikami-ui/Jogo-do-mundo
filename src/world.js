@@ -246,7 +246,7 @@ export class World {
           // área especial de monumento: some (ilha, alto do morro) ou vira bloco de pedra (sítio arqueológico)
           const site = this.siteAt(bmx, bmy, k);
           if (site && (site.mode === 'limpa' || (ov && pr['@geometry_source'] && pr['@geometry_source'] !== 'OpenStreetMap'))) continue;
-          c.chunks[Math.min(CG - 1, Math.floor(cx / sizeL * CG)) + CG * Math.min(CG - 1, Math.floor(cz / sizeL * CG))].recs.push({ rings, area, h, minH, cx, cz, fc: hex2lin(pr.facade_color), rc: hex2lin(pr.roof_color), stone: site || null });
+          c.chunks[Math.min(CG - 1, Math.floor(cx / sizeL * CG)) + CG * Math.min(CG - 1, Math.floor(cz / sizeL * CG))].recs.push({ rings, area, h, minH, cx, cz, fc: hex2lin(pr.facade_color), rc: hex2lin(pr.roof_color), stone: site || null, det: !!(ov && pr['@geometry_source'] && pr['@geometry_source'] !== 'OpenStreetMap') }); // det: contorno detectado por satélite
         }
       }
     };

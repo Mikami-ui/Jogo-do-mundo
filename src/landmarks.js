@@ -153,11 +153,13 @@ function eye() {
 }
 
 export const LANDMARKS = [
-  { id: 'cristo', foot: 5, top: true, name: 'Cristo Redentor', lat: -22.95192, lon: -43.21049, r: 25, rot: 15, build: cristo },
+  // vb = de que lado a câmera chega para ver o monumento (rumo a partir dele: 0 norte, 90 leste): a frente dele,
+  // ou a roda/arco de frente e não de lado. Sem vb: do lado do sol (sul no hemisfério norte, norte no sul).
+  { id: 'cristo', foot: 5, top: true, name: 'Cristo Redentor', lat: -22.95192, lon: -43.21049, r: 25, rot: 15, vb: 15, build: cristo },    // olha para a Baía de Guanabara
   { id: 'eiffel', foot: 55, name: 'Torre Eiffel', lat: 48.85837, lon: 2.29448, r: 75, rot: 45, build: eiffel },
-  { id: 'liberdade', foot: 20, name: 'Estátua da Liberdade', lat: 40.68925, lon: -74.0445, r: 60, rot: -45, build: liberty },
+  { id: 'liberdade', foot: 20, name: 'Estátua da Liberdade', lat: 40.68925, lon: -74.0445, r: 60, rot: -45, vb: 135, build: liberty }, // virada para sudeste
   { id: 'bigben', foot: 7, name: 'Big Ben', lat: 51.50073, lon: -0.12463, r: 18, rot: 10, build: bigben },
-  { id: 'eye', foot: 15, name: 'London Eye', lat: 51.50329, lon: -0.11955, r: 45, rot: -90, build: eye },
+  { id: 'eye', foot: 15, name: 'London Eye', lat: 51.50329, lon: -0.11955, r: 45, rot: -90, vb: 270, build: eye },                       // roda de frente, do outro lado do Tâmisa
   { id: 'burj', foot: 28, name: 'Burj Khalifa', lat: 25.1972, lon: 55.27438, r: 70, rot: 0, build: burj },
   { id: 'quéops', foot: 115, name: 'Pirâmide de Quéops', lat: 29.97923, lon: 31.13423, r: 140, rot: 0, build: () => pyramid(230, 139) },
   { id: 'quéfren', foot: 107, name: 'Pirâmide de Quéfren', lat: 29.97611, lon: 31.13077, r: 130, rot: 0, build: () => pyramid(215, 136) },
@@ -167,8 +169,8 @@ export const LANDMARKS = [
   { id: 'cn', foot: 12, name: 'CN Tower', lat: 43.64257, lon: -79.38706, r: 40, rot: 0, build: cntower },
   { id: 'skytree', foot: 28, name: 'Tokyo Skytree', lat: 35.71006, lon: 139.8107, r: 50, rot: 0, build: skytree },
   { id: 'washington', foot: 8, name: 'Monumento a Washington', lat: 38.88948, lon: -77.03528, r: 25, rot: 0, build: washington },
-  { id: 'arch', foot: 90, name: 'Gateway Arch', lat: 38.62469, lon: -90.18478, r: 110, rot: 80, build: arch },
-  { id: 'esfinge', foot: 18, name: 'Grande Esfinge', lat: 29.97528, lon: 31.13764, r: 45, rot: 0, build: sphinx },
+  { id: 'arch', foot: 90, name: 'Gateway Arch', lat: 38.62469, lon: -90.18478, r: 110, rot: 80, vb: 80, build: arch },          // arco de frente, do lado do rio
+  { id: 'esfinge', foot: 18, name: 'Grande Esfinge', lat: 29.97528, lon: 31.13764, r: 45, rot: 0, vb: 90, build: sphinx },     // olha para o leste
   // pirâmides das rainhas (posição e tamanho pelos contornos do OpenStreetMap): sem nome no céu nem na lista de descobertas
   { id: 'g1a', minor: true, foot: 22, name: 'Pirâmide de Hetepheres I', lat: 29.97887, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(44, 30) },
   { id: 'g1b', minor: true, foot: 23, name: 'Pirâmide de Meritites I', lat: 29.97834, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(46, 30) },
@@ -283,6 +285,17 @@ export class Landmarks {
     // em cume (top): assenta no ponto mais alto (a base de pedra desce até o chão); senão, no mais baixo
     for (const fr of [0.5, 1]) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, g = T.heightAt(p.x + Math.cos(a) * it.foot * fr, p.z + Math.sin(a) * it.foot * fr); if (g.ok) h = it.top ? Math.max(h, g.h) : Math.min(h, g.h); }
     return { h, z: g0.z };
+  }
+  // de onde ver o monumento ao chegar ("Ir até lá" e busca): na frente dele, a uma distância proporcional à altura e
+  // um pouco abaixo do meio — ele aparece inteiro no meio da tela (antes a câmera ficava a 1,5 km de altura e ele
+  // saía na borda de baixo, ou ficava bem embaixo da câmera, fora da tela)
+  view(it) {
+    if (it.hm == null) {
+      if (!it.obj) { it.obj = it.build(); it.obj.rotation.y = -(it.rot || 0) * Math.PI / 180; it.obj.visible = false; this.group.add(it.obj); }
+      const b = new THREE.Box3().setFromObject(it.obj); it.hm = b.max.y - it.obj.position.y; // altura acima do chão
+    }
+    const H = it.hm;
+    return { dist: Math.min(2600, Math.max(300, 2.6 * H + 150)), h: 0.55 * H + 25, aim: 0.5 * H, bearing: it.vb ?? (it.lat >= 0 ? 180 : 0) };
   }
   // colisores do monumento (caixas orientadas) no sistema de colisão do jogo
   collide(it) {

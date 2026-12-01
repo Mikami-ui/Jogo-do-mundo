@@ -84,7 +84,7 @@ export async function searchPlaces(q) {
     for (const p of [a.city || a.town || a.village || a.municipality, a.state, a.country]) if (p && !parts.includes(p)) parts.push(p);
     const name = parts.join(', ');
     if (out.some((o) => o.name === name && Math.abs(o.lat - r.lat) < 0.3 && Math.abs(o.lon - r.lon) < 0.3)) continue; // mesmo lugar repetido (limite e ponto)
-    out.push({ name, lat: +r.lat, lon: +r.lon, type: r.type });
+    out.push({ name, lat: +r.lat, lon: +r.lon, type: r.type, bb: Array.isArray(r.boundingbox) ? r.boundingbox.map(Number) : null }); // bb: tamanho do lugar
   }
   return out.slice(0, 7);
 }
