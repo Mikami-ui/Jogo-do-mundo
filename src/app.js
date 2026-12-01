@@ -787,7 +787,7 @@ function tick() {
     mode: player.mode, speed: flying ? player.speed : player.hspeed, vy: player.vy, air: player.mode === 'walk' && !player.onGround,
     turbo: player.mode === 'fly' && !player.hover ? player.boostAmt : 0, hover: player.hover, landing: clamp(player.landT / 0.3, 0, 1),
   });
-  avatar.root.visible = rig.mode !== 2;
+  avatar.root.visible = rig.mode !== 2 && !rig.near;
   if (player.mode === 'swim' && player.hspeed > 0.7 && Math.random() < 0.6) {
     const a = Math.random() * 6.28;
     effects.emit(player.x + Math.cos(a) * 0.6, player.waterLevel + 0.15, player.z + Math.sin(a) * 0.6, Math.cos(a) * 1.5 - player.vx * 0.3, 1.5 + Math.random() * 2, Math.sin(a) * 1.5 - player.vz * 0.3, 0.5 + Math.random() * 0.5, 0.16 + Math.random() * 0.26, 'water');

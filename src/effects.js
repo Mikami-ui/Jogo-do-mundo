@@ -137,10 +137,13 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
     this.pcol[i * 4] = c[0] * L; this.pcol[i * 4 + 1] = c[1] * L; this.pcol[i * 4 + 2] = c[2] * L;
   }
   burst(p, kind, n = 120, power = 1) {
+    // poeira de pouso comum (power baixo) cresce menos e dura menos: antes virava uma nuvem de 12 m que tapava a tela
+    const k = Math.min(1, power * 2);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, s = (5 + Math.random() * 25) * power;
       const w = kind === 'water';
-      this.emit(p.x, (w ? Math.max(p.waterLevel || 0, p.ground) : p.ground) + 0.5, p.z, Math.cos(a) * s * (w ? 0.5 : 1), (4 + Math.random() * 18) * power * (w ? 0.6 : 1), Math.sin(a) * s * (w ? 0.5 : 1), w ? 0.7 + Math.random() * 0.8 : 1.5 + Math.random() * 1.5, w ? 0.3 + Math.random() * 0.6 : 3 + Math.random() * 5, kind);
+      this.emit(p.x, (w ? Math.max(p.waterLevel || 0, p.ground) : Math.max(p.ground, p.y - 1)) + 0.5, p.z, Math.cos(a) * s * (w ? 0.5 : 1), (4 + Math.random() * 18) * power * (w ? 0.6 : 1), Math.sin(a) * s * (w ? 0.5 : 1), w ? 0.7 + Math.random() * 0.8 : 1.5 + Math.random() * 1.5, w ? 0.3 + Math.random() * 0.6 : 3 + Math.random() * 5, kind);
+      if (!w && k < 1) { const q = (this.pi + this.NP - 1) % this.NP; this.pgrow[q] *= k; this.psz[q] *= k * k; this.pl[q] = this.pmax[q] = this.pl[q] * (0.5 + 0.5 * k); }
     }
   }
   boom(p, f) { this.ringT = 0; this.ringPos = { x: p.x, y: p.y, z: p.z }; this.ringDir.copy(f); }

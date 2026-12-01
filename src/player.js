@@ -374,6 +374,7 @@ export class CameraRig {
     }
     this.cdist = clear < (this.cdist ?? clear) ? clear : lerp(this.cdist ?? clear, clear, 1 - Math.exp(-dt * 4));
     const dist = Math.min(this.dist, this.cdist);
+    this.near = !fp && dist < 1.1; // parede logo atrás: a câmera encosta na cabeça e o personagem some (senão o capacete tapa a tela)
     const up = fp ? (ground ? 0.72 : 0.2) : ground ? 0.95 : p.hover ? 1.0 : 1.25;
     const C = { x: p.x - L.x * dist + (fp ? L.x * 0.25 : 0), y: p.y + up - L.y * dist, z: p.z - L.z * dist + (fp ? L.z * 0.25 : 0) };
     const g = terrain.heightAt(C.x, C.z);
