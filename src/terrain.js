@@ -154,7 +154,7 @@ varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vS
 // cânion vermelho, duna branca); sem cor → asfalto ou concreto; claro sem cor → areia clara (neve lá no alto);
 // sombra funda (não dá para saber o tipo) → fica a foto suavizada. Calibrado em 14 lugares do mundo.
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
-const vec3 C_FOREST = vec3(0.204, 0.318, 0.165), C_GRASS = vec3(0.4, 0.565, 0.247), C_STRAW = vec3(0.663, 0.635, 0.435);
+const vec3 C_FOREST = vec3(0.204, 0.318, 0.165), C_GRASS = vec3(0.4, 0.565, 0.247), C_STRAW = vec3(0.6, 0.557, 0.384);
 const vec3 C_SAND = vec3(0.831, 0.776, 0.639), C_SOIL = vec3(0.604, 0.478, 0.361), C_ASPH = vec3(0.416, 0.424, 0.435);
 const vec3 C_CONC = vec3(0.659, 0.655, 0.635), C_WHITE = vec3(0.827, 0.808, 0.765), C_SNOW = vec3(0.929, 0.941, 0.953);
 vec3 tintTo(vec3 pc, vec3 bt){ return pc * 0.5 + clamp(bt * dot(pc, LUMA), 0.0, 1.0) * 0.5; }
@@ -165,11 +165,11 @@ vec3 flatGround(vec3 cl, vec3 bigl, float h){
   float veg = smoothstep(-0.03, 0.04, gr) * smoothstep(0.04, 0.12, gb) * smoothstep(0.12, 0.22, sat);
   float forest = veg * (1.0 - smoothstep(0.36, 0.5, v)), grass = veg - forest;
   float warm = smoothstep(0.1, 0.2, rb) * (1.0 - veg);
-  float sand = warm * smoothstep(0.56, 0.7, v);
+  float sand = warm * smoothstep(0.64, 0.8, v); // só o bem claro é areia; lavoura colhida (mais escura) vira capim seco
   float straw = (warm - sand) * smoothstep(0.8, 0.9, c.g / max(c.r, 1e-3));
   float soil = warm - sand - straw;
   float gray = clamp(1.0 - veg - warm, 0.0, 1.0);
-  float bright = gray * smoothstep(0.66, 0.8, v); gray -= bright;
+  float bright = gray * smoothstep(0.72, 0.88, v); gray -= bright; // claro sem cor: duna branca; cidade clara fica concreto
   vec3 bt = big / max(dot(big, LUMA), 1e-3);
   vec3 o = forest * C_FOREST + grass * C_GRASS + sand * tintTo(C_SAND, bt) + straw * tintTo(C_STRAW, bt) + soil * tintTo(C_SOIL, bt)
          + gray * mix(C_ASPH, C_CONC, smoothstep(0.28, 0.55, v)) + bright * mix(C_WHITE, C_SNOW, smoothstep(1200.0, 1800.0, h));

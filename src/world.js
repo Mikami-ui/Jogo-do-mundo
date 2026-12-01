@@ -21,10 +21,10 @@ const TILEJSON = 'https://tiles.openfreemap.org/planet';
 // casas em 5 cores suaves; telhado de cerâmica (terracota) ou cinza; prédios cinza, os altos em parte de vidro.
 const hexl = (h) => [s2l(((h >> 16) & 255) / 255), s2l(((h >> 8) & 255) / 255), s2l((h & 255) / 255)];
 const pickW = (list, x) => { let t = 0; for (const [w, c] of list) { t += w; if (x < t) return c; } return list[list.length - 1][1]; };
-const HOUSE = [[0.3, 0xece7dc], [0.25, 0xe1d2b4], [0.18, 0xe8d6a0], [0.14, 0xdcae92], [0.13, 0xc8d0b4]].map(([w, c]) => [w, hexl(c)]); // off-white, bege-areia, amarelo-claro, terracota suave, verde-sálvia
+const HOUSE = [[0.3, 0xece7dc], [0.25, 0xdfc9a2], [0.18, 0xebd18c], [0.14, 0xd9a283], [0.13, 0xbfcca5]].map(([w, c]) => [w, hexl(c)]); // off-white, bege-areia, amarelo-claro, terracota suave, verde-sálvia
 const ROOF_CER = [0xa05a42, 0x8e5240, 0xad6a50].map(hexl), ROOF_GRAY = [0x6a6d71, 0x55585d].map(hexl), ROOF_FLAT = [0x8c8d8f, 0x77797c, 0x9a9894].map(hexl);
 const GRAYS = [0xc9c7c1, 0xb8b6b0, 0xd3cfc6, 0xa5a39e].map(hexl);   // prédios: cinza claro, médio, quente, escuro (puxados para o quente: a sombra já é azulada)
-const GLASS = [0x8aa3b3, 0x7a95a6, 0x97aab5].map(hexl);              // vidro azulado
+const GLASS = [0xa8bccb, 0x9db3c3, 0xb3c3cd].map(hexl);              // vidro azulado
 const RANGE = { landmark: 45e3, continent: 0, country: 0, state: 0, city: 260e3, town: 70e3, village: 22e3, suburb: 9e3, quarter: 7e3, neighbourhood: 4500, hamlet: 4500, isolated_dwelling: 1500, peak: 30e3, lake: 6000 };
 const WEIGHT = { landmark: 6, city: 7, town: 4.5, peak: 3.2, village: 3, suburb: 2.6, quarter: 2.3, lake: 1.4, neighbourhood: 2, hamlet: 1.8, isolated_dwelling: 1 };
 
@@ -680,7 +680,8 @@ export class World {
       const sh = 0.94 + rnd() * 0.12; // variação pequena de tom entre construções da mesma cor
       // prédio = alto (4+ andares), grande (galpão, loja) ou parte de prédio; o resto é casa
       const predio = h >= 12 || r.area >= 700 || r.minH > 0;
-      const fc = !predio ? pickW(HOUSE, rnd()) : rnd() < (h > 45 ? 0.65 : h > 22 ? 0.2 : 0) ? GLASS[Math.floor(rnd() * GLASS.length)] : GRAYS[Math.floor(rnd() * GRAYS.length)];
+      const glass = predio && rnd() < (h > 45 ? 0.65 : h > 22 ? 0.2 : 0);
+      const fc = !predio ? pickW(HOUSE, rnd()) : glass ? GLASS[Math.floor(rnd() * GLASS.length)] : GRAYS[Math.floor(rnd() * GRAYS.length)];
       const wcol = [fc[0] * sh, fc[1] * sh, fc[2] * sh];
       const pitched = r.rings.length === 1 && r.area < 420 && h < 13 && r.minH === 0 && N <= 8; // casa com telhado inclinado
       let rcol = this.snowRoof ? [0.62, 0.66, 0.72] : pitched ? (rnd() < 0.62 ? ROOF_CER[Math.floor(rnd() * ROOF_CER.length)] : ROOF_GRAY[Math.floor(rnd() * ROOF_GRAY.length)]) : ROOF_FLAT[Math.floor(rnd() * ROOF_FLAT.length)];
@@ -691,7 +692,8 @@ export class World {
           const a = ring[i], b = ring[(i + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
           wp.push(a[0], base, a[1], b[0], base, b[1], b[0], top, b[1], a[0], base, a[1], b[0], top, b[1], a[0], top, a[1]);
           const v0 = base - (gmin + r.minH), v1 = top - (gmin + r.minH);
-          wu.push(u, v0, u + len, v0, u + len, v1, u, v0, u + len, v1, u, v1);
+          if (glass) { const g0 = -2000 - v0, g1 = -2000 - v1; wu.push(u, g0, u + len, g0, u + len, g1, u, g0, u + len, g1, u, g1); } // fachada de vidro (marcada com y < -1000)
+          else wu.push(u, v0, u + len, v0, u + len, v1, u, v0, u + len, v1, u, v1);
           wt.push(u / 3, v0 / 3, (u + len) / 3, v0 / 3, (u + len) / 3, v1 / 3, u / 3, v0 / 3, (u + len) / 3, v1 / 3, u / 3, v1 / 3);
           for (let v = 0; v < 6; v++) wc.push(wcol[0], wcol[1], wcol[2]);
           u += len;

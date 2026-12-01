@@ -108,9 +108,23 @@ export function makeMaterials(quality, uniforms) {
   wall.onBeforeCompile = (sh) => {
     sh.uniforms.uNightW = uniforms.night;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wuv; varying vec2 vWuv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWuv = wuv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWuv; uniform float uNightW; float wLit = 0.0; float wGlass = 0.0;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWuv; uniform float uNightW; float wLit = 0.0; float wGlass = 0.0; float wGF = 0.0;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-  if (vWuv.y > -0.5) {
+  if (vWuv.y < -1000.0) {
+    // fachada de vidro: painéis claros com montantes e uma faixa por andar (sem janelas escuras)
+    float gy = -vWuv.y - 2000.0;
+    vec2 gc = vec2(vWuv.x / 1.5, gy / 3.4);
+    vec2 gf = fract(gc);
+    float fw = max(fwidth(vWuv.x) / 1.5, fwidth(gy) / 3.4);
+    float near = 1.0 - smoothstep(0.4, 1.0, fw);
+    float pane = step(0.07, gf.x)*step(gf.x, 0.93)*step(0.2, gf.y);
+    float wh = fract(sin(dot(floor(gc), vec2(12.9898, 78.233)))*43758.5453);
+    diffuseColor.rgb *= mix(0.94, mix(1.06, 0.84 + 0.1*wh, pane), near);
+    diffuseColor.rgb *= 0.92 + 0.1 * smoothstep(0.0, 60.0, gy); // reflexo do céu mais claro no alto
+    wGlass = pane * near * 0.6;
+    wGF = mix(1.0, pane, near);
+    wLit = mix(0.07, pane*step(0.7, wh)*(0.4 + wh), near);
+  } else if (vWuv.y > -0.5) {
     vec2 wc = vec2(vWuv.x / 2.9, vWuv.y / 3.0);
     vec2 wf = fract(wc), wid = floor(wc);
     float win = step(0.24, wf.x)*step(wf.x, 0.76)*step(0.36, wf.y)*step(wf.y, 0.8);
@@ -124,7 +138,7 @@ export function makeMaterials(quality, uniforms) {
     wGlass = win * near;
     wLit = mix(0.09, win*step(0.6, wh)*(0.5 + wh), near);
   }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += wLit * uNightW * vec3(1.0, 0.62, 0.28) * 0.14;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += wLit * uNightW * vec3(1.0, 0.62, 0.28) * 0.14;\n#if NUM_HEMI_LIGHTS > 0\ntotalEmissiveRadiance += wGF * diffuseColor.rgb * hemisphereLights[0].skyColor * (0.6 / PI); // vidro reflete o céu (não fica azul-marinho na sombra)\n#endif');
     if (pbr) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, wGlass);');
   };
   const roof = M({ vertexColors: true, side: THREE.DoubleSide, map: T.roof, normalMap: T.roofN, normalScale: 1.0, roughness: 0.8 });

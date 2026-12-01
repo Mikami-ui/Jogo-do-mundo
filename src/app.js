@@ -730,7 +730,12 @@ function tick() {
     }
   }
   sunLight.target.updateMatrixWorld();
-  hemi.color.setRGB(amb[0] * 1.2 + G.uMoon.value.x, amb[1] * 1.2 + G.uMoon.value.y, amb[2] * 1.2 + G.uMoon.value.z); hemi.groundColor.setRGB(amb[0] * 0.5, amb[1] * 0.45, amb[2] * 0.4); hemi.intensity = Math.PI;
+  {
+    // de dia a luz do céu fica mais neutra (menos azul), para a parede na sombra mostrar a cor dela; à noite continua azulada
+    const ds = 0.6 * THREE.MathUtils.smoothstep(G.uSunDir.value.y, -0.05, 0.2), al = amb[0] * 0.2126 + amb[1] * 0.7152 + amb[2] * 0.0722;
+    const a0 = amb[0] + (al - amb[0]) * ds, a1 = amb[1] + (al - amb[1]) * ds, a2 = amb[2] + (al - amb[2]) * ds;
+    hemi.color.setRGB(a0 * 1.2 + G.uMoon.value.x, a1 * 1.2 + G.uMoon.value.y, a2 * 1.2 + G.uMoon.value.z); hemi.groundColor.setRGB(a0 * 0.5, a1 * 0.45, a2 * 0.4); hemi.intensity = Math.PI;
+  }
   {
     const hc = skyRadianceJS([0.97 * Math.cos(player.yaw - Math.PI / 2), 0.05, 0.97 * Math.sin(player.yaw - Math.PI / 2)], Math.max(Math.min(camAlt, 20000), 0), sunArr, G.uHaze.value);
     scene.fog.color.setRGB(hc[0] * 0.6 + amb[0] * 0.4, hc[1] * 0.6 + amb[1] * 0.4, hc[2] * 0.6 + amb[2] * 0.4);
