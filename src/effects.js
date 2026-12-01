@@ -103,7 +103,7 @@ export class Effects {
     this.ringT = 99; this.ringPos = { x: 0, y: 0, z: 0 }; this.ringDir = new THREE.Vector3();
     // partículas
     this.NP = 1500;
-    this.pw = new Float64Array(this.NP * 3); this.pv = new Float32Array(this.NP * 3); this.pl = new Float32Array(this.NP); this.pmax = new Float32Array(this.NP); this.pgrow = new Float32Array(this.NP);
+    this.pw = new Float64Array(this.NP * 3); this.pv = new Float32Array(this.NP * 3); this.pl = new Float32Array(this.NP); this.pmax = new Float32Array(this.NP); this.pgrow = new Float32Array(this.NP); this.pa = new Float32Array(this.NP).fill(1);
     const g = new THREE.BufferGeometry();
     this.ppos = new Float32Array(this.NP * 3); this.pcol = new Float32Array(this.NP * 4); this.psz = new Float32Array(this.NP);
     g.setAttribute('position', new THREE.BufferAttribute(this.ppos, 3));
@@ -131,7 +131,7 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
     this.pw[i * 3] = x; this.pw[i * 3 + 1] = y; this.pw[i * 3 + 2] = z;
     this.pv[i * 3] = vx; this.pv[i * 3 + 1] = vy; this.pv[i * 3 + 2] = vz;
     this.pl[i] = life; this.pmax[i] = life;
-    this.psz[i] = size; this.pgrow[i] = kind === 'water' ? size * 0.9 : kind === 'spark' ? size * 0.4 : 6;
+    this.pa[i] = 1; this.psz[i] = size; this.pgrow[i] = kind === 'water' ? size * 0.9 : kind === 'spark' ? size * 0.4 : 6;
     const c = kind === 'snow' ? [1, 1, 1.05] : kind === 'water' ? [0.85, 0.9, 0.95] : kind === 'spark' ? [1.6, 1.25, 0.35] : [0.55, 0.47, 0.38];
     const L = Math.max(this.light || 1, 0.05); // partículas iluminadas pela luz do momento (brancas de dia, escuras à noite)
     this.pcol[i * 4] = c[0] * L; this.pcol[i * 4 + 1] = c[1] * L; this.pcol[i * 4 + 2] = c[2] * L;
@@ -143,7 +143,7 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
       const a = Math.random() * 6.283, s = (5 + Math.random() * 25) * power;
       const w = kind === 'water';
       this.emit(p.x, (w ? Math.max(p.waterLevel || 0, p.ground) : Math.max(p.ground, p.y - 1)) + 0.5, p.z, Math.cos(a) * s * (w ? 0.5 : 1), (4 + Math.random() * 18) * power * (w ? 0.6 : 1), Math.sin(a) * s * (w ? 0.5 : 1), w ? 0.7 + Math.random() * 0.8 : 1.5 + Math.random() * 1.5, w ? 0.3 + Math.random() * 0.6 : 3 + Math.random() * 5, kind);
-      if (!w && k < 1) { const q = (this.pi + this.NP - 1) % this.NP; this.pgrow[q] *= k; this.psz[q] *= k * k; this.pl[q] = this.pmax[q] = this.pl[q] * (0.5 + 0.5 * k); }
+      if (!w && k < 1) { const q = (this.pi + this.NP - 1) % this.NP; this.pgrow[q] *= k * 0.5; this.psz[q] *= k * k * 0.5; this.pa[q] = 0.4; this.pl[q] = this.pmax[q] = this.pl[q] * (0.5 + 0.5 * k); }
     }
   }
   boom(p, f) { this.ringT = 0; this.ringPos = { x: p.x, y: p.y, z: p.z }; this.ringDir.copy(f); }
@@ -203,7 +203,7 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
       this.pw[i * 3] += this.pv[i * 3] * dt; this.pw[i * 3 + 1] += this.pv[i * 3 + 1] * dt; this.pw[i * 3 + 2] += this.pv[i * 3 + 2] * dt;
       this.ppos[i * 3] = this.pw[i * 3] - C.x; this.ppos[i * 3 + 1] = this.pw[i * 3 + 1]; this.ppos[i * 3 + 2] = this.pw[i * 3 + 2] - C.z;
       const t = this.pl[i] / this.pmax[i];
-      this.pcol[i * 4 + 3] = Math.min(t * 1.5, 1) * 0.75;
+      this.pcol[i * 4 + 3] = Math.min(t * 1.5, 1) * 0.75 * this.pa[i];
       this.psz[i] += dt * this.pgrow[i];
       const L = env.light;
       if (i % 1 === 0) { /* luz */ }

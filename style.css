@@ -112,7 +112,7 @@ kbd { font: 600 12px Inter; border: 1px solid var(--line); border-bottom-width: 
   #loc-sub, #loc-coord, #loc-wx { font-size: 10px; }
   #spd-num { font-size: 46px; }
   #spd { bottom: calc(8px + var(--sab)); }
-  #hint { bottom: auto; top: calc(44px + var(--sat)); font-size: 11px; }
+  #hint { bottom: auto; top: calc(44px + var(--sat)); font-size: 11px; white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 150px); } /* celular em pé: a dica quebra a linha em vez de sair da tela */
   .row { grid-template-columns: 1fr; gap: 6px; }
   #compass { width: 40vw; }
 }

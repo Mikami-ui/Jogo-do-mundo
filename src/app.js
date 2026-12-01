@@ -272,7 +272,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 // cada dica de controle aparece por uns 12 s no total e depois some (não fica cobrindo a tela); carregando/pousando sempre aparecem
 const hintSeen = new Map();
 function setHint(msg, dt = 0.1) {
-  if (msg && !/Carregando|Pousando/.test(msg)) { const t = (hintSeen.get(msg) || 0) + dt; hintSeen.set(msg, t); if (t > 12) msg = ''; }
+  if (msg && !/Carregando|Pousando|Sem internet/.test(msg)) { const t = (hintSeen.get(msg) || 0) + dt; hintSeen.set(msg, t); if (t > 12) msg = ''; }
   const h = $('hint'); if (h.textContent !== msg && msg) h.textContent = msg; h.classList.toggle('show', !!msg);
 }
 function renderPlaces(el, onPick) {
@@ -864,7 +864,8 @@ function updateHUD(ll, pll, camAlt, doy) {
   // dicas
   let hint = '';
   const touch = isTouch, md = player.mode;
-  if (arriving) hint = 'Carregando o terreno…';
+  if (navigator.onLine === false) hint = 'Sem internet · o mapa e o relevo carregam quando a conexão voltar';
+  else if (arriving) hint = 'Carregando o terreno…';
   else if (md === 'fly') hint = player.landing ? 'Pousando…' : player.hover ? (touch ? 'Analógico: mover · arraste a direita: olhar · TURBO: voar rápido · POUSAR: descer' : 'WASD: mover · mouse: olhar · Shift: turbo · F: pousar · Espaço/Q: subir/descer') : player.speed > 250 ? (touch ? 'Voa para onde você olha · FREIO: parar · PLANAR: wingsuit' : 'Voa para onde você olha · S: frear · X: planar · 1–6: boost') : '';
   else if (md === 'glide') hint = touch ? 'Planando · analógico: virar e mergulhar · TURBO: voltar a voar' : 'Planando · A/D: virar · W/S: mergulhar/frear · Shift: voltar a voar';
   else if (md === 'swim') hint = touch ? 'Nadando · TURBO: nadar rápido · VOAR: sair da água' : 'Nadando · Shift: nadar rápido · F: voar';
