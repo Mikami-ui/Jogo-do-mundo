@@ -435,9 +435,14 @@ export class World {
       }
       // vagas de árvore: longe de poste, banco, placa, esquina e casa; agrupadas por quarteirão
       const near = (L, x, z) => { for (const o of L) if (Math.abs(o[0] - x) < 2.6 && Math.abs(o[2] - z) < 2.6) return true; return false; };
+      // água do mapa (canal, rio, lago, mar) no ponto: a calçada do lado do canal às vezes passa por cima da borda da água
+      const wet = (x, z) => { for (const w of c.waterPolys || []) { if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1 || !inRing(w.rings[0], x, z)) continue; let hole = false; for (let i = 1; i < w.rings.length; i++) if (inRing(w.rings[i], x, z)) { hole = true; break; } if (!hole) return true; } return false; };
       for (const q of tslots) {
         const x = q[0], z = q[2];
         if (near(lamps, x, z) || near(benches, x, z) || near(signs, x, z) || this.roadNear(c, x, z, q[5], 1.6)) continue;
+        // tronco longe da pista de qualquer rua, inclusive da própria: na parte de dentro de uma curva fechada o ponto da calçada cai em cima da pista
+        if (this.roadDist(c, x, z) < 0.55) continue;
+        if (wet(x, z) || wet(x + 0.7, z) || wet(x - 0.7, z) || wet(x, z + 0.7) || wet(x, z - 0.7)) continue;
         const a = c.recGrid.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (a && a.some((r) => inRing(r.rings[0], x, z) || inRing(r.rings[0], x + q[3] * 1.5, z + q[4] * 1.5))) continue;
         (c.chunks[Math.min(CG - 1, Math.max(0, Math.floor(x / sizeL * CG))) + CG * Math.min(CG - 1, Math.max(0, Math.floor(z / sizeL * CG)))].tslots ||= []).push(q);
       }
@@ -479,7 +484,8 @@ export class World {
           // colisão no contorno de verdade da pedra (antes era um círculo menor que ela: dava para entrar na pedra)
           const co = Math.cos(q[3]), si = Math.sin(q[3]), ring = this.props.rockHull.map(([hx, hz]) => [q[0] + (hx * co + hz * si) * q[4], q[2] + (-hx * si + hz * co) * q[4]]);
           let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-          items.push({ t: 'p', ring, x0, x1, z0, z1, y0: q[1] - 1, y1: q[1] + q[5] * this.props.rockTop * 0.95, tag: 'rock', id: `rock:${c.x}/${c.y}:${i}`, ax: q[0], az: q[2], ay: q[1] + q[5] });
+          // (hg + giro/escala: quem pisa em cima segue a superfície da pedra, não uma tampa reta)
+          items.push({ t: 'p', ring, x0, x1, z0, z1, y0: q[1] - 1, y1: q[1] + q[5] * this.props.rockTop * 0.95, tag: 'rock', id: `rock:${c.x}/${c.y}:${i}`, ax: q[0], az: q[2], ay: q[1] + q[5], hg: this.props.rockGrid, co, si, sc: q[4], sy: q[5], by: q[1] });
         });
         im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); c.meshes.push(im); this.group.add(im);
       }

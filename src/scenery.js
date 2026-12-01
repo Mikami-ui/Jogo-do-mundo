@@ -57,7 +57,24 @@ export function propGeometries() {
   for (const q of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
   for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
   const rockHull = lo.slice(0, -1).concat(hi.slice(0, -1));
-  return { lamp, bulb, bench, sign, rock, rockHull, rockTop, conc };
+  // grade de alturas da superfície de cima da pedra: quem sobe numa pedra baixa pisa na forma dela
+  // (antes era uma tampa reta na altura máxima: na borda arredondada o boneco ficava flutuando)
+  const GN = 20; let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
+  for (const [x, z] of rockHull) { gx0 = Math.min(gx0, x); gx1 = Math.max(gx1, x); gz0 = Math.min(gz0, z); gz1 = Math.max(gz1, z); }
+  const gd = Math.max(gx1 - gx0, gz1 - gz0) / (GN - 1), gh = new Float32Array(GN * GN);
+  for (let t = 0; t + 2 < p.count; t += 3) {
+    const ax = p.getX(t), ay = p.getY(t), az = p.getZ(t), bx = p.getX(t + 1), by = p.getY(t + 1), bz = p.getZ(t + 1), cx = p.getX(t + 2), cy = p.getY(t + 2), cz = p.getZ(t + 2);
+    const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) continue;
+    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - gx0) / gd)), i1 = Math.min(GN - 1, Math.floor((Math.max(ax, bx, cx) - gx0) / gd));
+    const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - gz0) / gd)), j1 = Math.min(GN - 1, Math.floor((Math.max(az, bz, cz) - gz0) / gd));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = gx0 + i * gd, z = gz0 + j * gd, w1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den, w2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den, w3 = 1 - w1 - w2;
+      if (w1 < -1e-6 || w2 < -1e-6 || w3 < -1e-6) continue;
+      const y = w1 * ay + w2 * by + w3 * cy; if (y > gh[j * GN + i]) gh[j * GN + i] = y;
+    }
+  }
+  const rockGrid = { n: GN, x0: gx0, z0: gz0, d: gd, h: gh };
+  return { lamp, bulb, bench, sign, rock, rockHull, rockTop, rockGrid, conc };
 }
 
 // ---------- materiais ----------

@@ -85,6 +85,14 @@ export class Physics {
     if (d < 1e-4) { out[0] = r; out[1] = 0; } else { out[0] = ((lx - bx) / d) * (r - d); out[1] = ((lz - bz) / d) * (r - d); }
     return out;
   }
+  // altura da superfície de cima no ponto (pedra: grade de alturas da malha, girada e escalada como a pedra)
+  static surface(it, lx, lz) {
+    const G = it.hg, dx = lx - it.ax, dz = lz - it.az, hx = (dx * it.co - dz * it.si) / it.sc, hz = (dx * it.si + dz * it.co) / it.sc;
+    const gx = (hx - G.x0) / G.d, gz = (hz - G.z0) / G.d, n = G.n;
+    if (!(gx >= 0 && gz >= 0 && gx <= n - 1 && gz <= n - 1)) return it.by;
+    const ix = Math.min(n - 2, Math.floor(gx)), iz = Math.min(n - 2, Math.floor(gz)), fx = gx - ix, fz = gz - iz, H = G.h, o = iz * n + ix;
+    return it.by + it.sy * ((H[o] * (1 - fx) + H[o + 1] * fx) * (1 - fz) + (H[o + n] * (1 - fx) + H[o + n + 1] * fx) * fz);
+  }
   static contains(it, lx, lz) {
     if (it.t === 'c') return Math.hypot(lx - it.x, lz - it.z) < it.r;
     if (it.t === 'b') { const dx = lx - it.x, dz = lz - it.z; return Math.abs(dx * it.c + dz * it.s) < it.hx && Math.abs(-dx * it.s + dz * it.c) < it.hz; }
@@ -104,7 +112,7 @@ export class Physics {
         if (!(it.layer & LAYER.STATIC)) return;
         if (it.y0 >= head) return;                         // acima da cabeça (ex.: copa da árvore): não bloqueia
         if (it.y1 <= feet + step) {                         // baixo o bastante para pisar em cima
-          if (it.walk !== false && Physics.contains(it, lx, lz) && it.y1 > res.floor) res.floor = it.y1;
+          if (it.walk !== false && Physics.contains(it, lx, lz)) { const top = it.hg ? Physics.surface(it, lx, lz) : it.y1; if (top > res.floor) res.floor = top; }
           return;
         }
         const p = Physics.push(it, lx, lz, r, tmp); if (!p) return;
