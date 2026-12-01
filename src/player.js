@@ -194,10 +194,12 @@ export class Player {
   toggleFly() {
     if (this.mode === 'fly') { this.landing = !this.landing; if (this.landing) this.events.push('landing'); }
     else {
-      if (this.mode === 'swim') this.events.push('splash');
+      const fromWater = this.mode === 'swim';
+      if (fromWater) this.events.push('splash');
       const wasGround = this.mode !== 'glide';
       this.mode = 'fly'; this.landing = false; this.hover = this.speed < 14;
       if (wasGround) { this.y += 0.6; this.vy = 6; this.vx *= 0.5; this.vz *= 0.5; }
+      if (fromWater) this.y = Math.max(this.y, this.waterLevel + 1.6); // sai da água de uma vez (senão a água puxa de volta)
       this.events.push('takeoff');
     }
   }
@@ -304,7 +306,7 @@ export class Player {
       const e = this.probe(terrain, world, this.x, this.z);
       const floor = this.floorOf(e, py - 1);
       if (e.water && this.y < e.level + 1.0 && floor <= e.level + 1.1) {
-        if (s < 18 || this.landing) { this.mode = 'swim'; this.landing = false; this.events.push('splash'); this.vy = 0; }
+        if (this.landing || (s < 18 && this.vy < 1)) { this.mode = 'swim'; this.landing = false; this.events.push('splash'); this.vy = 0; }
         else { if (this.vy < -15) this.events.push('splash'); this.y = e.level + 1.0; d.y = Math.max(d.y, 0.03); d.normalize(); }
       } else if (this.y < floor) {
         if (this.vy < -20 && !this.landing) { this.events.push('impact'); s *= 0.5; this.speed = s; }

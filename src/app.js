@@ -269,7 +269,12 @@ function updateInput(dt) {
 // ---------------- UI ----------------
 let toastT = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); toastT = 2.2; }
-function setHint(msg) { const h = $('hint'); if (h.textContent !== msg) h.textContent = msg; h.classList.toggle('show', !!msg); }
+// cada dica de controle aparece por uns 12 s no total e depois some (não fica cobrindo a tela); carregando/pousando sempre aparecem
+const hintSeen = new Map();
+function setHint(msg, dt = 0.1) {
+  if (msg && !/Carregando|Pousando/.test(msg)) { const t = (hintSeen.get(msg) || 0) + dt; hintSeen.set(msg, t); if (t > 12) msg = ''; }
+  const h = $('hint'); if (h.textContent !== msg && msg) h.textContent = msg; h.classList.toggle('show', !!msg);
+}
 function renderPlaces(el, onPick) {
   el.innerHTML = '';
   for (const p of PLACES) {
@@ -835,6 +840,10 @@ function updateHUD(ll, pll, camAlt, doy) {
   const ns = pll.lat >= 0 ? 'N' : 'S', ew = pll.lon >= 0 ? 'L' : 'O';
   $('loc-coord').textContent = `${Math.abs(pll.lat).toFixed(3)}° ${ns} ${Math.abs(pll.lon).toFixed(3)}° ${ew} · solo ${NUM.format(Math.round(player.ground))} m`;
   const t = fmtTime(simUtc + hourOffsetMs);
+  if (menuOpen) { // ajustes: o número ao lado da barra mostra a hora do jogo; com "Agora" ligado, a barra acompanha o relógio
+    $('set-hour-v').textContent = t;
+    if (S.now && document.activeElement !== $('set-hour')) { const [hh, mm] = t.split(':'); $('set-hour').value = +hh + Math.round(+mm / 15) / 4; }
+  }
   const air = player.y > 90000 ? '' : ` · ${Math.round(env.tempAir)} °C no ar`;
   $('loc-wx').textContent = `${t} · ${seasonName(pll.lat, doy)} · ${weather.desc || ''}${weather.live ? (weather.forecast ? ' (previsão)' : ' (ao vivo)') : ''} · ${Math.round(weather.temp)} °C no solo${air} · vento ${Math.round(weather.wind)} km/h · nuvens ${Math.round(weather.cover)}%`;
   // bússola

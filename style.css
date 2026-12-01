@@ -82,7 +82,7 @@ h1 em { color: var(--acc); font-style: italic; font-weight: 700; }
 .place .tag { position: absolute; right: 10px; top: 10px; font-size: 10px; letter-spacing: .12em; color: var(--acc); }
 .start-foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px; }
 .credits { font-size: 11px; color: rgba(244,241,234,.45); line-height: 1.5; }
-#boot { position: fixed; left: 50%; bottom: calc(14px + var(--sab)); transform: translateX(-50%); font-size: 12px; color: var(--dim); }
+#boot { max-width: 860px; margin: 18px auto 0; text-align: center; font-size: 12px; color: var(--dim); } /* no fim da lista (antes ficava fixo e cobria os cartões no celular deitado) */
 
 /* ---------- menu ---------- */
 #menu { position: fixed; inset: 0; z-index: 6; background: rgba(4,5,8,.45); display: grid; place-items: center; padding: 16px; }
