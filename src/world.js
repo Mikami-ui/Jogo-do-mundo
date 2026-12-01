@@ -631,22 +631,40 @@ export class World {
       if (r.stone) { // túmulo/ruína: bloco de pedra baixo, sem janelas, porta nem telhado
         const S = r.stone, sh2 = 0.88 + rnd() * 0.2, col = S.cor.map((v) => s2l(v) * sh2);
         const hh = r.h > 0 ? Math.min(r.h, S.hmax) : S.h[0] + rnd() * (S.h[1] - S.h[0]);
-        // em declive: a altura vale do lado baixo, e do lado alto o bloco aparece só um pouco (não vira um paredão)
-        const base = gmin - 1.5 + r.minH, top = Math.max(gmin + hh, gmax + 0.8) + r.minH;
-        for (const ring of r.rings) {
+        // o topo acompanha o chão (cada canto fica hh acima do chão ali): em declive não vira um paredão alto
+        const tops = new Map(), topOf = (p) => { let t = tops.get(p); if (t == null) { t = H(p[0], p[1]) + hh + r.minH; tops.set(p, t); } return t; };
+        const base = gmin - 1.5 + r.minH;
+        let tsum = 0; for (const p of outer) tsum += topOf(p);
+        const top = tsum / outer.length;
+        for (let ri = 0; ri < r.rings.length; ri++) {
+          const ring = r.rings[ri];
+          // faces viradas para fora (para o lado de fora do contorno, ou para dentro do buraco): senão a sombra fica riscada
+          let flip = false;
+          for (let i = 0; i < ring.length; i++) {
+            const a = ring[i], b = ring[(i + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.3) continue;
+            const px = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / len) * 0.1, pz = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / len) * 0.1;
+            flip = ri === 0 ? inRing(ring, px, pz) : !inRing(ring, px, pz); break;
+          }
           let u = 0;
           for (let i = 0; i < ring.length; i++) { // textura ao longo da parede (u = metros na parede, v = altura), sem janelas
-            const a = ring[i], b = ring[(i + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-            wp.push(a[0], base, a[1], b[0], base, b[1], b[0], top, b[1], a[0], base, a[1], b[0], top, b[1], a[0], top, a[1]);
+            let a = ring[i], b = ring[(i + 1) % ring.length];
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (flip) [a, b] = [b, a];
+            const ta = topOf(a), tb = topOf(b), u0 = flip ? u + len : u, u1 = flip ? u : u + len;
+            wp.push(a[0], base, a[1], b[0], base, b[1], b[0], tb, b[1], a[0], base, a[1], b[0], tb, b[1], a[0], ta, a[1]);
             for (let v = 0; v < 6; v++) { wc.push(col[0], col[1], col[2]); wu.push(-1, -1); }
-            wt.push(u / 3, base / 3, (u + len) / 3, base / 3, (u + len) / 3, top / 3, u / 3, base / 3, (u + len) / 3, top / 3, u / 3, top / 3);
+            wt.push(u0 / 3, base / 3, u1 / 3, base / 3, u1 / 3, tb / 3, u0 / 3, base / 3, u1 / 3, tb / 3, u0 / 3, ta / 3);
             u += len;
           }
         }
         let tris = [];
         try { tris = THREE.ShapeUtils.triangulateShape(outer.map((p) => new THREE.Vector2(p[0], p[1])), r.rings.slice(1).map((q) => q.map((p) => new THREE.Vector2(p[0], p[1])))); } catch (e) { /* polígono inválido */ }
         const flat = r.rings.flat(), tc = col.map((v) => v * 1.06);
-        for (const tr of tris) { const a = flat[tr[0]], b = flat[tr[1]], d = flat[tr[2]]; if (a && b && d) wtri([a[0], top, a[1]], [b[0], top, b[1]], [d[0], top, d[1]], tc); }
+        for (const tr of tris) {
+          const a = flat[tr[0]], d = flat[tr[2]]; let b = flat[tr[1]], e = d; if (!a || !b || !d) continue;
+          if ((b[1] - a[1]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[1] - a[1]) < 0) { e = b; b = d; } // normal para cima
+          wtri([a[0], topOf(a), a[1]], [b[0], topOf(b), b[1]], [e[0], topOf(e), e[1]], tc);
+        }
         items.push({ t: 'p', ring: outer, x0, x1, z0, z1, y0: base, y1: top, tag: null, id: `ruin:${c.x}/${c.y}:${Math.round(r.cx * 2)}:${Math.round(r.cz * 2)}` });
         return;
       }
