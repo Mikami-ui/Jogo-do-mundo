@@ -21,10 +21,10 @@ const TILEJSON = 'https://tiles.openfreemap.org/planet';
 // casas em 5 cores suaves; telhado de cerâmica (terracota) ou cinza; prédios cinza, os altos em parte de vidro.
 const hexl = (h) => [s2l(((h >> 16) & 255) / 255), s2l(((h >> 8) & 255) / 255), s2l((h & 255) / 255)];
 const pickW = (list, x) => { let t = 0; for (const [w, c] of list) { t += w; if (x < t) return c; } return list[list.length - 1][1]; };
-const HOUSE = [[0.3, 0xece7dc], [0.25, 0xe1d2b4], [0.18, 0xe8d6a0], [0.14, 0xdcae92], [0.13, 0xbfccd4]].map(([w, c]) => [w, hexl(c)]); // off-white, bege-areia, amarelo-claro, terracota suave, azul-acinzentado
-const ROOF_CER = [0xa4553a, 0x8f4b36, 0xb0644a].map(hexl), ROOF_GRAY = [0x6a6d71, 0x55585d].map(hexl), ROOF_FLAT = [0x8c8d8f, 0x77797c, 0x9a9894].map(hexl);
-const GRAYS = [0xb4b5b7, 0x9c9ea1, 0xc2beb6, 0x86888c].map(hexl);   // prédios: cinza claro, médio, quente, escuro
-const GLASS = [0x6d8ea3, 0x5c7889, 0x7f97a6].map(hexl);              // vidro azulado
+const HOUSE = [[0.3, 0xece7dc], [0.25, 0xe1d2b4], [0.18, 0xe8d6a0], [0.14, 0xdcae92], [0.13, 0xc8d0b4]].map(([w, c]) => [w, hexl(c)]); // off-white, bege-areia, amarelo-claro, terracota suave, verde-sálvia
+const ROOF_CER = [0xa05a42, 0x8e5240, 0xad6a50].map(hexl), ROOF_GRAY = [0x6a6d71, 0x55585d].map(hexl), ROOF_FLAT = [0x8c8d8f, 0x77797c, 0x9a9894].map(hexl);
+const GRAYS = [0xc9c7c1, 0xb8b6b0, 0xd3cfc6, 0xa5a39e].map(hexl);   // prédios: cinza claro, médio, quente, escuro (puxados para o quente: a sombra já é azulada)
+const GLASS = [0x8aa3b3, 0x7a95a6, 0x97aab5].map(hexl);              // vidro azulado
 const RANGE = { landmark: 45e3, continent: 0, country: 0, state: 0, city: 260e3, town: 70e3, village: 22e3, suburb: 9e3, quarter: 7e3, neighbourhood: 4500, hamlet: 4500, isolated_dwelling: 1500, peak: 30e3, lake: 6000 };
 const WEIGHT = { landmark: 6, city: 7, town: 4.5, peak: 3.2, village: 3, suburb: 2.6, quarter: 2.3, lake: 1.4, neighbourhood: 2, hamlet: 1.8, isolated_dwelling: 1 };
 
