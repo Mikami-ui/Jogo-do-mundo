@@ -171,7 +171,8 @@ vec3 flatGround(vec3 cl, vec3 bigl, float h){
   float gray = clamp(1.0 - veg - warm, 0.0, 1.0);
   float bright = gray * smoothstep(0.72, 0.88, v); gray -= bright; // claro sem cor: duna branca; cidade clara fica concreto
   vec3 bt = big / max(dot(big, LUMA), 1e-3);
-  vec3 o = forest * C_FOREST + grass * C_GRASS + sand * tintTo(C_SAND, bt) + straw * tintTo(C_STRAW, bt) + soil * tintTo(C_SOIL, bt)
+  // capim seco e terra guardam parte do claro/escuro da foto: lavoura colhida escura não vira areia de praia
+  vec3 o = forest * C_FOREST + grass * C_GRASS + sand * tintTo(C_SAND, bt) + (straw * tintTo(C_STRAW, bt) + soil * tintTo(C_SOIL, bt)) * clamp(v / 0.6, 0.7, 1.1)
          + gray * mix(C_ASPH, C_CONC, smoothstep(0.28, 0.55, v)) + bright * mix(C_WHITE, C_SNOW, smoothstep(1200.0, 1800.0, h));
   o /= max(forest + grass + sand + straw + soil + gray + bright, 1e-3);
   o = mix(o, c, 1.0 - smoothstep(0.1, 0.2, v));
