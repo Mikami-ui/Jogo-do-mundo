@@ -66,6 +66,44 @@ void main(){
   gl_FragColor = vec4(col, mix(0.78, 0.96, fres));
 }`;
 
+// ---- cobertura do solo do OpenStreetMap numa grade LCN×LCN por célula ----
+const LCN = 256;
+function lcClass(cl, sub) {
+  if (cl === 'wood') return 1;                                                   // mata, bosque, floresta
+  if (cl === 'wetland') return sub === 'mangrove' || sub === 'swamp' ? 1 : 4;     // mangue e brejo com mata; banhado aberto
+  if (cl === 'grass') return sub === 'scrub' || sub === 'heath' ? 3 : (sub === 'meadow' || sub === 'grassland' || sub === 'flowerbed' || sub === 'fell' || sub === 'tundra') ? 4 : 2;
+  if (cl === 'farmland') return sub === 'orchard' || sub === 'plant_nursery' ? 2 : 4; // pomar e viveiro: só onde há copa
+  if (cl === 'sand' || cl === 'rock' || cl === 'ice') return 4;
+  return 0;
+}
+// preenche os anéis do polígono (regra par-ímpar: buracos ficam vazios), coordenadas do tile × s
+function fillRings(g, N, rings, s, v) {
+  const E = []; let y0 = Infinity, y1 = -Infinity;
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const ay = r[j][1] * s, by = r[i][1] * s; if (ay === by) continue;
+    E.push(r[j][0] * s, ay, r[i][0] * s, by); y0 = Math.min(y0, ay, by); y1 = Math.max(y1, ay, by);
+  }
+  const xs = [];
+  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(N - 1, Math.ceil(y1)); y++) {
+    const yc = y + 0.5; xs.length = 0;
+    for (let e = 0; e < E.length; e += 4) { const ay = E[e + 1], by = E[e + 3]; if ((ay > yc) !== (by > yc)) xs.push(E[e] + ((yc - ay) / (by - ay)) * (E[e + 2] - E[e])); }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) { const xa = Math.max(0, Math.ceil(xs[k] - 0.5)), xb = Math.min(N - 1, Math.floor(xs[k + 1] - 0.5)); for (let x = xa; x <= xb; x++) g[y * N + x] = v; }
+  }
+}
+function landcoverGrid(LC, LU) {
+  const g = new Uint8Array(LCN * LCN), polys = [];
+  for (const L of [LC, LU]) if (L) for (const ft of L.features) {
+    if (ft.type !== 3) continue;
+    const v = L === LU ? (ft.props.class === 'cemetery' ? 2 : 0) : lcClass(ft.props.class, ft.props.subclass);
+    if (v) polys.push([v, ft.geom, LCN / L.extent]);
+  }
+  const ORDER = { 2: 0, 3: 1, 1: 2, 4: 3 }; // parque < arbustos < mata < aberto (clareira dentro da mata fica aberta)
+  polys.sort((a, b) => ORDER[a[0]] - ORDER[b[0]]);
+  for (const [v, rings, s] of polys) fillRings(g, LCN, rings, s, v);
+  return g;
+}
+
 export class World {
   constructor(scene, frame, terrain, G, camera) {
     this.scene = scene; this.frame = frame; this.terrain = terrain; this.G = G; this.camera = camera;
@@ -117,7 +155,7 @@ export class World {
     } catch (e) { this.failed = true; }
   }
   clear() { for (const c of this.cells.values()) this.disposeCell(c); this.cells.clear(); }
-  disposeCell(c) { c.dead = true; for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) this.physics?.removeGroup(ch.pg); c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.segs = null; c.roadGrid = null; }
+  disposeCell(c) { c.dead = true; for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) { this.physics?.removeGroup(ch.pg); if (ch.tset) this.trees?.removeSet(ch.tset); } c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.segs = null; c.roadGrid = null; }
   wantCell(z, x, y, detail) {
     const n = 2 ** z; if (y < 0 || y >= n) return null;
     const key = z + '/' + x + '/' + y;
@@ -143,7 +181,7 @@ export class World {
         const pm = await Promise.race([this.pmReady, new Promise((res) => setTimeout(() => res(null), 7000))]);
         if (pm) try { const t = await pm.getZxy(c.z, wx, c.y); if (t && t.data) ov = decodeMVT(new Uint8Array(t.data), ['building', 'building_part'], OV_KEYS); } catch (e) { ov = null; }
       }
-      c.layers = decodeMVT(buf, c.detail ? [ov ? '-' : 'building', 'water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name'] : ['place', 'mountain_peak', 'water_name']);
+      c.layers = decodeMVT(buf, c.detail ? [ov ? '-' : 'building', 'water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name']);
       if (ov) c.layers.ov = ov;
       this.readLabels(c);
       c.state = c.detail ? 'data' : 'built';
@@ -219,6 +257,8 @@ export class World {
       for (const p of r.rings[0]) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
       for (let gz = Math.floor((z0 - 1.5) / 32); gz <= Math.floor((z1 + 1.5) / 32); gz++) for (let gx = Math.floor((x0 - 1.5) / 32); gx <= Math.floor((x1 + 1.5) / 32); gx++) { const key = gx * 4096 + gz; let a = c.recGrid.get(key); if (!a) c.recGrid.set(key, (a = [])); a.push(r); }
     }
+    // ---- cobertura do solo (mata, parque, lavoura…) numa grade de ~8 m: diz onde as árvores podem nascer ----
+    c.lc = landcoverGrid(c.layers.landcover, c.layers.landuse);
     // ---- água: lagos, rios, canais ----
     const wpos = [];
     const W = c.layers.water;
@@ -287,6 +327,7 @@ export class World {
     const occ = new Set();
     for (const ch of c.chunks) for (const r of ch.recs) { const gx = Math.floor(r.cx / 32), gz = Math.floor(r.cz / 32); for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) occ.add((gx + dx) * 4096 + gz + dz); }
     const urban = (x, z) => occ.has(Math.floor(x / 32) * 4096 + Math.floor(z / 32));
+    c.occ = occ;
     if (TR) {
       const s = sizeL / TR.extent;
       const RW = { motorway: 6.5, trunk: 5.5, primary: 4.8, secondary: 4.2, tertiary: 3.6, minor: 2.9, service: 1.8, busway: 3, rail: 1.3 };
@@ -329,7 +370,7 @@ export class World {
       }
       const rp = [], rc = [], ru = [], rt = [], walks = {};
       const quad = (P, a, b, d, e) => P.push(a[0], a[1], a[2], b[0], b[1], b[2], d[0], d[1], d[2], a[0], a[1], a[2], d[0], d[1], d[2], e[0], e[1], e[2]);
-      const lamps = [], benches = [], signs = [];
+      const lamps = [], benches = [], signs = [], tslots = [];
       const cs = lin(0.6, 0.59, 0.56), cc = lin(0.72, 0.71, 0.68), ce = lin(0.4, 0.4, 0.39);
       const inTile = (x, z) => x >= 0 && z >= 0 && x < sizeL && z < sizeL;
       for (const L of lines) {
@@ -381,6 +422,9 @@ export class World {
           if (sd > 0 && k1 > k0) { const tq = (k1 * 36 - ph - cum[i]) / (cum[i + 1] - cum[i]), q = place(tq, hw + SW - 0.3); if (has(tq) && inTile(q[0], q[2])) lamps.push(q); }
           const j0 = Math.floor((cum[i] + ph * 2) / 90), j1 = Math.floor((cum[i + 1] + ph * 2) / 90);
           if (sd < 0 && j1 > j0 && (L.li * 31 + j1 * 17) % 3 === 0) { const tq = (j1 * 90 - ph * 2 - cum[i]) / (cum[i + 1] - cum[i]), q = place(tq, hw + SW - 0.42); if (has(tq) && inTile(q[0], q[2])) benches.push(q); }
+          // vagas de árvore de calçada a cada 11 m (rua arborizada): se há copa ali, a foto de satélite decide depois
+          { const off = (sd > 0 ? 0 : 5.5) + ph * 0.7, q0 = Math.floor((cum[i] + off) / 11), q1 = Math.floor((cum[i + 1] + off) / 11);
+            for (let qq = q0 + 1; qq <= q1; qq++) { const tq = (qq * 11 - off - cum[i]) / (cum[i + 1] - cum[i]); if (!has(tq)) continue; const p = place(tq, hw + SW * 0.62); if (inTile(p[0], p[2])) tslots.push([p[0], p[1] - 0.05, p[2], sd * ns[i][0], sd * ns[i][1], L.li, hw + SW * 0.62]); } }
         }
         // placa de PARE onde a rua começa num cruzamento
         if ((L.cl === 'minor' || L.cl === 'tertiary') && cum[cum.length - 1] > 30 && urban(pts[0][0], pts[0][1]) && this.roadNear(c, pts[0][0], pts[0][1], L.li, 1.2)) {
@@ -388,6 +432,14 @@ export class World {
           const q = [x + ns[0][0] * off, ys[0] + 0.15, z + ns[0][1] * off, Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])];
           if (inTile(q[0], q[2]) && !this.roadNear(c, q[0], q[2], L.li, 0.2)) signs.push(q);
         }
+      }
+      // vagas de árvore: longe de poste, banco, placa, esquina e casa; agrupadas por quarteirão
+      const near = (L, x, z) => { for (const o of L) if (Math.abs(o[0] - x) < 2.6 && Math.abs(o[2] - z) < 2.6) return true; return false; };
+      for (const q of tslots) {
+        const x = q[0], z = q[2];
+        if (near(lamps, x, z) || near(benches, x, z) || near(signs, x, z) || this.roadNear(c, x, z, q[5], 1.6)) continue;
+        const a = c.recGrid.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (a && a.some((r) => inRing(r.rings[0], x, z) || inRing(r.rings[0], x + q[3] * 1.5, z + q[4] * 1.5))) continue;
+        (c.chunks[Math.min(CG - 1, Math.max(0, Math.floor(x / sizeL * CG))) + CG * Math.min(CG - 1, Math.max(0, Math.floor(z / sizeL * CG)))].tslots ||= []).push(q);
       }
       const mk = (P, C, U, mat, extra) => { if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (extra) g.setAttribute('ruv', new THREE.Float32BufferAttribute(extra, 3)); g.computeVertexNormals(); const m = this.mesh(g, mat, false); m.renderOrder = 1; c.meshes.push(m); this.group.add(m); return m; };
       mk(rp, rc, rt, 'road', ru);
@@ -422,7 +474,13 @@ export class World {
       if (rocks.length) {
         const im = new THREE.InstancedMesh(this.props.rock, this.mats.rock, rocks.length); im.userData.mat = 'rock'; im.userData.cast = true; im.castShadow = this.shadows; im.receiveShadow = this.shadows;
         const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S1 = new THREE.Vector3();
-        rocks.forEach((q, i) => { Q.setFromAxisAngle(UP, q[3]); im.setMatrixAt(i, M4.compose(V.set(q[0], q[1], q[2]), Q, S1.set(q[4], q[5], q[4]))); im.setColorAt(i, new THREE.Color(q[6][0], q[6][1], q[6][2])); items.push({ t: 'c', x: q[0], z: q[2], r: q[4] * 0.8, y0: q[1] - 1, y1: q[1] + q[5] * 0.85, tag: 'rock', id: `rock:${c.x}/${c.y}:${i}`, ax: q[0], az: q[2], ay: q[1] + q[5] }); });
+        rocks.forEach((q, i) => {
+          Q.setFromAxisAngle(UP, q[3]); im.setMatrixAt(i, M4.compose(V.set(q[0], q[1], q[2]), Q, S1.set(q[4], q[5], q[4]))); im.setColorAt(i, new THREE.Color(q[6][0], q[6][1], q[6][2]));
+          // colisão no contorno de verdade da pedra (antes era um círculo menor que ela: dava para entrar na pedra)
+          const co = Math.cos(q[3]), si = Math.sin(q[3]), ring = this.props.rockHull.map(([hx, hz]) => [q[0] + (hx * co + hz * si) * q[4], q[2] + (-hx * si + hz * co) * q[4]]);
+          let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+          items.push({ t: 'p', ring, x0, x1, z0, z1, y0: q[1] - 1, y1: q[1] + q[5] * this.props.rockTop * 0.95, tag: 'rock', id: `rock:${c.x}/${c.y}:${i}`, ax: q[0], az: q[2], ay: q[1] + q[5] });
+        });
         im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); c.meshes.push(im); this.group.add(im);
       }
     }
@@ -483,6 +541,7 @@ export class World {
       }
     }
     if (show) this.updateChunks(C);
+    else for (const c of this.cells.values()) if (c.chunks) for (const ch of c.chunks) if (ch.tset) ch.tset.on = false; // mapa escondido (muito alto): sem árvores de calçada
     const now = performance.now();
     for (const c of this.cells.values()) {
       if (c.state === 'fail' && now > c.retry) { this.cells.delete(c.key); continue; }
@@ -539,16 +598,21 @@ export class World {
   }
   // cria/descarta as malhas 3D dos quarteirões conforme a distância
   updateChunks(C) {
-    const f = this.frame; let best = null, bd = Infinity;
+    const f = this.frame; let best = null, bd = Infinity, tb = 1;
     for (const c of this.cells.values()) {
       if (!c.chunks || c.state !== 'built') continue;
       const ox = f.mercToLocalX(c.amx) - C.x, oz = f.mercToLocalZ(c.amy) - C.z, s = f.k / c.k;
       const half = (tileSize(DZ) * f.k) / CG / 2;
       for (const ch of c.chunks) {
-        if (!ch.recs.length && !ch.props) continue;
+        if (!ch.recs.length && !ch.props && !ch.tslots) continue;
         // distância até a borda do quarteirão (não até o centro): o que está ao lado do jogador nunca some
         const d = Math.hypot(Math.max(Math.abs(ox + ch.cx * s) - half, 0), Math.max(Math.abs(oz + ch.cz * s) - half, 0));
         if (ch.props) for (const m of ch.props) m.visible = d < this.pDist;
+        if (ch.tslots && this.trees) { // árvores de calçada: decididas quando a foto de satélite do quarteirão já chegou
+          const on = d < this.trees.farR;
+          if (on && !ch.tdone && this.tick >= (ch.tretry || 0) && tb-- > 0) this.streetTrees(c, ch);
+          if (ch.tset) ch.tset.on = on;
+        }
         if (!ch.recs.length) continue;
         if (!ch.mesh && !ch.empty && d < this.bDist && d < bd) { bd = d; best = [c, ch, d < 90]; }
         else if (ch.mesh && !ch.fine && d < 60 && d < bd) { bd = d; best = [c, ch, true]; } // chegou perto: refaz com os detalhes finos
@@ -560,6 +624,39 @@ export class World {
       if (ch.mesh) { for (const m of [ch.mesh, ch.roof]) if (m) { this.group.remove(m); m.geometry.dispose(); c.meshes.splice(c.meshes.indexOf(m), 1); } this.physics?.removeGroup(ch.pg); ch.mesh = ch.roof = null; ch.pg = null; }
       this.buildChunk(c, ch, fine);
     }
+  }
+  // tipo do lugar para árvores: 1 mata, 2 parque/praça/jardim, 3 arbustos, 4 aberto (lavoura, pasto, banhado, areia),
+  // 5 sem tipo fora da cidade, 6 sem tipo dentro da cidade (quintais: sem árvore), -1 sem mapa carregado
+  treeClass(x, z) {
+    const c = this.cellAt(x, z); if (!c || !c.lc) return -1;
+    const lx = this._lx, lz = this._lz, sz = tileSize(c.z) * c.k, gx = Math.floor((lx / sz) * LCN), gz = Math.floor((lz / sz) * LCN);
+    const v = gx >= 0 && gz >= 0 && gx < LCN && gz < LCN ? c.lc[gz * LCN + gx] : 0;
+    if (v) return v;
+    return c.occ && c.occ.has(Math.floor(lx / 32) * 4096 + Math.floor(lz / 32)) ? 6 : 5;
+  }
+  // árvores de calçada do quarteirão: só nas vagas onde a foto de satélite mostra copa (rua arborizada)
+  streetTrees(c, ch) {
+    const f = this.frame, T = this.terrain, s = f.k / c.k, ox = f.mercToLocalX(c.amx), oz = f.mercToLocalZ(c.amy);
+    const list = [], items = [], R = mulberry(c.x * 977 + c.y * 131 + Math.round(ch.cx * 7 + ch.cz * 13));
+    let miss = 0;
+    for (const q of ch.tslots) {
+      let veg = 0, nul = 0;
+      let dark = 0;
+      for (const o of [0, -2.4, 2.4]) { const v = T.canopyAt(ox + (q[0] + q[3] * o) * s, oz + (q[2] + q[4] * o) * s); if (v < 0) nul++; else if (v > 0) { veg++; if (v === 2) dark++; } }
+      if (nul > 1) { miss++; continue; }
+      if (veg < 2 || !dark) continue; // copa (verde-escuro) na calçada; faixa de grama clara sozinha não é árvore
+      // copa também no meio da rua: túnel verde (árvores antigas e altas, como na Gonçalo de Carvalho)
+      const mid = T.canopyAt(ox + (q[0] - q[3] * q[6]) * s, oz + (q[2] - q[4] * q[6]) * s) > 0;
+      const ll = f.toLatLon(ox + q[0] * s, oz + q[2] * s), t = this.trees.pick(ll.lat, ll.lon, q[1], 'rua', R), b = 0.85 + R() * 0.3;
+      if (mid) { const k = 1.45 + R() * 0.3; t.h *= k; t.w *= k * 1.1; }
+      t.x = q[0]; t.y = q[1]; t.z = q[2]; t.yaw = R() * 6.283; t.rnd = R(); t.tint = [b, b, b];
+      list.push(t); items.push(this.trees.trunk(t, `tree:${c.x}/${c.y}:r${Math.round(q[0])}:${Math.round(q[2])}`));
+    }
+    if (miss > ch.tslots.length * 0.25) { ch.tretry = this.tick + 45; return; } // a foto desse pedaço ainda não chegou
+    ch.tdone = true;
+    if (!list.length) return;
+    ch.tset = this.trees.addSet(c.amx, c.amy, c.k, list);
+    if (this.physics) { ch.tpg = this.physics.addGroup(c.amx, c.amy, c.k, tileSize(c.z) * c.k, items); c.pgroups.push(ch.tpg); }
   }
   // árvore pode nascer aqui? não em rua, calçada nem dentro (ou colada) de construção
   treeOk(x, z) {

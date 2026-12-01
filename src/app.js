@@ -12,6 +12,7 @@ import { Effects } from './effects.js';
 import { Post } from './post.js';
 import { Buildings } from './buildings.js';
 import { World } from './world.js';
+import { Trees } from './trees.js';
 import { getTextures } from './textures.js';
 import { Physics } from './collision.js';
 import { Objectives, OBJECTIVE_TYPES } from './objectives.js';
@@ -101,6 +102,8 @@ const precip = new Precip(scene);
 const effects = new Effects(scene);
 const buildings = new Buildings(scene, frame, terrain);
 const world = new World(scene, frame, terrain, G, camera);
+const trees = new Trees(renderer, scene, frame, G); // Etapa 3: árvores com tronco, galhos e folhas; de longe, cartões
+terrain.trees = trees; world.trees = trees;
 const avatar = new Hero(new Avatar()); scene.add(avatar.root);
 const player = new Player();
 const rig = new CameraRig(camera);
@@ -116,6 +119,7 @@ Object.assign(G, { uShadowMap: { value: null }, uShadowMatrix: { value: sunLight
 const physics = new Physics(frame);
 world.physics = physics; terrain.physics = physics; player.phys = physics; rig.phys = physics;
 terrain.treeFilter = (x, z) => world.treeOk(x, z);
+terrain.treeClass = (x, z) => world.treeClass(x, z); // mata, parque, lavoura… pelo mapa
 world.onCellBuilt = (c, ax, az, size) => terrain.refreshTrees(ax, az, size); // refaz as árvores dali já sabendo onde há rua e casa
 function applyQuality() {
   terrain.setQuality(Q);
@@ -131,7 +135,7 @@ function applyQuality() {
     G.uShadowTexel.value = 1 / sh.size;
   } else { G.uShadowOn.value = 0; G.uShadowMap.value = null; }
   terrain.shadowRange = sh ? sh.range : 0;
-  terrain.setTreeLOD(world.mats.bark, world.mats.leaf, { baixa: 0, media: 110, alta: 220 }[Q], { baixa: 0, media: 65, alta: 110 }[Q], !!sh);
+  trees.setQuality(Q, !!sh); terrain.treeDist = trees.farR;
   scene.traverse((o) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
   post.mat.uniforms.uSamples.value = Q === 'baixa' ? 1 : Q === 'media' ? 6 : 10;
   resize();
@@ -762,6 +766,8 @@ function tick() {
   // casas, água e nomes: OpenFreeMap; se indisponível, prédios pelo Overpass
   if (world.failed && S.bld) buildings.on = true;
   if (playing) { world.update(C, camAlt, camAlt - Math.max(player.ground, 0)); buildings.update(C, camAlt - Math.max(player.ground, 0)); }
+  trees.U.uWind.value = clamp(0.35 + weather.wind / 22, 0.3, 3); // copas balançam com o vento do lugar
+  trees.update(C, player.speed);
   world.night.value = night;
   world.wMat.uniforms.uFrozen.value = lerp(world.wMat.uniforms.uFrozen.value, weather.temp < -6 && weather.snow > 0.05 ? 1 : 0, 0.02);
   const pAmt = precipOn && camAlt < weather.base + 400 ? weather.intensity : 0;
@@ -891,4 +897,4 @@ $('boot').textContent = 'Escolha um lugar para começar · versão ' + (typeof _
 loop();
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0);
-window.__jdm = { player, terrain, frame, go, G, S, setHour, rig, clouds, PLACES, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
+window.__jdm = { player, terrain, frame, go, G, S, setHour, rig, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };

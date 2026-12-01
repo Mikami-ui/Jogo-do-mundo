@@ -1,4 +1,4 @@
-// Materiais PBR compartilhados e modelos dos elementos do cenário (poste, banco, placa, pedra, árvores detalhadas).
+// Materiais PBR compartilhados e modelos dos elementos do cenário (poste, banco, placa, pedra). Árvores: trees.js.
 // Poucos materiais para o mundo inteiro: cada tipo de superfície usa um só, variando pela cor do vértice.
 import * as THREE from 'three';
 import { getTextures } from './textures.js';
@@ -49,48 +49,15 @@ export function propGeometries() {
   const uvr = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uvr[i * 2] = p.getX(i) * 0.5 + p.getZ(i) * 0.3; uvr[i * 2 + 1] = p.getY(i) * 0.6 + p.getZ(i) * 0.2; }
   rg.setAttribute('uv', new THREE.BufferAttribute(uvr, 2));
   const rock = merge([{ g: rg, c: [1, 1, 1] }]);
-  return { lamp, bulb, bench, sign, rock, conc };
-}
-
-// ---------- árvores detalhadas (LOD de perto): tronco com casca, galhos e copa em blocos de folhagem ----------
-function withUV(g, su, sv) { // UV cilíndrica simples para casca/folhas
-  const p = g.attributes.position, uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i++) { uv[i * 2] = (Math.atan2(p.getZ(i), p.getX(i)) / (2 * Math.PI) + 0.5) * su; uv[i * 2 + 1] = p.getY(i) * sv; }
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
-}
-export function treeGeometries() {
-  const mk = (broad) => {
-    const bark = [], leaf = [];
-    const brown = lin(0.36, 0.27, 0.19), R = (i) => Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
-    if (broad) {
-      bark.push({ g: withUV(new THREE.CylinderGeometry(0.035, 0.06, 0.46, 7, 2).translate(0, 0.23, 0), 2, 6), c: brown });
-      for (let i = 0; i < 4; i++) { // galhos
-        const a = (i / 4) * Math.PI * 2 + 0.4, g = new THREE.CylinderGeometry(0.012, 0.024, 0.3, 5); g.translate(0, 0.15, 0); g.rotateZ(-0.75 - R(i) * 0.3); g.rotateY(a); g.translate(0, 0.36 + R(i + 5) * 0.06, 0);
-        bark.push({ g: withUV(g, 1, 6), c: brown });
-      }
-      const blobs = [[0, 0.72, 0, 0.3], [0.2, 0.62, 0.08, 0.22], [-0.19, 0.64, -0.05, 0.23], [0.04, 0.6, -0.21, 0.22], [-0.05, 0.63, 0.2, 0.21], [0.1, 0.86, -0.04, 0.2], [-0.12, 0.82, 0.08, 0.19]];
-      blobs.forEach(([x, y, z, r], i) => {
-        const g = new THREE.IcosahedronGeometry(r, 1); const p = g.attributes.position;
-        for (let v = 0; v < p.count; v++) { const d = 1 + 0.16 * Math.sin(p.getX(v) * 23 + i) * Math.cos(p.getY(v) * 19 + p.getZ(v) * 17); p.setXYZ(v, p.getX(v) * d, p.getY(v) * d * 0.85, p.getZ(v) * d); }
-        g.computeVertexNormals(); withUV(g, 3, 5); g.translate(x, y, z);
-        const sh = 0.8 + R(i + 9) * 0.4; leaf.push({ g, c: lin(0.2 * sh, 0.36 * sh, 0.13 * sh) });
-      });
-    } else {
-      bark.push({ g: withUV(new THREE.CylinderGeometry(0.02, 0.05, 0.9, 6, 1).translate(0, 0.45, 0), 2, 8), c: brown });
-      for (let i = 0; i < 6; i++) { // camadas de ramos do pinheiro
-        const t = i / 5, g = new THREE.ConeGeometry(0.34 - t * 0.25, 0.3 - t * 0.08, 9, 1, true); withUV(g, 4, 6); g.translate(0, 0.3 + t * 0.6, 0);
-        const sh = 0.75 + R(i) * 0.35; leaf.push({ g, c: lin(0.13 * sh, 0.25 * sh, 0.12 * sh) });
-      }
-    }
-    const gb = merge(bark), gl = merge(leaf);
-    // um só buffer com dois grupos (casca, folhas) → dois materiais
-    const nb = gb.attributes.position.count, nl = gl.attributes.position.count;
-    const g = new THREE.BufferGeometry();
-    for (const k of ['position', 'normal', 'color', 'uv']) { const sz = k === 'uv' ? 2 : 3, a = new Float32Array((nb + nl) * sz); a.set(gb.attributes[k].array, 0); a.set(gl.attributes[k].array, nb * sz); g.setAttribute(k, new THREE.BufferAttribute(a, sz)); }
-    g.addGroup(0, nb, 0); g.addGroup(nb, nl, 1);
-    return g;
-  };
-  return { broad: mk(true), conifer: mk(false) };
+  // contorno da pedra visto de cima (casca convexa) e altura do topo: a colisão segue a forma de verdade da pedra
+  const P = []; let rockTop = 0;
+  for (let i = 0; i < p.count; i++) { if (p.getY(i) >= 0.12) P.push([p.getX(i), p.getZ(i)]); rockTop = Math.max(rockTop, p.getY(i)); } // (a parte enterrada não conta)
+  P.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], hi = [];
+  for (const q of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  const rockHull = lo.slice(0, -1).concat(hi.slice(0, -1));
+  return { lamp, bulb, bench, sign, rock, rockHull, rockTop, conc };
 }
 
 // ---------- materiais ----------
@@ -164,20 +131,5 @@ export function makeMaterials(quality, uniforms) {
   const prop = M({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
   const rock = M({ vertexColors: true, map: T.rock, normalMap: T.rockN, normalScale: 1.2, roughness: 0.95 });
   const bulb = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const bark = M({ vertexColors: true, map: T.bark, normalMap: T.barkN, normalScale: 1.0, roughness: 0.95 });
-  const leaf = M({ vertexColors: true, map: T.leaf, normalMap: T.leafN, normalScale: 0.8, roughness: 0.8 });
-  // vento leve nas copas (só desloca as folhas; o tronco fica parado)
-  leaf.onBeforeCompile = (sh) => {
-    sh.uniforms.uTimeT = uniforms.time;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTimeT;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-  #ifdef USE_INSTANCING
-    float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.9;
-  #else
-    float ph = 0.0;
-  #endif
-  transformed.x += sin(uTimeT * 1.3 + ph + position.y * 6.0) * 0.012 * position.y;
-  transformed.z += cos(uTimeT * 1.1 + ph * 1.3 + position.y * 5.0) * 0.010 * position.y;`);
-  };
-  return { wall, roof, road, walk, prop, rock, bulb, bark, leaf };
+  return { wall, roof, road, walk, prop, rock, bulb };
 }

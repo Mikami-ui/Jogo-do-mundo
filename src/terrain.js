@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry } from './geo.js';
-import { treeGeometries } from './scenery.js';
 import { decodePNG, canDecodePNG } from './png.js';
 
 const N = 32;                 // segmentos por tile
@@ -375,29 +374,13 @@ class TexCache {
 }
 
 // ---------------- árvores ----------------
-function makeTreeGeometry(broadleaf) {
-  const parts = [];
-  let cone, cone2, trunk;
-  if (broadleaf) { // copa arredondada (florestas tropicais e temperadas quentes)
-    cone = new THREE.IcosahedronGeometry(0.42, 0); cone.scale(1.25, 0.8, 1.25); cone.translate(0, 0.62, 0);
-    cone2 = new THREE.TetrahedronGeometry(0.3, 0); cone2.scale(1.2, 0.8, 1.2); cone2.translate(0.14, 0.84, 0.08);
-    trunk = new THREE.CylinderGeometry(0.04, 0.06, 0.4, 4, 1, true); trunk.translate(0, 0.2, 0);
-  } else {
-    cone = new THREE.ConeGeometry(0.36, 0.82, 6, 1, true); cone.translate(0, 0.59, 0);
-    cone2 = new THREE.ConeGeometry(0.26, 0.5, 5, 1, true); cone2.translate(0, 0.78, 0);
-    trunk = new THREE.CylinderGeometry(0.04, 0.06, 0.25, 4, 1, true); trunk.translate(0, 0.12, 0);
-  }
-  const add = (g, col) => { if (g.index) g = g.toNonIndexed(); const n = g.attributes.position.count; const c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(col, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g); };
-  add(cone, broadleaf ? [0.03, 0.065, 0.02] : [0.026, 0.05, 0.022]); add(cone2, broadleaf ? [0.04, 0.08, 0.026] : [0.032, 0.062, 0.027]); add(trunk, [0.06, 0.042, 0.027]);
-  let n = 0; parts.forEach((p) => (n += p.attributes.position.count));
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  let o = 0;
-  for (const p of parts) { pos.set(p.attributes.position.array, o * 3); nor.set(p.attributes.normal.array, o * 3); col.set(p.attributes.color.array, o * 3); o += p.attributes.position.count; }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
+// cor da foto de satélite → 2 = copa (verde escuro), 1 = verde claro (gramado, copa ao sol), 0 = outra coisa
+// (copa de mata tem verde bem acima do vermelho: pedra cor de oliva no deserto não passa)
+function canopy(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 14) return 0;
+  const sat = (mx - mn) / mx, gr = (g - r) / mx, gb = (g - b) / mx;
+  if (gr < -0.03 || gb < 0.06 || sat < 0.12) return 0;
+  return mx < 105 && gr > 0.05 ? 2 : mx < 150 ? 1 : 0;
 }
 
 // ---------------- nó da quadtree ----------------
@@ -411,7 +394,7 @@ class Node {
     this.minH = parent ? parent.minH : -100; this.maxH = parent ? parent.maxH : 8900;
     this.children = null; this.mesh = null; this.ready = false; this.lastUsed = 0;
     this.imgZ = Math.min(z, tm.imgMaxZ);
-    this.tex = null; this.trees = null; this.treesDone = false; this.heights = null;
+    this.tex = null; this.treeSet = null; this.treePg = null; this.oldSet = null; this.oldPg = null; this.tJob = null; this.treesDone = false; this.heights = null;
   }
   get ez() { return Math.min(Math.max(this.z - 2, 0), ELEV_MAX_Z); }
   elevTile() { const ez = this.ez, s = 2 ** (this.z - ez); return { z: ez, x: Math.floor(this.wx / s), y: Math.floor(this.y / s), s }; }
@@ -511,8 +494,7 @@ class Node {
     this.dead = true;
     if (this.children) { this.children.forEach((c) => c.dispose()); this.children = null; }
     if (this.mesh) { this.tm.group.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; }
-    if (this.trees) { this.tm.treeGroup.remove(this.trees); this.trees.dispose(); this.trees = null; this.treeData = null; }
-    if (this.treePg) { this.tm.physics?.removeGroup(this.treePg); this.treePg = null; }
+    this.tm.dropTrees(this);
     this.tm.texs.release(this.tex); this.tex = null; this.ready = false;
   }
 }
@@ -529,25 +511,24 @@ export class Terrain {
   constructor(renderer, scene, frame, G) {
     this.renderer = renderer; this.frame = frame; this.G = G;
     this.group = new THREE.Group(); this.group.matrixAutoUpdate = false; scene.add(this.group);
-    this.treeGroup = new THREE.Group(); scene.add(this.treeGroup);
     this.indices = { 1: buildIndex(1), 2: buildIndex(2), 4: buildIndex(4), 8: buildIndex(8) };
     this.schedE = new Scheduler(8); this.schedI = new Scheduler(16);
     this.elev = new ElevCache(this.schedE);
     this.texs = new TexCache(this.schedI, renderer);
     this.imgSrc = 'esri'; this.imgMaxZ = 17;
-    this.maxZ = 17; this.splitF = 1.9; this.treesOn = true; this.treeDist = 2200; this.treeCount = 700;
-    this.treeGeo = makeTreeGeometry(false); this.treeGeoB = makeTreeGeometry(true);
-    this.detGeo = treeGeometries(); this.near = null; this.nearCap = 0; this.nearR = 0; this.nearT = 0; this.nearHidden = []; this.treeNodes = []; this.physics = null; this.treeFilter = null; this.shadows = false; this.shadowRange = 80;
-    this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._v1 = new THREE.Vector3(); this._v2 = new THREE.Vector3(); this._col = new THREE.Color(); this._up = new THREE.Vector3(0, 1, 0); this._zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    this.maxZ = 17; this.splitF = 1.9; this.treesOn = true; this.treeDist = 900;
+    // árvores (trees.js): quem desenha é o sistema de árvores; aqui se decide onde nascem, tile a tile
+    this.trees = null; this.treeClass = null; this.treeFilter = null; this.physics = null; this.shadowRange = 80;
+    this.treeOn = []; this.treeQueue = []; this.treeMs = 2.5;
     this.frustum = new THREE.Frustum(); this.tmpM = new THREE.Matrix4(); this.sph = new THREE.Sphere();
     this.frameNo = 0; this.built = 0; this.rendered = [];
     this.roots = [];
     this.reset();
   }
   setQuality(q) {
-    const Q = { baixa: [17, 1.25, true, 450, 160], media: [18, 1.7, true, 800, 330], alta: [19, 2.2, true, 1300, 600] }[q];
-    [this.maxZ, this.splitF, this.treesOn, this.treeDist, this.treeCount] = Q;
+    const Q = { baixa: [17, 1.25, 2], media: [18, 1.7, 3], alta: [19, 2.2, 4] }[q];
+    [this.maxZ, this.splitF, this.treeMs] = Q;
+    if (this.trees) this.treeDist = this.trees.farR;
     this.coarseZ = { baixa: 13, media: 12, alta: 0 }[q]; // até esse zoom a malha usa metade dos triângulos (terreno distante)
     this.imgMaxZ = Math.min(IMAGERY[this.imgSrc].maxZ, this.maxZ);
   }
@@ -581,6 +562,8 @@ export class Terrain {
     const ts = tileSize(ELEV_MAX_Z);
     this.elev.request(ELEV_MAX_Z, Math.floor((mx + MERC_MAX) / ts), Math.floor((MERC_MAX - my) / ts), 1);
   }
+  // copa na foto de satélite no ponto (2 copa, 1 verde claro, 0 outra coisa) ou -1 se a foto do lugar não carregou
+  canopyAt(x, z) { const c = this.colorAt(x, z); return c ? canopy(c[0], c[1], c[2]) : -1; }
   // cor média da imagem de satélite (sRGB 0-255) na posição local, ou null
   colorAt(x, z) {
     const f = this.frame;
@@ -606,7 +589,6 @@ export class Terrain {
     this.tmpM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.tmpM);
     for (const n of this.rendered) if (n.mesh) n.mesh.visible = false;
-    for (const n of this.rendered) if (n.trees) n.trees.visible = false;
     this.rendered.length = 0;
     this.C = C; this.camAlt = camAlt; this.maxDist = maxDist;
     for (const r of this.roots) this.select(r);
@@ -701,72 +683,39 @@ export class Terrain {
     };
     this.roots.forEach(walk);
   }
-  // árvores instanciadas nos tiles z16 próximos, posicionadas onde a imagem mostra floresta
+  // árvores da natureza nos tiles z16 próximos (mata, parque, arbustos); construídas aos poucos, os mais perto primeiro
   updateTrees(C) {
+    for (const s of this.treeOn) s.on = false;
+    this.treeOn.length = 0; const Q = this.treeQueue; Q.length = 0;
+    if (!this.trees) return;
     const walk = (n) => {
       if (!n || n.z > TREE_Z || n.lastUsed !== this.frameNo) return;
       if (n.z === TREE_Z) {
         if (!n.ready) return;
         this.nodeDist(n);
         if (n._d > this.treeDist) return;
-        if (!n.treesDone) { if (this.treeBudget-- > 0) this.buildTrees(n); else return; }
-        if (n.trees) {
-          n.trees.position.set(this.frame.mercToLocalX(n.minX) - C.x, 0, this.frame.mercToLocalZ(n.maxY) - C.z);
-          const sc = this.frame.k / n.treeK; n.trees.scale.set(sc, 1, sc);
-          n.trees.visible = true; n.trees.castShadow = this.shadows && n._d < this.shadowRange + 60; this.rendered.push(n); this.treeNodes.push(n);
-        }
+        for (const s of [n.treeSet, n.oldSet]) if (s) { s.on = true; this.treeOn.push(s); }
+        if (!n.treesDone) Q.push(n);
         return;
       }
       if (n.children) n.children.forEach(walk);
     };
-    this.treeBudget = 2; this.treeNodes.length = 0;
-    // garante que árvores sejam escondidas no próximo quadro
     this.roots.forEach(walk);
-    this.updateNearTrees(C);
+    if (!Q.length) return;
+    Q.sort((a, b) => a._d - b._d);
+    const t0 = performance.now();
+    for (const n of Q) { this.treeStep(n, t0); if (performance.now() - t0 > this.treeMs) break; }
   }
-  // LOD das árvores: as mais próximas trocam o modelo simples por um detalhado (tronco com casca, galhos, copa)
-  setTreeLOD(bark, leaf, cap, radius, shadows) {
-    this.shadows = shadows;
-    for (const m of Object.values(this.near || {})) { this.treeGroup.remove(m); m.dispose(); }
-    this.near = null; this.nearCap = cap; this.nearR = radius;
-    for (const h of this.nearHidden) if (h[0].trees) { h[0].trees.setMatrixAt(h[1], h[2]); h[0].trees.instanceMatrix.needsUpdate = true; }
-    this.nearHidden.length = 0; this.nearT = 0;
-    if (!cap) return;
-    this.near = {};
-    for (const k of ['broad', 'conifer']) { const im = new THREE.InstancedMesh(this.detGeo[k], [bark, leaf], cap); im.count = 0; im.frustumCulled = false; im.castShadow = shadows; im.receiveShadow = shadows; this.treeGroup.add(im); this.near[k] = im; }
+  // tira as árvores do tile (e o conjunto antigo que ainda aparecia enquanto o novo era montado)
+  dropTrees(n, onlyOld) {
+    if (n.oldSet) { this.trees?.removeSet(n.oldSet); n.oldSet = null; }
+    if (n.oldPg) { this.physics?.removeGroup(n.oldPg); n.oldPg = null; }
+    if (onlyOld) return;
+    if (n.treeSet) { this.trees?.removeSet(n.treeSet); n.treeSet = null; }
+    if (n.treePg) { this.physics?.removeGroup(n.treePg); n.treePg = null; }
+    n.tJob = null;
   }
-  updateNearTrees(C) {
-    if (!this.near) return;
-    const f = this.frame, now = performance.now();
-    if (now - this.nearT > 280) {
-      this.nearT = now;
-      for (const h of this.nearHidden) if (h[0].trees) { h[0].trees.setMatrixAt(h[1], h[2]); h[0].trees.instanceMatrix.needsUpdate = true; }
-      this.nearHidden.length = 0;
-      const cand = [], R2 = this.nearR * this.nearR;
-      for (const n of this.treeNodes) {
-        if (!n.treeData || !n.trees) continue;
-        const ox = f.mercToLocalX(n.minX) - C.x, oz = f.mercToLocalZ(n.maxY) - C.z, sc = f.k / n.treeK;
-        if (ox > this.nearR || oz > this.nearR || ox + n.size * f.k < -this.nearR || oz + n.size * f.k < -this.nearR) continue;
-        n.treeData.forEach((t, i) => { const dx = ox + t.x * sc, dz = oz + t.z * sc, d = dx * dx + dz * dz; if (d < R2) cand.push([d, n, i, dx, dz]); });
-      }
-      cand.sort((a, b) => a[0] - b[0]);
-      this.nearMx = f.localToMx(C.x); this.nearMy = f.localToMy(C.z);
-      const cnt = { broad: 0, conifer: 0 }, M = this._m4, Q = this._q, P = this._v1, S = this._v2, col = this._col;
-      for (const [, n, i, dx, dz] of cand) {
-        const t = n.treeData[i], k = t.broad ? 'broad' : 'conifer';
-        if (cnt[k] >= this.nearCap) continue;
-        Q.setFromAxisAngle(this._up, t.rot);
-        this.near[k].setMatrixAt(cnt[k], M.compose(P.set(dx, t.y, dz), Q, S.set(t.w, t.th, t.w)));
-        this.near[k].setColorAt(cnt[k], col.setRGB(t.c[0], t.c[1], t.c[2]));
-        cnt[k]++;
-        const old = new THREE.Matrix4(); n.trees.getMatrixAt(i, old);
-        this.nearHidden.push([n, i, old]); n.trees.setMatrixAt(i, this._zero); n.trees.instanceMatrix.needsUpdate = true;
-      }
-      for (const k of ['broad', 'conifer']) { const im = this.near[k]; im.count = cnt[k]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
-    }
-    const x = f.mercToLocalX(this.nearMx) - C.x, z = f.mercToLocalZ(this.nearMy) - C.z;
-    this.near.broad.position.set(x, 0, z); this.near.conifer.position.set(x, 0, z);
-  }
+  // o mapa (ruas, casas, mata, parques) chegou nessa área: refaz as árvores — as atuais continuam até as novas ficarem prontas
   refreshTrees(x0, z0, size) {
     const f = this.frame;
     const walk = (n) => {
@@ -774,66 +723,76 @@ export class Terrain {
       const nx = f.mercToLocalX(n.minX), nz = f.mercToLocalZ(n.maxY), ns = n.size * f.k;
       if (nx > x0 + size || nz > z0 + size || nx + ns < x0 || nz + ns < z0) return;
       if (n.z === TREE_Z) {
-        if (!n.treesDone) return;
-        this.nearHidden = this.nearHidden.filter((h) => h[0] !== n); this.nearT = 0;
-        if (n.trees) { this.treeGroup.remove(n.trees); n.trees.dispose(); n.trees = null; n.treeData = null; }
-        if (n.treePg) { this.physics?.removeGroup(n.treePg); n.treePg = null; }
-        n.treesDone = false; return;
+        if (n.treeSet) {
+          if (n.oldSet) { this.trees?.removeSet(n.treeSet); this.physics?.removeGroup(n.treePg); }
+          else { n.oldSet = n.treeSet; n.oldPg = n.treePg; }
+          n.treeSet = null; n.treePg = null;
+        }
+        n.tJob = null; n.treesDone = false; return;
       }
       n.children?.forEach(walk);
     };
     this.roots.forEach(walk);
   }
-  buildTrees(n) {
-    n.treesDone = true;
-    const e = n.tex;
-    if (!e || !e.pixels || !n.heights) return;
-    const it = n.imgTile(); const ss = 256 / it.s;
-    const ox = (n.wx - it.x * it.s) * ss, oy = (n.y - it.y * it.s) * ss;
-    const rnd = mulberry(n.wx * 7919 + n.y * 104729);
-    const sizeL = n.size * this.frame.k;
-    const mats = [], cols = [], data = [], items = [];
-    const ox0 = this.frame.mercToLocalX(n.minX), oz0 = this.frame.mercToLocalZ(n.maxY);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-    const snowLine = this.G.uSnowLine.value, upY = new THREE.Vector3(0, 1, 0);
-    const tries = this.treeCount * 3;
-    const alat = Math.abs(this.frame.toLatLon(this.frame.mercToLocalX(n.minX), this.frame.mercToLocalZ(n.maxY)).lat);
-    // pinheiros só no frio: latitudes altas ou montanha; no resto, copas arredondadas
-    const broad = alat < 37 || (alat < 57 && n.minH < 750);
-    for (let t = 0; t < tries && mats.length < this.treeCount; t++) {
-      const u = rnd(), v = rnd();
-      const px = Math.min(255, Math.floor(ox + u * ss)), py = Math.min(255, Math.floor(oy + v * ss));
-      const o = (py * 256 + px) * 4;
-      const r = e.pixels[o], g = e.pixels[o + 1], b = e.pixels[o + 2];
-      const lum = (r + g + b) / 3;
-      if (!(lum < 88 && lum > 10 && g > r * 1.06 && g > b * 1.2)) continue;
-      const h = n.heightUV(u, v);
-      if (h < 1) continue;
-      const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
-      const slope = Math.hypot(hx, hz) / (sizeL * 0.04);
-      if (slope > 1.4) continue;
-      if (this.treeFilter && !this.treeFilter(ox0 + u * sizeL, oz0 + v * sizeL)) continue; // não nasce em rua, calçada nem dentro de casa
-      const th = broad ? 6 + rnd() * 9 : 9 + rnd() * 17 * (lum < 50 ? 1.2 : 0.8);
-      p.set(u * sizeL, h - 0.5, v * sizeL);
-      const rot = rnd() * 6.28; q.setFromAxisAngle(upY, rot);
-      const w = th * (broad ? 0.75 + rnd() * 0.3 : 0.38 + rnd() * 0.17);
-      s.set(w, th, w);
-      m.compose(p, q, s); mats.push(m.clone());
-      const snow = clamp((h - snowLine + 200) / 400, 0, 1) * 0.75;
-      const c = 0.75 + rnd() * 0.5;
-      cols.push([c * (1 - snow) + 16 * snow, c * (1 - snow) + 9 * snow, c * (1 - snow) + 19 * snow]);
-      data.push({ x: u * sizeL, z: v * sizeL, y: h - 0.5, th, w, rot, broad, c: [c * (1 - snow) + 3 * snow, c * (1 - snow) + 2.4 * snow, c * (1 - snow) + 3.2 * snow] });
-      // colisão só no tronco: raio do tronco, do chão até onde a copa começa — folhas e galhos não bloqueiam
-      items.push({ t: 'c', x: u * sizeL, z: v * sizeL, r: Math.max(0.15, w * 0.045), y0: h - 1.5, y1: h - 0.5 + th * (broad ? 0.42 : 0.2), walk: false, tag: 'tree', id: `tree:${n.wx}/${n.y}:${Math.round(u * 4096)}:${Math.round(v * 4096)}`, ax: u * sizeL, az: v * sizeL, ay: h + 1.1 });
+  // Etapa 3 — onde nascem árvores: só em mata, parque e arbustos (o mapa diz o tipo do lugar e a foto de satélite
+  // diz onde está a copa); nunca em lavoura, gramado aberto, rua, calçada, água ou dentro de casa.
+  // Sem mapa do lugar (longe ou sem internet), só onde a foto mostra uma mancha de mata fechada.
+  treeStep(n, t0) {
+    const f = this.frame, tm = this.trees;
+    let J = n.tJob;
+    if (!J) {
+      if (!n.tex || !n.tex.pixels || !n.heights) { n.treesDone = true; this.dropTrees(n, true); return; } // sem foto: sem árvores
+      const it = n.imgTile(), ss = 256 / it.s, ox = Math.floor((n.wx - it.x * it.s) * ss), oy = Math.floor((n.y - it.y * it.s) * ss);
+      const ll = f.toLatLon(f.mercToLocalX(n.minX + n.size / 2), f.mercToLocalZ(n.maxY - n.size / 2));
+      const sizeL = n.size * f.k, nx = Math.max(1, Math.round(sizeL / tm.spacing(ll.lat, (n.minH + n.maxH) / 2)));
+      const S0 = Math.max(1, Math.round(ss)), mask = new Uint8Array(S0 * S0), P = n.tex.pixels;
+      let veg = 0, lum = 0;
+      for (let y = 0; y < S0; y++) for (let x = 0; x < S0; x++) { const o = (Math.min(255, oy + y) * 256 + Math.min(255, ox + x)) * 4, c = canopy(P[o], P[o + 1], P[o + 2]); mask[y * S0 + x] = c; if (c) veg++; lum += P[o] * 0.3 + P[o + 1] * 0.55 + P[o + 2] * 0.15; }
+      // lugar seco (pouco verde e chão claro: deserto, semiárido): as manchas verdes viram arbustos baixos, não mata
+      const arid = veg / (S0 * S0) < 0.06 && lum / (S0 * S0) > 100;
+      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, R: mulberry(n.wx * 7919 + n.y * 104729), list: [], items: [] };
     }
-    if (!mats.length) return;
-    const im = new THREE.InstancedMesh(broad ? this.treeGeoB : this.treeGeo, this.treeMat, mats.length);
-    const col = new THREE.Color();
-    mats.forEach((mm, i) => { im.setMatrixAt(i, mm); im.setColorAt(i, col.setRGB(...cols[i])); });
-    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.visible = false; im.castShadow = !!this.shadows;
-    n.trees = im; n.treeK = this.frame.k; n.treeData = data;
-    if (this.physics) n.treePg = this.physics.addGroup(n.minX, n.maxY, this.frame.k, sizeL, items);
-    this.treeGroup.add(im);
+    const sc = f.k / J.k, ox0 = f.mercToLocalX(n.minX), oz0 = f.mercToLocalZ(n.maxY), N = J.nx * J.nx, R = J.R, M = J.mask, S0 = J.S0;
+    const at = (x, y) => M[Math.min(S0 - 1, Math.max(0, y)) * S0 + Math.min(S0 - 1, Math.max(0, x))];
+    // textura da foto em volta (desvio do brilho 5×5): copa de mata é irregular (copas e sombras), lavoura e gramado são lisos
+    const P = n.tex.pixels, ix = J.ox, iy = J.oy;
+    const rough = (px, py) => {
+      let s = 0, s2 = 0; const cx = ix + px, cy = iy + py;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const o = (Math.min(255, Math.max(0, cy + dy)) * 256 + Math.min(255, Math.max(0, cx + dx))) * 4, l = P[o] * 0.3 + P[o + 1] * 0.55 + P[o + 2] * 0.15; s += l; s2 += l * l; }
+      const m = s / 25; return Math.sqrt(Math.max(0, s2 / 25 - m * m));
+    };
+    while (J.i < N) {
+      if ((J.i & 15) === 0 && performance.now() - t0 > this.treeMs) return;
+      const gi = J.i++, u = ((gi % J.nx) + R()) / J.nx, v = (Math.floor(gi / J.nx) + R()) / J.nx, r0 = R();
+      const px = Math.min(S0 - 1, Math.floor(u * S0)), py = Math.min(S0 - 1, Math.floor(v * S0)), pc = M[py * S0 + px];
+      if (!pc) continue;
+      const wx = ox0 + u * J.sizeL * sc, wz = oz0 + v * J.sizeL * sc;
+      const cls = this.treeClass ? this.treeClass(wx, wz) : -1;
+      let kind = null;
+      if (cls === 1) { if (pc === 2 || r0 < 0.45) kind = 'mata'; }                        // mata do mapa: copa (ou verde) vira árvore
+      else if (cls === 2) { if (pc === 2 && r0 < 0.9 && rough(px, py) >= 4) kind = 'parque'; } // parque/praça/jardim: só onde a foto mostra copa
+      else if (cls === 3) { if (r0 < 0.5) kind = 'arbusto'; }                              // capoeira, cerrado ralo: arbustos e arvoretas
+      else if (cls === 5 || cls === -1) {                                                  // fora de cidade e sem tipo no mapa: mancha de mata fechada na foto
+        if (pc === 2) {
+          let c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (at(px + dx, py + dy) === 2) c++;
+          if (c >= 7 && rough(px, py) >= 5) kind = J.arid ? (r0 < 0.5 ? 'arbusto' : null) : 'mata'; // lavoura (lisa) não vira mata
+        }
+      }
+      if (!kind) continue;
+      const he = this.heightAt(wx, wz), h = he.ok ? he.h : n.heightUV(u, v); if (h < 1) continue; // altura exata do relevo (a grade do tile é grossa: em morro a árvore flutuava)
+      const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
+      if (Math.hypot(hx, hz) / (J.sizeL * 0.04) > 1.4) continue; // paredão
+      if (this.treeFilter && !this.treeFilter(wx, wz)) continue; // não nasce em rua, calçada, água nem dentro de casa
+      const t = tm.pick(J.lat, J.lon, h, kind, R), b = 0.82 + R() * 0.36; // (a neve nas copas é feita na hora, pela linha de neve)
+      t.x = u * J.sizeL; t.y = h - 0.15; t.z = v * J.sizeL; t.yaw = R() * 6.283; t.rnd = R(); t.tint = [b, b, b];
+      J.list.push(t); J.items.push(tm.trunk(t, `tree:${n.wx}/${n.y}:${gi}`));
+    }
+    // pronto: o conjunto novo entra e o antigo sai no mesmo quadro (sem piscar)
+    this.dropTrees(n, true);
+    n.treeSet = tm.addSet(n.minX, n.maxY, J.k, J.list);
+    if (n.treeSet) { n.treeSet.on = true; this.treeOn.push(n.treeSet); }
+    if (this.physics && J.items.length) n.treePg = this.physics.addGroup(n.minX, n.maxY, J.k, J.sizeL, J.items);
+    n.tJob = null; n.treesDone = true;
   }
   get loading() { return this.schedE.pending + this.schedI.pending; }
 }

@@ -55,8 +55,6 @@ export function getTextures() {
   const slabH = field((u, v) => { const a = (u * 2) % 1, b = (v * 2) % 1, j = Math.min(a, 1 - a, b, 1 - b); return (j < 0.015 ? 0.15 : 0.7) + n3(u, v) * 0.22 + n2(u, v) * 0.08; });
   // casca de árvore: sulcos verticais
   const barkH = field((u, v) => { const s = n1(u * 1.0, v * 0.18) * 0.7 + n3(u, v * 0.4) * 0.3; return Math.abs(Math.sin((u * 14 + s * 3.2) * Math.PI)) * 0.7 + n3(u, v) * 0.3; });
-  // folhagem: aglomerados de folhas
-  const leafH = field((u, v) => { const a = n1(u, v), b = n3(u, v); return Math.pow(a, 0.8) * 0.6 + b * 0.4; });
   // pedra: facetas e veios
   const rockH = field((u, v) => n2(u, v) * 0.5 + Math.abs(n1(u, v) - 0.5) * 0.9 + n3(u, v) * 0.15);
   // detalhe do chão (terreno): R = grão fino, G = manchas médias, B = altura para relevo
@@ -70,7 +68,6 @@ export function getTextures() {
     asphalt: albedo(asphH, 0.72, 1.05), asphaltN: normal(asphH, 3.0),
     slab: albedo(slabH, 0.6, 1.0), slabN: normal(slabH, 3.5),
     bark: albedo(barkH, 0.5, 1.0), barkN: normal(barkH, 5.0),
-    leaf: albedo(leafH, 0.55, 1.1), leafN: normal(leafH, 4.0),
     rock: albedo(rockH, 0.6, 1.05), rockN: normal(rockH, 4.5),
   };
   return cache;
