@@ -293,7 +293,10 @@ async function doSearch(q, out) {
   if (!q.trim()) return;
   out.innerHTML = '<button disabled>Buscando…</button>';
   try {
-    const r = await searchPlaces(q);
+    const own = landmarks.find(q).map((L) => ({ name: `${L.name}, ${L.onde}`, lat: L.lat, lon: L.lon, lm: L })); // monumentos do jogo primeiro
+    let r = [];
+    try { r = await searchPlaces(q); } catch (e) { if (!own.length) throw e; }
+    r = own.concat(r.filter((p) => !own.some((o) => Math.hypot((p.lat - o.lat) * 111320, (p.lon - o.lon) * 111320 * Math.cos(o.lat * DEG)) < 400))).slice(0, 7);
     out.innerHTML = '';
     if (!r.length) out.innerHTML = '<button disabled>Nada encontrado.</button>';
     for (const p of r) {
@@ -313,8 +316,8 @@ function viewOf(n, lat, lon, v, s = '') {
 }
 function placeView(p) {
   const n = p.name.split(',')[0];
-  // monumento do jogo a menos de 400 m do resultado: chega na frente dele
-  for (const L of landmarks.major) if (Math.hypot((p.lat - L.lat) * 111320, (p.lon - L.lon) * 111320 * Math.cos(L.lat * DEG)) < 400) return viewOf(n, L.lat, L.lon, landmarks.view(L));
+  // monumento do jogo a menos de 400 m do resultado: chega na frente dele (e o nome é o do jogo, não "東京スカイツリー")
+  for (const L of landmarks.major) if (p.lm === L || Math.hypot((p.lat - L.lat) * 111320, (p.lon - L.lon) * 111320 * Math.cos(L.lat * DEG)) < 400) return viewOf(L.name, L.lat, L.lon, landmarks.view(L));
   // outro lugar: a distância segue o tamanho dele no mapa (estátua ou prédio ~500 m, bairro ~1 km, cidade até 4 km)
   let S = 0; if (p.bb && p.bb.length === 4) S = Math.hypot((p.bb[1] - p.bb[0]) * 111320, (p.bb[3] - p.bb[2]) * 111320 * Math.cos(p.lat * DEG));
   const D = clamp(0.35 * (S || 0) + 400, 500, 4000);
@@ -657,8 +660,13 @@ function tick() {
       const t = frame.toLocal(aimTarget[0], aimTarget[1]); terrain.needElev(t.x, t.z);
       const th = terrain.heightAt(t.x, t.z);
       if (th.ok) {
-        player.y = Math.max(g.ok ? g.h + spawnMin : -1e9, th.h + relAlt);
-        const dx = t.x - player.x, dz = t.z - player.z; rig.yaw = Math.atan2(dx, -dz); player.yaw = rig.yaw;
+        const dx = t.x - player.x, dz = t.z - player.z, aimY = th.h + aimTarget[2];
+        let y = Math.max(g.ok ? g.h + spawnMin : -1e9, th.h + relAlt);
+        // linha de visão livre até o lugar: morro no caminho não pode tapar (folga de 25 m para árvores e casas perto da
+        // câmera, diminuindo até o lugar, que pode estar no meio delas)
+        for (let i = 1; i <= 9; i++) { const s = i / 10, hk = terrain.heightAt(player.x + dx * s, player.z + dz * s); if (hk.ok) y = Math.max(y, (hk.h + 25 * (1 - s) - aimY * s) / (1 - s)); }
+        player.y = y;
+        rig.yaw = Math.atan2(dx, -dz); player.yaw = rig.yaw;
         rig.pitch = clamp(Math.atan2(th.h + aimTarget[2] - player.y - 1, Math.hypot(dx, dz)) - LIFT, -0.6, 0.25);
       }
     }

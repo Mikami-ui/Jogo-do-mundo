@@ -155,22 +155,22 @@ function eye() {
 export const LANDMARKS = [
   // vb = de que lado a câmera chega para ver o monumento (rumo a partir dele: 0 norte, 90 leste): a frente dele,
   // ou a roda/arco de frente e não de lado. Sem vb: do lado do sol (sul no hemisfério norte, norte no sul).
-  { id: 'cristo', foot: 5, top: true, name: 'Cristo Redentor', lat: -22.95192, lon: -43.21049, r: 25, rot: 15, vb: 15, build: cristo },    // olha para a Baía de Guanabara
-  { id: 'eiffel', foot: 55, name: 'Torre Eiffel', lat: 48.85837, lon: 2.29448, r: 75, rot: 45, build: eiffel },
-  { id: 'liberdade', foot: 20, name: 'Estátua da Liberdade', lat: 40.68925, lon: -74.0445, r: 60, rot: -45, vb: 135, build: liberty }, // virada para sudeste
-  { id: 'bigben', foot: 7, name: 'Big Ben', lat: 51.50073, lon: -0.12463, r: 18, rot: 10, build: bigben },
-  { id: 'eye', foot: 15, name: 'London Eye', lat: 51.50329, lon: -0.11955, r: 45, rot: -90, vb: 270, build: eye },                       // roda de frente, do outro lado do Tâmisa
-  { id: 'burj', foot: 28, name: 'Burj Khalifa', lat: 25.1972, lon: 55.27438, r: 70, rot: 0, build: burj },
-  { id: 'quéops', foot: 115, name: 'Pirâmide de Quéops', lat: 29.97923, lon: 31.13423, r: 140, rot: 0, build: () => pyramid(230, 139) },
-  { id: 'quéfren', foot: 107, name: 'Pirâmide de Quéfren', lat: 29.97611, lon: 31.13077, r: 130, rot: 0, build: () => pyramid(215, 136) },
-  { id: 'miquerinos', foot: 52, name: 'Pirâmide de Miquerinos', lat: 29.97252, lon: 31.12825, r: 70, rot: 0, build: () => pyramid(105, 65) },
-  { id: 'taj', foot: 40, name: 'Taj Mahal', lat: 27.17515, lon: 78.04215, r: 75, rot: 0, build: taj },
-  { id: 'empire', foot: 50, name: 'Empire State', lat: 40.74844, lon: -73.98566, r: 75, rot: 29, build: empire },
-  { id: 'cn', foot: 12, name: 'CN Tower', lat: 43.64257, lon: -79.38706, r: 40, rot: 0, build: cntower },
-  { id: 'skytree', foot: 28, name: 'Tokyo Skytree', lat: 35.71006, lon: 139.8107, r: 50, rot: 0, build: skytree },
-  { id: 'washington', foot: 8, name: 'Monumento a Washington', lat: 38.88948, lon: -77.03528, r: 25, rot: 0, build: washington },
-  { id: 'arch', foot: 90, name: 'Gateway Arch', lat: 38.62469, lon: -90.18478, r: 110, rot: 80, vb: 80, build: arch },          // arco de frente, do lado do rio
-  { id: 'esfinge', foot: 18, name: 'Grande Esfinge', lat: 29.97528, lon: 31.13764, r: 45, rot: 0, vb: 90, build: sphinx },     // olha para o leste
+  { id: 'cristo', foot: 5, top: true, name: 'Cristo Redentor', lat: -22.95192, lon: -43.21049, r: 25, rot: 15, vb: 195, build: cristo, onde: 'Rio de Janeiro, Brasil', alt: ['Cristo', 'Christ the Redeemer', 'Corcovado', 'Cristo do Corcovado'] }, // do lado em que o morro desce (pelo norte o relevo tapa); a cidade e a baía ficam atrás dele
+  { id: 'eiffel', foot: 55, name: 'Torre Eiffel', lat: 48.85837, lon: 2.29448, r: 75, rot: 45, build: eiffel, onde: 'Paris, França', alt: ['Eiffel', 'Eiffel Tower', 'Tour Eiffel'] },
+  { id: 'liberdade', foot: 20, name: 'Estátua da Liberdade', lat: 40.68925, lon: -74.0445, r: 60, rot: -45, vb: 135, build: liberty, onde: 'Nova York, EUA', alt: ['Statue of Liberty', 'Liberty Island', 'Ilha da Liberdade'] }, // virada para sudeste
+  { id: 'bigben', foot: 7, name: 'Big Ben', lat: 51.50073, lon: -0.12463, r: 18, rot: 10, build: bigben, onde: 'Londres, Reino Unido', alt: ['Elizabeth Tower', 'Torre Elizabeth', 'Torre do Big Ben'] },
+  { id: 'eye', foot: 15, name: 'London Eye', lat: 51.50329, lon: -0.11955, r: 45, rot: -90, vb: 270, build: eye, onde: 'Londres, Reino Unido', alt: ['Roda-gigante de Londres', 'Millennium Wheel'] },                       // roda de frente, do outro lado do Tâmisa
+  { id: 'burj', foot: 28, name: 'Burj Khalifa', lat: 25.1972, lon: 55.27438, r: 70, rot: 0, build: burj, onde: 'Dubai, Emirados Árabes Unidos', alt: ['Burj Dubai'] },
+  { id: 'quéops', foot: 115, name: 'Pirâmide de Quéops', lat: 29.97923, lon: 31.13423, r: 140, rot: 0, build: () => pyramid(230, 139), onde: 'Gizé, Egito', alt: ['Grande Pirâmide de Gizé', 'Pirâmide de Khufu', 'Pirâmide de Queops', 'Great Pyramid of Giza', 'Pirâmides de Gizé', 'Pirâmides do Egito'] },
+  { id: 'quéfren', foot: 107, name: 'Pirâmide de Quéfren', lat: 29.97611, lon: 31.13077, r: 130, rot: 0, build: () => pyramid(215, 136), onde: 'Gizé, Egito', alt: ['Pirâmide de Khafre', 'Pyramid of Khafre'] },
+  { id: 'miquerinos', foot: 52, name: 'Pirâmide de Miquerinos', lat: 29.97252, lon: 31.12825, r: 70, rot: 0, build: () => pyramid(105, 65), onde: 'Gizé, Egito', alt: ['Pirâmide de Menkaure', 'Pyramid of Menkaure'] },
+  { id: 'taj', foot: 40, name: 'Taj Mahal', lat: 27.17515, lon: 78.04215, r: 75, rot: 0, build: taj, onde: 'Agra, Índia', alt: [] },
+  { id: 'empire', foot: 50, name: 'Empire State', lat: 40.74844, lon: -73.98566, r: 75, rot: 29, build: empire, onde: 'Nova York, EUA', alt: ['Empire State Building'] },
+  { id: 'cn', foot: 12, name: 'CN Tower', lat: 43.64257, lon: -79.38706, r: 40, rot: 0, build: cntower, onde: 'Toronto, Canadá', alt: ['Torre CN'] },
+  { id: 'skytree', foot: 28, name: 'Tokyo Skytree', lat: 35.71006, lon: 139.8107, r: 50, rot: 0, build: skytree, onde: 'Tóquio, Japão', alt: ['Skytree', 'Torre Skytree'] },
+  { id: 'washington', foot: 8, name: 'Monumento a Washington', lat: 38.88948, lon: -77.03528, r: 25, rot: 0, build: washington, onde: 'Washington, EUA', alt: ['Washington Monument', 'Obelisco de Washington'] },
+  { id: 'arch', foot: 90, name: 'Gateway Arch', lat: 38.62469, lon: -90.18478, r: 110, rot: 80, vb: 80, build: arch, onde: 'St. Louis, EUA', alt: ['Arco Gateway', 'Arco de St. Louis'] }, // arco de frente, do lado do rio
+  { id: 'esfinge', foot: 18, name: 'Grande Esfinge', lat: 29.97528, lon: 31.13764, r: 45, rot: 0, vb: 90, build: sphinx, onde: 'Gizé, Egito', alt: ['Esfinge', 'Esfinge de Gizé', 'Grande Esfinge de Gizé', 'Great Sphinx'] }, // olha para o leste
   // pirâmides das rainhas (posição e tamanho pelos contornos do OpenStreetMap): sem nome no céu nem na lista de descobertas
   { id: 'g1a', minor: true, foot: 22, name: 'Pirâmide de Hetepheres I', lat: 29.97887, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(44, 30) },
   { id: 'g1b', minor: true, foot: 23, name: 'Pirâmide de Meritites I', lat: 29.97834, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(46, 30) },
@@ -253,6 +253,9 @@ function buildColliderShapes(obj) {
   return shapes;
 }
 
+// nome sem acento, minúsculo e sem pontuação (para comparar o que o jogador digitou)
+const normName = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
 export class Landmarks {
   constructor(scene, frame, terrain, world) {
     this.frame = frame; this.terrain = terrain;
@@ -286,16 +289,22 @@ export class Landmarks {
     for (const fr of [0.5, 1]) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, g = T.heightAt(p.x + Math.cos(a) * it.foot * fr, p.z + Math.sin(a) * it.foot * fr); if (g.ok) h = it.top ? Math.max(h, g.h) : Math.min(h, g.h); }
     return { h, z: g0.z };
   }
+  // monumentos do jogo cujo nome (ou outro nome conhecido) bate com a busca: entram primeiro nos resultados.
+  // (o mapa às vezes nem traz o certo: "Big Ben" só devolve morros com esse nome e o de Londres se chama Elizabeth Tower)
+  find(q) {
+    const nq = normName(q); if (nq.length < 3) return [];
+    return this.major.filter((L) => [L.name, ...(L.alt || [])].map(normName).some((n) => n === nq || nq.includes(n))); // nome inteiro ("Washington" sozinho continua sendo a cidade)
+  }
   // de onde ver o monumento ao chegar ("Ir até lá" e busca): na frente dele, a uma distância proporcional à altura e
   // um pouco abaixo do meio — ele aparece inteiro no meio da tela (antes a câmera ficava a 1,5 km de altura e ele
   // saía na borda de baixo, ou ficava bem embaixo da câmera, fora da tela)
   view(it) {
     if (it.hm == null) {
       if (!it.obj) { it.obj = it.build(); it.obj.rotation.y = -(it.rot || 0) * Math.PI / 180; it.obj.visible = false; this.group.add(it.obj); }
-      const b = new THREE.Box3().setFromObject(it.obj); it.hm = b.max.y - it.obj.position.y; // altura acima do chão
+      const b = new THREE.Box3().setFromObject(it.obj); it.hm = b.max.y - it.obj.position.y; it.wm = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); // altura acima do chão e largura
     }
-    const H = it.hm;
-    return { dist: Math.min(2600, Math.max(300, 2.6 * H + 150)), h: 0.55 * H + 25, aim: 0.5 * H, bearing: it.vb ?? (it.lat >= 0 ? 180 : 0) };
+    const H = it.hm, W = it.wm; // altura e largura: torre alta pede distância pela altura; esfinge e pirâmide, pela largura
+    return { dist: Math.min(2600, Math.max(160, Math.max(2.6 * H, 1.3 * W) + 100)), h: 0.55 * H + 25, aim: 0.5 * H, bearing: it.vb ?? (it.lat >= 0 ? 180 : 0) };
   }
   // colisores do monumento (caixas orientadas) no sistema de colisão do jogo
   collide(it) {
