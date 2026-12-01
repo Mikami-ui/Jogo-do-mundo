@@ -631,8 +631,18 @@ export class World {
       if (r.stone) { // túmulo/ruína: bloco de pedra baixo, sem janelas, porta nem telhado
         const S = r.stone, sh2 = 0.88 + rnd() * 0.2, col = S.cor.map((v) => s2l(v) * sh2);
         const hh = r.h > 0 ? Math.min(r.h, S.hmax) : S.h[0] + rnd() * (S.h[1] - S.h[0]);
-        const base = gmin - 1.5 + r.minH, top = Math.min(gmax, gmin + 4) + hh;
-        for (const ring of r.rings) for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; wquad([a[0], base, a[1]], [b[0], base, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], col); }
+        // em declive: a altura vale do lado baixo, e do lado alto o bloco aparece só um pouco (não vira um paredão)
+        const base = gmin - 1.5 + r.minH, top = Math.max(gmin + hh, gmax + 0.8) + r.minH;
+        for (const ring of r.rings) {
+          let u = 0;
+          for (let i = 0; i < ring.length; i++) { // textura ao longo da parede (u = metros na parede, v = altura), sem janelas
+            const a = ring[i], b = ring[(i + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            wp.push(a[0], base, a[1], b[0], base, b[1], b[0], top, b[1], a[0], base, a[1], b[0], top, b[1], a[0], top, a[1]);
+            for (let v = 0; v < 6; v++) { wc.push(col[0], col[1], col[2]); wu.push(-1, -1); }
+            wt.push(u / 3, base / 3, (u + len) / 3, base / 3, (u + len) / 3, top / 3, u / 3, base / 3, (u + len) / 3, top / 3, u / 3, top / 3);
+            u += len;
+          }
+        }
         let tris = [];
         try { tris = THREE.ShapeUtils.triangulateShape(outer.map((p) => new THREE.Vector2(p[0], p[1])), r.rings.slice(1).map((q) => q.map((p) => new THREE.Vector2(p[0], p[1])))); } catch (e) { /* polígono inválido */ }
         const flat = r.rings.flat(), tc = col.map((v) => v * 1.06);
