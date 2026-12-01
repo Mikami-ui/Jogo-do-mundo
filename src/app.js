@@ -826,6 +826,7 @@ function tick() {
 
   // HUD
   hudT -= dt; toastT -= dt;
+  if (toastT > 0 && !player.landing && player.mode !== 'fly' && $('toast').textContent === 'Pousando…') toastT = 0; // já pousou: tira o aviso
   if (toastT <= 0) $('toast').classList.remove('show');
   if (playing && hudT <= 0) { hudT = 0.1; updateHUD(ll, pll, camAlt, doy); }
 }
