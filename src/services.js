@@ -70,9 +70,23 @@ export async function reverseGeocode(lat, lon, zoom = 10) {
   const parts = [local && city !== name ? city : null, !local && a.county !== name ? a.county : null, a.state !== name ? a.state : null, a.country !== name ? a.country : null].filter(Boolean);
   return { name, sub: parts.join(' · ') };
 }
+// busca: pontos turísticos, montanhas, cidades e lugares históricos vêm antes de lojas e supermercados
+// (ex.: "Pão de Açúcar" → o morro do Rio, não o mercado); nome curto: lugar, cidade, estado, país
+const BONUS = { natural: 0.06, tourism: 0.06, historic: 0.06, man_made: 0.03, waterway: 0.03, place: 0.03, boundary: 0.02, leisure: 0.02 };
+const LOJA = new Set(['shop', 'amenity', 'office', 'craft', 'building', 'highway', 'railway', 'healthcare']);
 export async function searchPlaces(q) {
-  const d = await nominatim(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=7&accept-language=pt-BR`);
-  return d.map((r) => ({ name: r.display_name, lat: +r.lat, lon: +r.lon, type: r.type }));
+  const d = await nominatim(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=10&addressdetails=1&accept-language=pt-BR`);
+  const out = [];
+  const rank = d.map((r) => ({ r, s: (+r.importance || 0) + (BONUS[r.category] || 0) - (LOJA.has(r.category) ? 0.1 : 0) })).sort((a, b) => b.s - a.s);
+  for (const { r } of rank) {
+    const a = r.address || {}, nm = r.name || r.display_name.split(',')[0];
+    const parts = [nm];
+    for (const p of [a.city || a.town || a.village || a.municipality, a.state, a.country]) if (p && !parts.includes(p)) parts.push(p);
+    const name = parts.join(', ');
+    if (out.some((o) => o.name === name && Math.abs(o.lat - r.lat) < 0.3 && Math.abs(o.lon - r.lon) < 0.3)) continue; // mesmo lugar repetido (limite e ponto)
+    out.push({ name, lat: +r.lat, lon: +r.lon, type: r.type });
+  }
+  return out.slice(0, 7);
 }
 
 // ---------------- som procedural ----------------
