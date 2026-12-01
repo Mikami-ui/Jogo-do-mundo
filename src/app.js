@@ -373,7 +373,13 @@ function applyWeather() {
   wxHour = Math.floor(tNow / 3600000);
   const prev = weather.desc;
   if (S.weather === 'live') weather = liveWeather ? { ...liveWeather, ...(realtime ? {} : liveWeather.at(tNow)), live: true, forecast: !realtime } : { ...WEATHER_PRESETS.clear, live: false };
-  else weather = { ...WEATHER_PRESETS[S.weather], live: false, utcOffset: liveWeather?.utcOffset };
+  else {
+    weather = { ...WEATHER_PRESETS[S.weather], live: false, utcOffset: liveWeather?.utcOffset };
+    // clima escolhido muda o céu, mas a temperatura continua a do lugar (Manaus não fica com 18 °C nem a Antártida);
+    // com neve fica sempre abaixo de zero, para o chão branquear
+    const lt = liveWeather ? (realtime ? liveWeather.temp : liveWeather.at(tNow).temp) : null;
+    if (Number.isFinite(lt)) weather.temp = S.weather === 'snow' ? Math.min(lt, -3) : lt - ({ cloudy: 2, rain: 4, storm: 3, fog: 2 }[S.weather] || 0);
+  }
   const w = WMO[weather.code] || WMO[0];
   weather.desc = w[0]; weather.precip = w[1]; weather.intensity = w[2];
   weather.thunder = weather.code >= 95;
