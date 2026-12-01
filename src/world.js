@@ -13,7 +13,7 @@ const SW = 1.6, RC = 16; // largura da calçada (m); célula da grade de ruas (m
 const DOORS = [[0.36, 0.22, 0.13], [0.2, 0.3, 0.24], [0.16, 0.22, 0.36], [0.55, 0.52, 0.48], [0.42, 0.12, 0.1]].map((c) => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)));
 const CG = 5; // cada tile de detalhe é dividido em CG×CG quarteirões de prédios
 const OV_CATALOG = 'https://stac.overturemaps.org/catalog.json';
-const OV_KEYS = ['height', 'num_floors', 'min_height', 'is_underground', 'has_parts', 'roof_color', 'facade_color', 'class'];
+const OV_KEYS = ['height', 'num_floors', 'min_height', 'is_underground', 'has_parts', 'roof_color', 'facade_color', 'class', '@geometry_source'];
 const hex2lin = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return null; const n = parseInt(m[1], 16); return [s2l((n >> 16) / 255), s2l(((n >> 8) & 255) / 255), s2l((n & 255) / 255)]; };
 const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -70,7 +70,7 @@ export class World {
     this.time = { value: 0 };
     this.props = propGeometries();
     this.setQuality('media');
-    this.exclude = []; this.extraLabels = [];
+    this.exclude = []; this.sites = []; this.extraLabels = [];
     this.wMat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
       uniforms: { ...G, uCamAltW: G.uCamAlt, uFrozen: { value: 0 } } });
@@ -198,8 +198,12 @@ export class World {
           for (const p of outer) { cx += p[0]; cz += p[1]; }
           cx /= outer.length; cz /= outer.length;
           if (cx < 0 || cz < 0 || cx >= sizeL || cz >= sizeL) continue; // fica com o tile vizinho
-          if (this.exclude.some((e) => Math.hypot((c.amx + cx / k - e.mx) * k, (c.amy - cz / k - e.my) * k) < e.r)) continue;
-          c.chunks[Math.min(CG - 1, Math.floor(cx / sizeL * CG)) + CG * Math.min(CG - 1, Math.floor(cz / sizeL * CG))].recs.push({ rings, area, h, minH, cx, cz, fc: hex2lin(pr.facade_color), rc: hex2lin(pr.roof_color) });
+          const bmx = c.amx + cx / k, bmy = c.amy - cz / k;
+          if (this.exclude.some((e) => Math.hypot((bmx - e.mx) * k, (bmy - e.my) * k) < e.r)) continue;
+          // área especial de monumento: some (ilha, alto do morro) ou vira bloco de pedra (sítio arqueológico)
+          const site = this.siteAt(bmx, bmy, k);
+          if (site && (site.mode === 'limpa' || (ov && pr['@geometry_source'] && pr['@geometry_source'] !== 'OpenStreetMap'))) continue;
+          c.chunks[Math.min(CG - 1, Math.floor(cx / sizeL * CG)) + CG * Math.min(CG - 1, Math.floor(cz / sizeL * CG))].recs.push({ rings, area, h, minH, cx, cz, fc: hex2lin(pr.facade_color), rc: hex2lin(pr.roof_color), stone: site || null });
         }
       }
     };
@@ -493,6 +497,14 @@ export class World {
     this._lx = (mx - c.amx) * c.k; this._lz = (c.amy - my) * c.k;
     return c;
   }
+  // área especial (SITES em landmarks.js) que contém o ponto em Mercator, ou null; k = metros locais por unidade
+  siteAt(mx, my, k) {
+    for (const s of this.sites) {
+      if (s.poly) { if (mx >= s.x0 && mx <= s.x1 && my >= s.y0 && my <= s.y1 && inRing(s.poly, mx, my)) return s; }
+      else if (Math.hypot((mx - s.mx) * k, (my - s.my) * k) < s.r) return s;
+    }
+    return null;
+  }
   // prédio sob o ponto: { top, base } (alturas absolutas) ou null
   buildingAt(x, z) {
     const c = this.cellAt(x, z); if (!c || !c.chunks) return null;
@@ -616,6 +628,18 @@ export class World {
       const outer = r.rings[0], N = outer.length;
       let gmin = Infinity, gmax = -Infinity, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const p of outer) { const gh = H(p[0], p[1]); if (gh < gmin) gmin = gh; if (gh > gmax) gmax = gh; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
+      if (r.stone) { // túmulo/ruína: bloco de pedra baixo, sem janelas, porta nem telhado
+        const S = r.stone, sh2 = 0.88 + rnd() * 0.2, col = S.cor.map((v) => s2l(v) * sh2);
+        const hh = r.h > 0 ? Math.min(r.h, S.hmax) : S.h[0] + rnd() * (S.h[1] - S.h[0]);
+        const base = gmin - 1.5 + r.minH, top = Math.min(gmax, gmin + 4) + hh;
+        for (const ring of r.rings) for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; wquad([a[0], base, a[1]], [b[0], base, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], col); }
+        let tris = [];
+        try { tris = THREE.ShapeUtils.triangulateShape(outer.map((p) => new THREE.Vector2(p[0], p[1])), r.rings.slice(1).map((q) => q.map((p) => new THREE.Vector2(p[0], p[1])))); } catch (e) { /* polígono inválido */ }
+        const flat = r.rings.flat(), tc = col.map((v) => v * 1.06);
+        for (const tr of tris) { const a = flat[tr[0]], b = flat[tr[1]], d = flat[tr[2]]; if (a && b && d) wtri([a[0], top, a[1]], [b[0], top, b[1]], [d[0], top, d[1]], tc); }
+        items.push({ t: 'p', ring: outer, x0, x1, z0, z1, y0: base, y1: top, tag: null, id: `ruin:${c.x}/${c.y}:${Math.round(r.cx * 2)}:${Math.round(r.cz * 2)}` });
+        return;
+      }
       // altura: a real quando existe; senão estimada pelo tamanho da construção
       let h = r.h;
       if (!(h > 0)) h = r.area < 45 ? 2.8 + rnd() * 0.6 : r.area < 170 ? 3.3 + rnd() * 1.2 : r.area < 500 ? 4.5 + rnd() * 3 : 6 + rnd() * 5;

@@ -75,10 +75,10 @@ export class Game {
     if (p.y > S.maxAlt) S.maxAlt = p.y;
     this.saveT += dt; if (this.saveT > 5) { this.saveT = 0; save('jdm-stats', S); }
     // descobertas
-    for (const L of landmarks.items) {
+    for (const L of landmarks.major) {
       if (L.dist < 900 && L.h != null && Math.abs(p.y - L.h) < 1500 && !this.found[L.id]) {
         this.found[L.id] = Date.now(); save('jdm-found', this.found);
-        this.ui.toast(`Descoberta: ${L.name} (${Object.keys(this.found).length}/${landmarks.items.length})`);
+        this.ui.toast(`Descoberta: ${L.name} (${Object.keys(this.found).length}/${landmarks.major.length})`);
         this.ui.sound?.('boom');
       }
     }

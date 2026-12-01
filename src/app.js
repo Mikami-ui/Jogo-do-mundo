@@ -463,7 +463,7 @@ const wmap = new WorldMap($('wmap'), (la, lo) => {
 });
 wmap.marks = () => {
   const ll = here(), out = [];
-  for (const L of landmarks.items) out.push({ type: 'lm', lat: L.lat, lon: L.lon, found: !!game.found[L.id] });
+  for (const L of landmarks.major) out.push({ type: 'lm', lat: L.lat, lon: L.lon, found: !!game.found[L.id] });
   for (const f of favs) out.push({ type: 'fav', lat: f.lat, lon: f.lon });
   if (game.dest) { const d = game.ll(game.dest); out.push({ type: 'dest', lat: d[0], lon: d[1] }); }
   if (playing) out.push({ type: 'me', lat: ll.lat, lon: ll.lon, hd: player.yaw });
@@ -490,8 +490,8 @@ function renderChallenges() {
   ].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
   $('ch-obj').innerHTML = `<div><b>${objectives.total}</b><small>Objetivos concluídos</small></div>` + Object.entries(OBJECTIVE_TYPES).map(([k, d]) => `<div><b>${objectives.counts[k] || 0}</b><small>${d.acao}</small></div>`).join('');
   const fe = $('ch-found'); fe.innerHTML = '';
-  $('ch-found-n').textContent = `(${Object.keys(game.found).length}/${landmarks.items.length})`;
-  for (const L of landmarks.items) { const b = document.createElement('button'); b.textContent = (game.found[L.id] ? '✓ ' : '') + L.name; b.className = game.found[L.id] ? 'ok' : ''; b.title = 'Ir até lá'; b.onclick = () => go({ n: L.name, lat: L.lat - 0.007, lon: L.lon, alt: null, tgt: [L.lat, L.lon, 40] }); fe.appendChild(b); }
+  $('ch-found-n').textContent = `(${Object.keys(game.found).length}/${landmarks.major.length})`;
+  for (const L of landmarks.major) { const b = document.createElement('button'); b.textContent = (game.found[L.id] ? '✓ ' : '') + L.name; b.className = game.found[L.id] ? 'ok' : ''; b.title = 'Ir até lá'; b.onclick = () => go({ n: L.name, lat: L.lat - 0.007, lon: L.lon, alt: null, tgt: [L.lat, L.lon, 40] }); fe.appendChild(b); }
 }
 $('ch-rings').onclick = () => { if (playing) { game.startRings(); toggleMenu(false); } };
 $('ch-stop').onclick = () => { game.stop(); renderChallenges(); };

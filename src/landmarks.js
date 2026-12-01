@@ -89,6 +89,21 @@ function pyramid(base, h) {
   const m = new THREE.Mesh(geo, mat); g.add(m);
   return g;
 }
+// Grande Esfinge: leão deitado de calcário, 73 m de comprimento e 20 m de altura, cabeça para o leste (+x)
+function sphinx() {
+  const g = new THREE.Group(), c = 0xc9a874, d = 0xb3925f, f = 0xbd9a68;
+  box(g, 14, 8, 17, -34, 0, 0, d);               // quadril e patas de trás
+  box(g, 44, 10, 15, -9, 0, 0, c);               // corpo
+  box(g, 40, 2, 11, -10, 10, 0, c);              // dorso arredondado
+  box(g, 9, 13, 15, 9.5, 0, 0, c);               // peito e ombros
+  for (const z of [-5, 5]) box(g, 22, 3.5, 4.2, 25, 0, z, d); // patas da frente esticadas
+  box(g, 6, 3, 8, 8.5, 12, 0, c);                // pescoço
+  box(g, 6.5, 7.5, 10, 7.5, 12.5, 0, d);         // toucado (nemes)
+  for (const z of [-4.2, 4.2]) box(g, 2.5, 6, 2.6, 11.2, 11, z, d); // abas do toucado
+  box(g, 3.5, 6.2, 6.4, 11.9, 13.5, 0, f);       // rosto
+  box(g, 7.5, 1, 7, 8.5, 19.5, 0, d);            // alto da cabeça
+  return g;
+}
 function taj() {
   const g = new THREE.Group(), c = 0xece9df;
   box(g, 95, 7, 95, 0, 0, 0, c); box(g, 56, 30, 56, 0, 7, 0, c);
@@ -153,6 +168,26 @@ export const LANDMARKS = [
   { id: 'skytree', foot: 28, name: 'Tokyo Skytree', lat: 35.71006, lon: 139.8107, r: 50, rot: 0, build: skytree },
   { id: 'washington', foot: 8, name: 'Monumento a Washington', lat: 38.88948, lon: -77.03528, r: 25, rot: 0, build: washington },
   { id: 'arch', foot: 90, name: 'Gateway Arch', lat: 38.62469, lon: -90.18478, r: 110, rot: 80, build: arch },
+  { id: 'esfinge', foot: 18, name: 'Grande Esfinge', lat: 29.97528, lon: 31.13764, r: 45, rot: 0, build: sphinx },
+  // pirâmides das rainhas (posição e tamanho pelos contornos do OpenStreetMap): sem nome no céu nem na lista de descobertas
+  { id: 'g1a', minor: true, foot: 22, name: 'Pirâmide de Hetepheres I', lat: 29.97887, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(44, 30) },
+  { id: 'g1b', minor: true, foot: 23, name: 'Pirâmide de Meritites I', lat: 29.97834, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(46, 30) },
+  { id: 'g1c', minor: true, foot: 23, name: 'Pirâmide de Henutsen', lat: 29.97788, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(46, 29.6) },
+  { id: 'g3a', minor: true, foot: 17, name: 'Pirâmide de rainha (G3-a)', lat: 29.97162, lon: 31.12830, r: 24, rot: 0, build: () => pyramid(35, 22) },
+  { id: 'g3b', minor: true, foot: 16, name: 'Pirâmide de rainha (G3-b)', lat: 29.97163, lon: 31.12781, r: 22, rot: 0, build: () => pyramid(31.6, 20) },
+  { id: 'g3c', minor: true, foot: 15, name: 'Pirâmide de rainha (G3-c)', lat: 29.97162, lon: 31.12734, r: 21, rot: 0, build: () => pyramid(29.5, 19) },
+];
+
+// Áreas em volta de monumentos onde as construções do mapa não podem ser desenhadas como casas comuns:
+//  'limpa' — tira tudo (quiosques, lojas e estações que virariam casas com janelas na ilha ou no alto do morro);
+//  'pedra' — sítio arqueológico: as do OpenStreetMap viram blocos baixos de pedra sem janelas (túmulos, ruínas)
+//            e as "detectadas por satélite" (pedras confundidas com casas) são descartadas.
+// Contornos conferidos sobre a foto de satélite com os contornos dos prédios por cima.
+export const SITES = [
+  { id: 'gize', mode: 'pedra', cor: [0.8, 0.69, 0.52], h: [3.2, 5], hmax: 18, poly: [[29.9655, 31.115], [29.976, 31.115], [29.9768, 31.1215], [29.977, 31.1258], [29.979, 31.1262], [29.9812, 31.125], [29.9832, 31.1262], [29.9828, 31.1295], [29.9812, 31.1318], [29.9812, 31.1352], [29.9808, 31.1388], [29.9745, 31.139], [29.9728, 31.1378], [29.97, 31.1365], [29.9655, 31.138]] },
+  { id: 'machu-picchu', mode: 'pedra', cor: [0.6, 0.58, 0.54], h: [2.2, 3.2], hmax: 4, poly: [[-13.1603, -72.548], [-13.1603, -72.5428], [-13.165, -72.5425], [-13.1652, -72.548]] },
+  { id: 'liberdade', mode: 'limpa', lat: 40.68925, lon: -74.0445, r: 360 },   // a ilha inteira (o prédio mais longe fica a 270 m)
+  { id: 'corcovado', mode: 'limpa', lat: -22.95192, lon: -43.21049, r: 170 }, // o alto do morro (estação, lojas, elevadores)
 ];
 
 // Colisão a partir do próprio modelo: cada peça é fatiada na altura e cada fatia vira uma caixa
@@ -221,8 +256,14 @@ export class Landmarks {
     this.frame = frame; this.terrain = terrain;
     this.group = new THREE.Group(); scene.add(this.group);
     this.items = LANDMARKS.map((L) => ({ ...L, mx: lonToMx(L.lon), my: latToMy(L.lat), obj: null, h: null, hz: -1, dist: Infinity }));
+    this.major = this.items.filter((i) => !i.minor); // os que contam como descoberta e aparecem no mapa
     world.exclude = this.items.map((i) => ({ mx: i.mx, my: i.my, r: i.r }));
-    world.extraLabels = this.items.map((i) => ({ name: i.name, cls: 'landmark', mx: i.mx, my: i.my, rank: 0, range: 45e3, ele: 0, lm: i }));
+    world.sites = SITES.map((s) => {
+      const z = { ...s, poly: s.poly ? s.poly.map(([la, lo]) => [lonToMx(lo), latToMy(la)]) : null, mx: s.lon != null ? lonToMx(s.lon) : 0, my: s.lat != null ? latToMy(s.lat) : 0 };
+      if (z.poly) { z.x0 = Math.min(...z.poly.map((p) => p[0])); z.x1 = Math.max(...z.poly.map((p) => p[0])); z.y0 = Math.min(...z.poly.map((p) => p[1])); z.y1 = Math.max(...z.poly.map((p) => p[1])); }
+      return z;
+    });
+    world.extraLabels = this.items.map((i) => ({ name: i.name, cls: 'landmark', mx: i.mx, my: i.my, rank: 0, range: i.minor ? 1 : 45e3, ele: 0, lm: i }));
     this.labels = world.extraLabels;
   }
   // altura de assentamento: o ponto mais baixo do chão sob a pegada (assim nada fica flutuando em declive)
