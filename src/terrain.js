@@ -146,8 +146,37 @@ const FRAG = /* glsl */`
 ${ATMO_GLSL}
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
+uniform float uFlat; uniform vec2 uFlatD;
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
+// Etapa 2 — chão de perto com cores lisas por tipo. O tipo sai da cor da foto de satélite (suavizada):
+// verde → mata (escuro) ou grama; amarelado/avermelhado → areia, capim seco ou terra (puxando o tom da região:
+// cânion vermelho, duna branca); sem cor → asfalto ou concreto; claro sem cor → areia clara (neve lá no alto);
+// sombra funda (não dá para saber o tipo) → fica a foto suavizada. Calibrado em 14 lugares do mundo.
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+const vec3 C_FOREST = vec3(0.239, 0.373, 0.173), C_GRASS = vec3(0.478, 0.627, 0.294), C_STRAW = vec3(0.706, 0.659, 0.384);
+const vec3 C_SAND = vec3(0.863, 0.784, 0.612), C_SOIL = vec3(0.627, 0.486, 0.345), C_ASPH = vec3(0.416, 0.424, 0.435);
+const vec3 C_CONC = vec3(0.663, 0.659, 0.639), C_WHITE = vec3(0.91, 0.886, 0.827), C_SNOW = vec3(0.929, 0.941, 0.953);
+vec3 tintTo(vec3 pc, vec3 bt){ return pc * 0.5 + clamp(bt * dot(pc, LUMA), 0.0, 1.0) * 0.5; }
+vec3 flatGround(vec3 cl, vec3 bigl, float h){
+  vec3 c = pow(max(cl, vec3(0.0)), vec3(1.0/2.2)), big = pow(max(bigl, vec3(0.0)), vec3(1.0/2.2));
+  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), m = max(mx, 1e-3), v = mx, sat = (mx - mn) / m;
+  float gr = (c.g - c.r) / m, gb = (c.g - c.b) / m, rb = (c.r - c.b) / m;
+  float veg = smoothstep(-0.03, 0.04, gr) * smoothstep(0.04, 0.12, gb) * smoothstep(0.12, 0.22, sat);
+  float forest = veg * (1.0 - smoothstep(0.3, 0.42, v)), grass = veg - forest;
+  float warm = smoothstep(0.1, 0.2, rb) * (1.0 - veg);
+  float sand = warm * smoothstep(0.56, 0.7, v);
+  float straw = (warm - sand) * smoothstep(0.8, 0.9, c.g / max(c.r, 1e-3));
+  float soil = warm - sand - straw;
+  float gray = clamp(1.0 - veg - warm, 0.0, 1.0);
+  float bright = gray * smoothstep(0.66, 0.8, v); gray -= bright;
+  vec3 bt = big / max(dot(big, LUMA), 1e-3);
+  vec3 o = forest * C_FOREST + grass * C_GRASS + sand * tintTo(C_SAND, bt) + straw * tintTo(C_STRAW, bt) + soil * tintTo(C_SOIL, bt)
+         + gray * mix(C_ASPH, C_CONC, smoothstep(0.28, 0.55, v)) + bright * mix(C_WHITE, C_SNOW, smoothstep(1200.0, 1800.0, h));
+  o /= max(forest + grass + sand + straw + soil + gray + bright, 1e-3);
+  o = mix(o, c, 1.0 - smoothstep(0.1, 0.2, v));
+  return pow(o, vec3(2.2));
+}
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -158,14 +187,21 @@ void main(){
   vec3 n = normalize(vN);
   bool water = vH < 0.3;
   float nz = fbm(vNoise*0.004);
-  vec3 alb;
+  vec3 alb, raw = vec3(0.0);
+  // nível de mipmap que a foto usaria aqui (derivadas fora de qualquer if: ficam válidas em todos os pixels)
+  vec2 tuv = uUvX.xy + vUv*uUvX.zw, tdx = dFdx(tuv * 256.0), tdy = dFdy(tuv * 256.0);
+  float tlod = log2(max(max(length(tdx), length(tdy)), 1e-4));
+  float fl = uFlat * (1.0 - smoothstep(uFlatD.x, uFlatD.y, length(vRel)));
   if (uHasTex > 0.5) {
-    alb = texture2D(uTex, uUvX.xy + vUv*uUvX.zw).rgb;
+    alb = texture2D(uTex, tuv).rgb; raw = alb;
+    // perto: cor lisa pelo tipo de chão; de longe volta a ser a foto de satélite
+    if (fl > 0.001) alb = mix(alb, flatGround(textureLod(uTex, tuv, max(tlod, 2.0)).rgb, textureLod(uTex, tuv, max(tlod + 1.0, 4.0)).rgb, vH) * (0.95 + 0.1 * nz), fl);
     // paredões: a foto é tirada de cima e, nas encostas íngremes, vira listras esticadas.
     // Ali usa a cor média da foto (mipmap borrado) com textura de rocha na vertical.
     float steep = 1.0 - smoothstep(0.42, 0.72, vSlope);
     if (steep > 0.0) {
-      vec3 avg = texture2D(uTex, uUvX.xy + vUv*uUvX.zw, 4.0).rgb;
+      vec3 avg = texture2D(uTex, tuv, 4.0).rgb;
+      if (fl > 0.001) avg = mix(avg, flatGround(avg, avg, vH), fl);
       vec2 wuv = vec2(vDet.x + vDet.y, vH);
       float rk = texture2D(uDetail, wuv / 7.0).r * 0.6 + texture2D(uDetail, wuv / 23.0).g * 0.4;
       float strata = 0.85 + 0.15 * sin(vH * 0.9 + rk * 3.0);
@@ -177,11 +213,13 @@ void main(){
     alb = mix(rock, grass, smoothstep(0.7, 0.88, vSlope) * (1.0 - smoothstep(2200.0, 3000.0, vH)));
     if (water) alb = vec3(0.01, 0.03, 0.05);
   }
-  float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+  float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722)), rlum = dot(raw, vec3(0.2126, 0.7152, 0.0722));
+  // (decide pela foto original, não pela cor lisa)
   // faixa de areia na beira-mar: clara e amarelada na foto → é chão, não água
-  if (water && uHasTex > 0.5 && alb.r > alb.b * 1.12 && lum > 0.16) water = false;
+  if (water && uHasTex > 0.5 && raw.r > raw.b * 1.12 && rlum > 0.16) water = false;
   // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água
-  else if (!water && uHasTex > 0.5 && vH < 12.0 && alb.b > alb.r * 2.2 && alb.b > alb.g * 0.85 && lum < 0.22) water = true;
+  else if (!water && uHasTex > 0.5 && vH < 12.0 && raw.b > raw.r * 2.2 && raw.b > raw.g * 0.85 && rlum < 0.22) water = true;
+  if (water && uHasTex > 0.5) { alb = raw; lum = rlum; }
   if (!water) {
     float green = clamp((alb.g - max(alb.r, alb.b)) * 12.0, 0.0, 1.0);
     // outono: folhas mudam de cor

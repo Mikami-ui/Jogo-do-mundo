@@ -17,9 +17,14 @@ const OV_KEYS = ['height', 'num_floors', 'min_height', 'is_underground', 'has_pa
 const hex2lin = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return null; const n = parseInt(m[1], 16); return [s2l((n >> 16) / 255), s2l(((n >> 8) & 255) / 255), s2l((n & 255) / 255)]; };
 const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const TILEJSON = 'https://tiles.openfreemap.org/planet';
-const WALLS = [[0.86, 0.83, 0.77], [0.93, 0.92, 0.89], [0.78, 0.71, 0.62], [0.88, 0.82, 0.73], [0.74, 0.74, 0.76], [0.82, 0.76, 0.7], [0.9, 0.86, 0.78]].map((c) => c.map(s2l));
-const GLASS = [[0.5, 0.56, 0.62], [0.62, 0.64, 0.66], [0.42, 0.46, 0.52], [0.7, 0.68, 0.62], [0.55, 0.5, 0.46]].map((c) => c.map(s2l));
-const ROOFS = [[0.36, 0.34, 0.34], [0.52, 0.31, 0.24], [0.44, 0.44, 0.47], [0.58, 0.36, 0.27], [0.3, 0.3, 0.32]].map((c) => c.map(s2l));
+// Etapa 2 — cores estilizadas, poucas e fixas (as mais comuns em fachadas e telhados):
+// casas em 5 cores suaves; telhado de cerâmica (terracota) ou cinza; prédios cinza, os altos em parte de vidro.
+const hexl = (h) => [s2l(((h >> 16) & 255) / 255), s2l(((h >> 8) & 255) / 255), s2l((h & 255) / 255)];
+const pickW = (list, x) => { let t = 0; for (const [w, c] of list) { t += w; if (x < t) return c; } return list[list.length - 1][1]; };
+const HOUSE = [[0.3, 0xece7dc], [0.25, 0xe1d2b4], [0.18, 0xe8d6a0], [0.14, 0xdcae92], [0.13, 0xbfccd4]].map(([w, c]) => [w, hexl(c)]); // off-white, bege-areia, amarelo-claro, terracota suave, azul-acinzentado
+const ROOF_CER = [0xa4553a, 0x8f4b36, 0xb0644a].map(hexl), ROOF_GRAY = [0x6a6d71, 0x55585d].map(hexl), ROOF_FLAT = [0x8c8d8f, 0x77797c, 0x9a9894].map(hexl);
+const GRAYS = [0xb4b5b7, 0x9c9ea1, 0xc2beb6, 0x86888c].map(hexl);   // prédios: cinza claro, médio, quente, escuro
+const GLASS = [0x6d8ea3, 0x5c7889, 0x7f97a6].map(hexl);              // vidro azulado
 const RANGE = { landmark: 45e3, continent: 0, country: 0, state: 0, city: 260e3, town: 70e3, village: 22e3, suburb: 9e3, quarter: 7e3, neighbourhood: 4500, hamlet: 4500, isolated_dwelling: 1500, peak: 30e3, lake: 6000 };
 const WEIGHT = { landmark: 6, city: 7, town: 4.5, peak: 3.2, village: 3, suburb: 2.6, quarter: 2.3, lake: 1.4, neighbourhood: 2, hamlet: 1.8, isolated_dwelling: 1 };
 
@@ -672,16 +677,13 @@ export class World {
       let h = r.h;
       if (!(h > 0)) h = r.area < 45 ? 2.8 + rnd() * 0.6 : r.area < 170 ? 3.3 + rnd() * 1.2 : r.area < 500 ? 4.5 + rnd() * 3 : 6 + rnd() * 5;
       const base = gmin - 1.5 + r.minH, top = Math.min(gmax, gmin + 4) + h;
-      const sh = 0.85 + rnd() * 0.3;
-      const fc = r.fc || (h > 45 ? GLASS : WALLS)[Math.floor(rnd() * (h > 45 ? GLASS.length : WALLS.length))];
+      const sh = 0.94 + rnd() * 0.12; // variação pequena de tom entre construções da mesma cor
+      // prédio = alto (4+ andares), grande (galpão, loja) ou parte de prédio; o resto é casa
+      const predio = h >= 12 || r.area >= 700 || r.minH > 0;
+      const fc = !predio ? pickW(HOUSE, rnd()) : rnd() < (h > 45 ? 0.65 : h > 22 ? 0.2 : 0) ? GLASS[Math.floor(rnd() * GLASS.length)] : GRAYS[Math.floor(rnd() * GRAYS.length)];
       const wcol = [fc[0] * sh, fc[1] * sh, fc[2] * sh];
-      let rcol = r.rc;
-      if (!rcol && this.snowRoof) rcol = [0.62, 0.66, 0.72];
-      if (!rcol) { // telhado com a cor que aparece na foto de satélite
-        const sat = T.colorAt(ax + r.cx * sc, az + r.cz * sc);
-        if (sat) { const m = Math.max(sat[0], sat[1], sat[2], 1), g = Math.min(1, 150 / m) * 0.9; rcol = lin(Math.min(255, sat[0] * g + 18) / 255, Math.min(255, sat[1] * g + 14) / 255, Math.min(255, sat[2] * g + 12) / 255); }
-        else rcol = ROOFS[Math.floor(rnd() * ROOFS.length)];
-      }
+      const pitched = r.rings.length === 1 && r.area < 420 && h < 13 && r.minH === 0 && N <= 8; // casa com telhado inclinado
+      let rcol = this.snowRoof ? [0.62, 0.66, 0.72] : pitched ? (rnd() < 0.62 ? ROOF_CER[Math.floor(rnd() * ROOF_CER.length)] : ROOF_GRAY[Math.floor(rnd() * ROOF_GRAY.length)]) : ROOF_FLAT[Math.floor(rnd() * ROOF_FLAT.length)];
       const uo = Math.floor(rnd() * 500) * 2.9;
       for (const ring of r.rings) { // paredes com janelas
         let u = uo;
