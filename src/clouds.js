@@ -31,7 +31,7 @@ const CLOUD_FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
-uniform float uDark; uniform float uOpacity;
+uniform float uDark; uniform float uOpacity; uniform vec3 uMoon;
 varying vec2 vC; varying vec3 vAer; varying vec3 vT; varying float vA; varying float vSeed; varying vec3 vView; varying float vLow;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -47,8 +47,9 @@ void main(){
   vec3 ts = sunTransmit(vLow, uSunDir.y);
   float fwd = pow(max(dot(vView, uSunDir), 0.0), 6.0);
   float shade = mix(0.42, 1.05, top) * (1.0 - uDark*0.55);
-  vec3 col = ts*SUNK*(shade*0.95 + fwd*0.6) + uAmbient*(1.0 + top*0.5) + vec3(0.003,0.004,0.008);
-  col = col*vT + vAer;
+  // à noite a nuvem é clareada pelo luar (antes ficava mais escura que o céu: manchas pretas)
+  vec3 col = ts*SUNK*(shade*0.95 + fwd*0.6) + uAmbient*(1.0 + top*0.5) + vec3(0.003,0.004,0.008) + uMoon*(0.9 + top*0.7);
+  col = col*vT + vAer + uMoon*0.7*(vec3(1.0) - vT);
   gl_FragColor = vec4(col, a * vA * uOpacity);
 }`;
 

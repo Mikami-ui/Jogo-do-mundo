@@ -80,7 +80,7 @@ export function propGeometries() {
 // ---------- materiais ----------
 // quality: 'baixa' usa Lambert sem normal map (mais leve); 'media'/'alta' usam PBR (Standard) com normal map
 // luz dos postes à noite (rua e calçada da cidade): alaranjada como lâmpada de sódio
-export const STREET_LIGHT = 'vec3(0.030, 0.019, 0.0099)';
+export const STREET_LIGHT = 'vec3(0.012, 0.0068, 0.0030)'; // (era 2,5× mais: a rua parecia areia alaranjada)
 export function makeMaterials(quality, uniforms) {
   const T = getTextures(), pbr = quality !== 'baixa';
   const M = (o) => {
@@ -153,7 +153,7 @@ export function makeMaterials(quality, uniforms) {
   walk.onBeforeCompile = (sh) => { // calçada (só existe na cidade): à noite, iluminada pelos postes
     sh.uniforms.uNightW = uniforms.night;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNightW;\n#define STREET_LIGHT ' + STREET_LIGHT)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uNightW * STREET_LIGHT * 0.9;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uNightW * STREET_LIGHT * 0.6;');
   };
   const prop = M({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
   const rock = M({ vertexColors: true, map: T.rock, normalMap: T.rockN, normalScale: 1.2, roughness: 0.95 });

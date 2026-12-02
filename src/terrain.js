@@ -153,7 +153,16 @@ varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vS
 // verde → mata (escuro) ou grama; amarelado/avermelhado → areia, capim seco ou terra (puxando o tom da região:
 // cânion vermelho, duna branca); sem cor → asfalto ou concreto; claro sem cor → areia clara (neve lá no alto);
 // sombra funda (não dá para saber o tipo) → fica a foto suavizada. Calibrado em 14 lugares do mundo.
-const float CITY_GLOW = 0.22; // força das luzes das cidades vistas do alto
+const float CITY_GLOW = 0.035;
+// pontos de luz numa grade de células de cs metros (média ~1): um ponto em ~38% das células, tamanho mínimo de meio pixel
+float lightDots(vec2 p, float cs) {
+  vec2 dc = p / cs, di = floor(dc), df = fract(dc) - 0.5;
+  float hh = fract(sin(dot(di, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 off = vec2(fract(hh * 17.3), fract(hh * 9.1)) - 0.5;
+  float pix = max(length(fwidth(dc)), 1e-4), rr = 0.12 + pix * 0.5;
+  float d = step(0.62, hh) * smoothstep(rr, 0.0, length(df - off * 0.6)) * (0.0144 / (rr * rr)) * 190.0;
+  return mix(d, 1.0, smoothstep(0.35, 1.2, pix));
+} // força das luzes das cidades vistas do alto
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 const vec3 C_FOREST = vec3(0.204, 0.318, 0.165), C_GRASS = vec3(0.4, 0.565, 0.247), C_STRAW = vec3(0.6, 0.557, 0.384);
 const vec3 C_SAND = vec3(0.831, 0.776, 0.639), C_SOIL = vec3(0.604, 0.478, 0.361), C_ASPH = vec3(0.416, 0.424, 0.435);
@@ -268,7 +277,15 @@ void main(){
     vec2 luv = (vRel.xz - uLightsBox.xy) / (uLightsBox.zw - uLightsBox.xy);
     if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) {
       vec3 cl = texture2D(uLights, luv).rgb;
-      col += cl * cl * vec3(1.0, 0.78, 0.5) * uLightsOn * smoothstep(400.0, 2500.0, length(vRel.xz)) * CITY_GLOW;
+      float far = smoothstep(400.0, 2500.0, length(vRel.xz)), city = smoothstep(0.08, 0.45, dot(cl, LUMA)) * far;
+      col *= 1.0 - 0.55 * city * uLightsOn; // chão da cidade escuro: quem aparece são as luzes (não um cinza de luar)
+      // pontos de luz em vez de um cobertor laranja: postes e janelas (células de 16 m) e, mais longe, grupos de luzes
+      // (64 m); quando o pixel cobre várias células viram o brilho médio (mesma luz no total, sem piscar)
+      vec2 dc = vDet / 16.0;
+      float pix = max(length(fwidth(dc)), 1e-4);
+      float pat = mix(lightDots(vDet, 16.0), lightDots(vDet, 64.0), smoothstep(0.4, 1.0, pix));
+      // metrópole inteira acesa (São Paulo) não vira um cobertor claro: o brilho médio tem teto
+      col += min(cl * cl, vec3(0.55)) * vec3(1.0, 0.62, 0.28) * uLightsOn * far * CITY_GLOW * pat;
     }
   }
   if (water) {
