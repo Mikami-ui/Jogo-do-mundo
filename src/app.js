@@ -314,10 +314,13 @@ function viewOf(n, lat, lon, v, s = '') {
   const b = v.bearing * DEG, k = 111320;
   return { n, s, lat: lat + (Math.cos(b) * v.dist) / k, lon: lon + (Math.sin(b) * v.dist) / (k * Math.cos(lat * DEG)), alt: null, rel: v.h, spd: 0, tgt: [lat, lon, v.aim] };
 }
+// monumento do jogo a menos de r metros do ponto (ou null)
+function landmarkNear(lat, lon, r = 400) { for (const L of landmarks.major) if (Math.hypot((lat - L.lat) * 111320, (lon - L.lon) * 111320 * Math.cos(L.lat * DEG)) < r) return L; return null; }
 function placeView(p) {
   const n = p.name.split(',')[0];
   // monumento do jogo a menos de 400 m do resultado: chega na frente dele (e o nome é o do jogo, não "東京スカイツリー")
-  for (const L of landmarks.major) if (p.lm === L || Math.hypot((p.lat - L.lat) * 111320, (p.lon - L.lon) * 111320 * Math.cos(L.lat * DEG)) < 400) return viewOf(L.name, L.lat, L.lon, landmarks.view(L));
+  const L = p.lm || landmarkNear(p.lat, p.lon);
+  if (L) return viewOf(L.name, L.lat, L.lon, landmarks.view(L));
   // outro lugar: a distância segue o tamanho dele no mapa (estátua ou prédio ~500 m, bairro ~1 km, cidade até 4 km)
   let S = 0; if (p.bb && p.bb.length === 4) S = Math.hypot((p.bb[1] - p.bb[0]) * 111320, (p.bb[3] - p.bb[2]) * 111320 * Math.cos(p.lat * DEG));
   const D = clamp(0.35 * (S || 0) + 400, 500, 4000);
@@ -420,7 +423,13 @@ function applyWeather() {
 async function refreshWeather(lat, lon) {
   wxT = performance.now(); wxPos = { lat, lon };
   const first = !liveWeather || wxFresh;
-  try { liveWeather = await fetchWeather(lat, lon); } catch (e) { liveWeather = liveWeather || null; }
+  try { liveWeather = await fetchWeather(lat, lon); liveWeather.pos = { lat, lon }; }
+  catch (e) {
+    // sem o clima do lugar novo, não fica com o fuso e o tempo do lugar antigo (dava noite com o relógio em 12:00 e
+    // 36 °C em Roma em dezembro): usa o fuso pela longitude e o céu limpo, e tenta de novo em 20 s
+    if (liveWeather?.pos && Math.hypot(liveWeather.pos.lat - lat, (liveWeather.pos.lon - lon) * Math.cos(lat * DEG)) > 0.6) liveWeather = null;
+    wxT = performance.now() - 280000;
+  }
   if (first && !S.now) setHour(S.hour); // agora que o fuso real do lugar é conhecido
   wxFresh = false;
   applyWeather();
@@ -509,7 +518,7 @@ wmap.marks = () => {
 };
 $('wmap-in').onclick = () => wmap.zoomBy(1); $('wmap-out').onclick = () => wmap.zoomBy(-1);
 $('wmap-me').onclick = () => { const ll = here(); wmap.center(ll.lat, ll.lon); };
-$('wmap-go').onclick = () => { if (pick) go({ n: pick.name, lat: pick.lat, lon: pick.lon, alt: null, hd: Math.round(player.yaw / DEG) }); };
+$('wmap-go').onclick = () => { if (!pick) return; const L = landmarkNear(pick.lat, pick.lon); go(L ? viewOf(L.name, L.lat, L.lon, landmarks.view(L)) : { n: pick.name, lat: pick.lat, lon: pick.lon, alt: null, hd: Math.round(player.yaw / DEG) }); }; // monumento escolhido no mapa: chega na frente dele
 $('wmap-dest').onclick = () => { if (pick) { game.setDest(pick.name, lonToMx(pick.lon), latToMy(pick.lat)); toggleMenu(false); } };
 function openTab(name) { toggleMenu(true); document.querySelector(`.tabs button[data-tab="${name}"]`)?.click(); }
 $('minimap').onclick = () => { if (playing) openTab('mapa'); };
