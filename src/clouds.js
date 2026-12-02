@@ -48,7 +48,7 @@ void main(){
   float fwd = pow(max(dot(vView, uSunDir), 0.0), 6.0);
   float shade = mix(0.42, 1.05, top) * (1.0 - uDark*0.55);
   // à noite a nuvem é clareada pelo luar (antes ficava mais escura que o céu: manchas pretas)
-  vec3 col = ts*SUNK*(shade*0.95 + fwd*0.6) + uAmbient*(1.0 + top*0.5) + vec3(0.003,0.004,0.008) + uMoon*(0.9 + top*0.7);
+  vec3 col = ts*SUNK*(shade*0.95 + fwd*0.6) + uAmbient*(1.0 + top*0.5) + vec3(0.003,0.004,0.008) + uMoon*(0.5 + top*0.4);
   col = col*vT + vAer + uMoon*0.7*(vec3(1.0) - vT);
   gl_FragColor = vec4(col, a * vA * uOpacity);
 }`;

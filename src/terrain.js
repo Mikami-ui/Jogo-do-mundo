@@ -285,7 +285,7 @@ void main(){
       float pix = max(length(fwidth(dc)), 1e-4);
       float pat = mix(lightDots(vDet, 16.0), lightDots(vDet, 64.0), smoothstep(0.4, 1.0, pix));
       // metrópole inteira acesa (São Paulo) não vira um cobertor claro: o brilho médio tem teto
-      col += min(cl * cl, vec3(0.55)) * vec3(1.0, 0.62, 0.28) * uLightsOn * far * CITY_GLOW * pat;
+      col += min(cl * cl, vec3(0.55)) * vec3(1.0, 0.7, 0.38) * uLightsOn * far * CITY_GLOW * pat;
     }
   }
   if (water) {
