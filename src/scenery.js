@@ -79,6 +79,8 @@ export function propGeometries() {
 
 // ---------- materiais ----------
 // quality: 'baixa' usa Lambert sem normal map (mais leve); 'media'/'alta' usam PBR (Standard) com normal map
+// luz dos postes à noite (rua e calçada da cidade): alaranjada como lâmpada de sódio
+export const STREET_LIGHT = 'vec3(0.030, 0.019, 0.0099)';
 export function makeMaterials(quality, uniforms) {
   const T = getTextures(), pbr = quality !== 'baixa';
   const M = (o) => {
@@ -128,8 +130,11 @@ export function makeMaterials(quality, uniforms) {
   const roof = M({ vertexColors: true, side: THREE.DoubleSide, map: T.roof, normalMap: T.roofN, normalScale: 1.0, roughness: 0.8 });
   const road = M({ vertexColors: true, map: T.asphalt, normalMap: T.asphaltN, normalScale: 0.5, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide });
   road.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ruv; varying vec3 vRuv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRuv = ruv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRuv;')
+    sh.uniforms.uNightW = uniforms.night;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 ruv; varying vec4 vRuv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRuv = ruv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vRuv; uniform float uNightW;\n#define STREET_LIGHT ' + STREET_LIGHT)
+      // Etapa 4 — rua da cidade à noite: luz dos postes (alaranjada), mais forte perto da calçada
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vRuv.w * uNightW * STREET_LIGHT * (0.8 + 0.2 * abs(vRuv.x));')
       .replace('#include <color_fragment>', `#include <color_fragment>
   {
     float fu = fwidth(vRuv.x), au = abs(vRuv.x), far = 1.0 - smoothstep(0.25, 0.7, fu * 6.0);
@@ -145,6 +150,11 @@ export function makeMaterials(quality, uniforms) {
   }`);
   };
   const walk = M({ vertexColors: true, map: T.slab, normalMap: T.slabN, normalScale: 0.7, roughness: 0.95, side: THREE.DoubleSide });
+  walk.onBeforeCompile = (sh) => { // calçada (só existe na cidade): à noite, iluminada pelos postes
+    sh.uniforms.uNightW = uniforms.night;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNightW;\n#define STREET_LIGHT ' + STREET_LIGHT)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uNightW * STREET_LIGHT * 0.9;');
+  };
   const prop = M({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
   const rock = M({ vertexColors: true, map: T.rock, normalMap: T.rockN, normalScale: 1.2, roughness: 0.95 });
   const bulb = new THREE.MeshBasicMaterial({ color: 0xffffff });

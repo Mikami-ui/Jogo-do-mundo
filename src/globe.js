@@ -183,13 +183,15 @@ void main(){
 }`;
 const SKY_FRAG = /* glsl */`
 ${ATMO_GLSL}
-uniform vec3 uOverCol; uniform float uFlash;
+uniform vec3 uOverCol; uniform float uFlash; uniform vec3 uMoon;
 varying vec3 vDir;
 float h31(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 void main(){
   vec3 rd = normalize(vDir);
   float hit;
   vec3 col = skyRadiance(rd, uCamAlt, hit);
+  // Etapa 4 — céu de luar: azul-escuro, mais claro perto do horizonte (antes ficava preto); as estrelas continuam
+  col += uMoon * (0.25 + 0.75 * pow(1.0 - clamp(rd.y, 0.0, 1.0), 4.0)) * 0.7 * (1.0 - smoothstep(15000.0, 60000.0, uCamAlt));
   float lum = dot(col, vec3(0.3, 0.6, 0.1));
   if (hit < 0.5) {
     vec3 d = rd * 260.0; vec3 c = floor(d);

@@ -377,13 +377,16 @@ export class World {
         const { pts, cum, ys, ns, hw, mark, g0 } = L, n = pts.length;
         const E = (i, off, dy) => [pts[i][0] + ns[i][0] * off, ys[i] + dy, pts[i][1] + ns[i][1] * off];
         for (let i = 0; i < n - 1; i++) { // pista + taludes laterais
+          // rua da cidade (tem casa do lado): à noite fica iluminada pelos postes; estrada no meio do mato fica escura
+          const mx = (pts[i][0] + pts[i + 1][0]) / 2, mz = (pts[i][1] + pts[i + 1][1]) / 2, o = hw + 4;
+          const lit = L.cl !== 'rail' && (urban(mx, mz) || urban(mx + ns[i][0] * o, mz + ns[i][1] * o) || urban(mx - ns[i][0] * o, mz - ns[i][1] * o)) ? 1 : 0;
           quad(rp, E(i, -hw, 0), E(i, hw, 0), E(i + 1, hw, 0), E(i + 1, -hw, 0));
-          ru.push(-1, cum[i], mark, 1, cum[i], mark, 1, cum[i + 1], mark, -1, cum[i], mark, 1, cum[i + 1], mark, -1, cum[i + 1], mark);
+          ru.push(-1, cum[i], mark, lit, 1, cum[i], mark, lit, 1, cum[i + 1], mark, lit, -1, cum[i], mark, lit, 1, cum[i + 1], mark, lit, -1, cum[i + 1], mark, lit);
           rt.push(0, cum[i] / 4, hw / 2, cum[i] / 4, hw / 2, cum[i + 1] / 4, 0, cum[i] / 4, hw / 2, cum[i + 1] / 4, 0, cum[i + 1] / 4);
           for (let v = 0; v < 6; v++) rc.push(g0, g0, g0 * 1.06);
           for (const sd of [-1, 1]) {
             quad(rp, E(i, sd * hw, 0), E(i, sd * (hw + 0.5), -0.75), E(i + 1, sd * (hw + 0.5), -0.75), E(i + 1, sd * hw, 0));
-            for (let v = 0; v < 6; v++) { ru.push(0, 0, 0); rt.push(0, 0); rc.push(g0 * 0.7, g0 * 0.68, g0 * 0.62); }
+            for (let v = 0; v < 6; v++) { ru.push(0, 0, 0, 0); rt.push(0, 0); rc.push(g0 * 0.7, g0 * 0.68, g0 * 0.62); }
           }
         }
         if (L.bridge || !(L.cl === 'minor' || L.cl === 'tertiary' || L.cl === 'secondary' || L.cl === 'primary')) continue;
@@ -446,7 +449,7 @@ export class World {
         const a = c.recGrid.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (a && a.some((r) => inRing(r.rings[0], x, z) || inRing(r.rings[0], x + q[3] * 1.5, z + q[4] * 1.5))) continue;
         (c.chunks[Math.min(CG - 1, Math.max(0, Math.floor(x / sizeL * CG))) + CG * Math.min(CG - 1, Math.max(0, Math.floor(z / sizeL * CG)))].tslots ||= []).push(q);
       }
-      const mk = (P, C, U, mat, extra) => { if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (extra) g.setAttribute('ruv', new THREE.Float32BufferAttribute(extra, 3)); g.computeVertexNormals(); const m = this.mesh(g, mat, false); m.renderOrder = 1; c.meshes.push(m); this.group.add(m); return m; };
+      const mk = (P, C, U, mat, extra) => { if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (extra) g.setAttribute('ruv', new THREE.Float32BufferAttribute(extra, 4)); g.computeVertexNormals(); const m = this.mesh(g, mat, false); m.renderOrder = 1; c.meshes.push(m); this.group.add(m); return m; };
       mk(rp, rc, rt, 'road', ru);
       // calçadas: uma malha por quarteirão, desenhada só perto do jogador
       for (const ci in walks) { const W = walks[ci]; const m = mk(W.p, W.c, W.t, 'walk'); if (m) { m.visible = false; (c.chunks[ci].props ||= []).push(m); } }

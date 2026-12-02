@@ -146,12 +146,14 @@ ${ATMO_GLSL}
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
 uniform float uFlat; uniform vec2 uFlatD;
+uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn;
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 // Etapa 2 — chão de perto com cores lisas por tipo. O tipo sai da cor da foto de satélite (suavizada):
 // verde → mata (escuro) ou grama; amarelado/avermelhado → areia, capim seco ou terra (puxando o tom da região:
 // cânion vermelho, duna branca); sem cor → asfalto ou concreto; claro sem cor → areia clara (neve lá no alto);
 // sombra funda (não dá para saber o tipo) → fica a foto suavizada. Calibrado em 14 lugares do mundo.
+const float CITY_GLOW = 0.22; // força das luzes das cidades vistas do alto
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 const vec3 C_FOREST = vec3(0.204, 0.318, 0.165), C_GRASS = vec3(0.4, 0.565, 0.247), C_STRAW = vec3(0.6, 0.557, 0.384);
 const vec3 C_SAND = vec3(0.831, 0.776, 0.639), C_SOIL = vec3(0.604, 0.478, 0.361), C_ASPH = vec3(0.416, 0.424, 0.435);
@@ -261,6 +263,14 @@ void main(){
   }
   vec3 light = ts * SUNK * (0.3 + 0.85*ndl) * mix(0.42, 1.0, shd) + uAmbient * 0.9 + uMoon * (0.4 + 0.6*max(n.y, 0.0));
   vec3 col = alb * light;
+  // Etapa 4 — à noite, as cidades brilham vistas do alto (foto noturna da NASA); perto quem ilumina são ruas e janelas
+  if (uLightsOn > 0.001 && !water) {
+    vec2 luv = (vRel.xz - uLightsBox.xy) / (uLightsBox.zw - uLightsBox.xy);
+    if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) {
+      vec3 cl = texture2D(uLights, luv).rgb;
+      col += cl * cl * vec3(1.0, 0.78, 0.5) * uLightsOn * smoothstep(400.0, 2500.0, length(vRel.xz)) * CITY_GLOW;
+    }
+  }
   if (water) {
     vec3 V = normalize(-vRel);
     float wd = length(vRel);
@@ -275,7 +285,7 @@ void main(){
     float sd = max(dot(R, uSunDir), 0.0);
     col = mix(body, uAmbient * 1.3 + ts * 0.05, fres * 0.8) + ts * SUNK * (pow(sd, 300.0) * 50.0 + pow(sd, 22.0) * 0.5) * (1.0 - uOvercast);
   }
-  col = col * vT + vAerial;
+  col = col * vT + vAerial + uMoon * 0.7 * (vec3(1.0) - vT); // à noite a distância some no céu de luar, não no preto
   gl_FragColor = vec4(col, uFade);
 }`;
 

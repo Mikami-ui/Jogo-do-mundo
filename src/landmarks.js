@@ -5,6 +5,7 @@ import { getTextures } from './textures.js';
 import { LAYER } from './collision.js';
 
 const mats = new Map();
+const FLOOD = 0.16; // força dos holofotes dos monumentos à noite
 const M = (hex, emissive = 0) => {
   const k = hex + ':' + emissive;
   if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({ color: hex, emissive: emissive ? hex : 0, emissiveIntensity: emissive }));
@@ -320,8 +321,28 @@ export class Landmarks {
     const o = it.off || [0, 0];
     it.pg = this.physics.addGroup(it.mx + (o[0] - S / 2) / f.k, it.my - (o[1] - S / 2) / f.k, f.k, S, items);
   }
-  update(C) {
+  // Etapa 4 — à noite os monumentos ficam iluminados como os de verdade (holofotes): brilham na própria cor
+  // (Cristo branco, Torre Eiffel dourada, Estátua verde-clara); as pirâmides, enormes, um pouco menos
+  floodlight(it) {
+    this.mlist ||= new Set();
+    const k = /^(qué|miq|g[13])/.test(it.id) ? 0.6 : 1;
+    it.obj.traverse((m) => {
+      if (!m.isMesh || !m.material || this.mlist.has(m.material)) return;
+      const mt = m.material; this.mlist.add(mt);
+      mt.userData.emi0 = mt.emissive.getHex() ? mt.emissiveIntensity : 0;
+      if (!mt.emissive.getHex()) mt.emissive.copy(mt.color);
+      if (mt.map && !mt.emissiveMap) { mt.emissiveMap = mt.map; mt.needsUpdate = true; } // o brilho segue a textura (pedra)
+      mt.userData.flood = k;
+      mt.emissiveIntensity = mt.userData.emi0;
+    });
+    this.lastNight = -1;
+  }
+  update(C, night = 0) {
     const f = this.frame;
+    if (this.mlist && Math.abs(night - this.lastNight) > 0.005) {
+      for (const mt of this.mlist) mt.emissiveIntensity = mt.userData.emi0 + night * FLOOD * mt.userData.flood;
+      this.lastNight = night;
+    }
     for (let n = 0; n < this.items.length; n++) {
       const it = this.items[n];
       const p = f.toLocal(it.lat, it.lon);
@@ -329,6 +350,7 @@ export class Landmarks {
       it.dist = d;
       if (d > 60000) { if (it.obj) it.obj.visible = false; if (it.pg) { this.physics?.removeGroup(it.pg); it.pg = null; it.hz = -1; } continue; }
       if (!it.obj) { it.obj = it.build(); it.obj.rotation.y = -(it.rot || 0) * Math.PI / 180; this.group.add(it.obj); }
+      if (!it.lit) { it.lit = true; this.floodlight(it); }
       if (it.hz < 13) { const g = this.ground(it, p); if (g && g.z > it.hz) { it.h = g.h - 0.3; it.hz = g.z; this.labels[n].ele = g.h + 60; this.labels[n].h = null; if (it.off) { this.labels[n].mx = it.mx + it.off[0] / f.k; this.labels[n].my = it.my - it.off[1] / f.k; } it.obj.position.y = it.h; this.collide(it); } }
       it.obj.visible = it.h != null;
       it.obj.position.set(dx, (it.h || 0) - (d * d) / (2 * RE), dz);

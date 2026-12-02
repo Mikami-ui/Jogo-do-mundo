@@ -13,6 +13,7 @@ import { Post } from './post.js';
 import { Buildings } from './buildings.js';
 import { World } from './world.js';
 import { Trees } from './trees.js';
+import { NightLights } from './nightlights.js';
 import { getTextures } from './textures.js';
 import { Physics } from './collision.js';
 import { Objectives, OBJECTIVE_TYPES } from './objectives.js';
@@ -91,7 +92,10 @@ const G = {
   uDetail: { value: getTextures().detail },
   uSnowLine: { value: 3000 }, uAutumn: { value: 0 }, uWinter: { value: 0 }, uMoon: { value: new THREE.Vector3() }, uTime: { value: 0 },
   uFlat: { value: S.chao === 'foto' ? 0 : 1 }, uFlatD: { value: new THREE.Vector2(1500, 5000) }, // chão em cores lisas até 1,5 km, foto a partir de 5 km
+  uLights: { value: null }, uLightsBox: { value: new THREE.Vector4() }, uLightsOn: { value: 0 }, // luzes das cidades à noite (foto noturna da NASA)
 };
+const nightLights = new NightLights(G);
+const NIGHT = { moon: [0.030, 0.042, 0.080] }; // luar (luz ambiente da noite)
 
 const frame = new Frame(45.9, 6.86);
 const terrain = new Terrain(renderer, scene, frame, G);
@@ -762,7 +766,9 @@ function tick() {
     sunTransmitJS(Math.max(player.y, 0), G.uSunDir.value.y, G.uHaze.value, sunT);
   }
   const night = smooth(0.05, -0.15, G.uSunDir.value.y);
-  G.uMoon.value.set(0.010, 0.014, 0.028).multiplyScalar(night);
+  // Etapa 4 — luar mais forte (era 0,010/0,014/0,028: a noite ficava preta); ainda azulado e bem mais escuro que o dia
+  G.uMoon.value.set(NIGHT.moon[0], NIGHT.moon[1], NIGHT.moon[2]).multiplyScalar(night);
+  nightLights.update(frame, C, player.x, player.z, night);
   G.uCamAlt.value = camAlt;
   G.uCamLL.value.set(ll.lat * DEG, ll.lon * DEG);
   const horizon = (h) => Math.sqrt(2 * RE * Math.max(h, 1) + h * h);
@@ -800,7 +806,8 @@ function tick() {
   }
   {
     const hc = skyRadianceJS([0.97 * Math.cos(player.yaw - Math.PI / 2), 0.05, 0.97 * Math.sin(player.yaw - Math.PI / 2)], Math.max(Math.min(camAlt, 20000), 0), sunArr, G.uHaze.value);
-    scene.fog.color.setRGB(hc[0] * 0.6 + amb[0] * 0.4, hc[1] * 0.6 + amb[1] * 0.4, hc[2] * 0.6 + amb[2] * 0.4);
+    const mo = G.uMoon.value; // à noite a névoa da distância é o céu de luar (azul-escuro), não preto
+    scene.fog.color.setRGB(hc[0] * 0.6 + amb[0] * 0.4 + mo.x * 0.7, hc[1] * 0.6 + amb[1] * 0.4 + mo.y * 0.7, hc[2] * 0.6 + amb[2] * 0.4 + mo.z * 0.7);
     scene.fog.density = beta * 0.8;
   }
 
@@ -847,7 +854,7 @@ function tick() {
   }
   env.pr = pixelRatio;
   effects.update(dt, player, C, camera, avatar, env);
-  landmarks.update(C);
+  landmarks.update(C, world.night.value);
   objectives.update(dt, C, player, playing && !menuOpen);
   world.time.value = G.uTime.value;
   game.update(dt, C, landmarks, playing && !menuOpen);
@@ -944,4 +951,4 @@ $('boot').textContent = 'Escolha um lugar para começar · versão ' + (typeof _
 loop();
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0);
-window.__jdm = { player, terrain, frame, go, G, S, setHour, rig, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
+window.__jdm = { player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
