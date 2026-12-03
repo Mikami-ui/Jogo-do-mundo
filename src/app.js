@@ -167,7 +167,7 @@ let simUtc = Date.now(), hourOffsetMs = 0;
 let weather = { ...WEATHER_PRESETS.clear, live: false };
 let liveWeather = null, wxPos = null, wxT = -1e9;
 let place = { name: '', sub: '' }, geoPos = null, geoT = -1e9, geoBusy = false;
-let atmoT = 0, lightningT = 5, flash = 0, exposure = 1;
+let atmoT = 0, lightningT = 5, flash = 0, exposure = 1, stormK = 0;
 let arriving = false, arriveT = 0, spawnMin = 250, aimTarget = null, relAlt = null;
 const LIFT = 0.18; // chegada olhando para o lugar: ele fica um pouco acima do meio da tela (o personagem não tapa)
 const env = { light: 1, humidity: 0.5, snowy: false, pr: 1 };
@@ -766,7 +766,7 @@ function tick() {
     for (const d of dirs) { const c = skyRadianceJS(d, Math.max(h, 0), sunArr, G.uHaze.value); for (let i = 0; i < 3; i++) acc[i] += c[i] / dirs.length; }
     const oc = G.uOvercast.value;
     // chuva e temporal escurecem a luz do céu (nuvem carregada); antes só o sol direto caía e o temporal virava névoa branca
-    const dk = weather.precip === 'rain' || weather.thunder ? 0.3 + 0.35 * Math.min(1, weather.intensity) + (weather.thunder ? 0.15 : 0) : 0;
+    const dk = (weather.precip === 'rain' || weather.thunder ? 0.3 + 0.35 * Math.min(1, weather.intensity) + (weather.thunder ? 0.15 : 0) : 0) * below; stormK = dk; // acima das nuvens o céu é limpo
     for (let i = 0; i < 3; i++) { const v = lerp(amb[i], (acc[i] * (1 - oc * 0.35) + oc * 0.12 * Math.max(sun.el + 0.1, 0)) * (1 - dk * 0.6), 0.5); amb[i] = Number.isFinite(v) ? v : 0.1; }
     G.uAmbient.value.set(amb[0], amb[1], amb[2]);
     sunTransmitJS(Math.max(player.y, 0), G.uSunDir.value.y, G.uHaze.value, sunT);
@@ -885,7 +885,7 @@ function tick() {
   const spaceF = smooth(15000, 60000, camAlt);
   const dip = -Math.sqrt(2 * Math.max(camAlt, 0) / RE);
   key = lerp(key, G.uSunDir.value.y > dip ? 3.2 : 0.03, spaceF);
-  const expT = clamp(0.44 * Math.pow(2.4 / (key + 0.004), 0.65), 0.25, 8);
+  const expT = clamp(0.44 * Math.pow(2.4 / (key + 0.004), 0.65), 0.25, 8) * (1 - 0.3 * stormK); // no temporal o olho não compensa tudo: fica mais escuro
   exposure = lerp(exposure, expT, 1 - Math.exp(-dt * 1.5));
   post.mat.uniforms.uExposure.value = exposure;
   post.mat.uniforms.uTime.value = G.uTime.value;

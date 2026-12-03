@@ -182,13 +182,25 @@ export class World {
         const pm = await Promise.race([this.pmReady, new Promise((res) => setTimeout(() => res(null), 7000))]);
         if (pm) try { const t = await pm.getZxy(c.z, wx, c.y); if (t && t.data) ov = decodeMVT(new Uint8Array(t.data), ['building', 'building_part'], OV_KEYS); } catch (e) { ov = null; }
       }
-      c.layers = decodeMVT(buf, c.detail ? [ov ? '-' : 'building', 'water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name']);
+      c.layers = decodeMVT(buf, c.detail ? [ov ? '-' : 'building', 'water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name', ...(c.z === 9 ? ['water'] : [])]);
       if (ov) c.layers.ov = ov;
+      this.oceanOf(c);
       this.readLabels(c);
       c.state = c.detail ? 'data' : 'built';
       if (!c.detail) c.layers = null;
     } catch (e) { c.state = 'fail'; c.retry = performance.now() + 8000; }
     finally { this.inflight--; }
+  }
+  // onde é oceano neste tile: o relevo usa para aplainar o mar que o mapa de altitude marca como terra (terrain.addOcean)
+  oceanOf(c) {
+    const W = c.layers && c.layers.water;
+    if (!this.terrain?.addOcean || (!c.detail && c.z !== 9)) return;
+    const polys = [], beaches = [], LC = c.layers.landcover;
+    if (W) for (const ft of W.features) if (ft.props.class === 'ocean') for (const p of toPolygons(ft.geom)) polys.push([p.outer, ...p.holes]);
+    // areia de praia: o relevo também costuma estar errado nela (ver terrain.oceanFix)
+    if (LC && (!W || LC.extent === W.extent)) for (const ft of LC.features) if (ft.props.subclass === 'beach') for (const p of toPolygons(ft.geom)) beaches.push([p.outer, ...p.holes]);
+    const n = 2 ** c.z;
+    this.terrain.addOcean(c.z, ((c.x % n) + n) % n, c.y, W ? W.extent : LC ? LC.extent : 4096, polys, beaches);
   }
   readLabels(c) {
     const ts = tileSize(c.z);
@@ -536,7 +548,7 @@ export class World {
     const mx = f.localToMx(C.x), my = f.localToMy(C.z);
     const tile = (z) => { const ts = tileSize(z); return [Math.floor((mx + MERC_MAX) / ts), Math.floor((MERC_MAX - my) / ts)]; };
     // tiles de visão geral (rótulos)
-    if (this.labelsOn) {
+    if (this.labelsOn || camAlt <= 60000) { // o zoom 9 também diz onde é oceano (relevo), mesmo sem os nomes na tela
       const lz = camAlt > 60000 ? 5 : 9;
       const [lx, ly] = tile(lz);
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.wantCell(lz, lx + i, ly + j, false);

@@ -203,7 +203,7 @@ void main(){
   mv.xy += perp * corner.x * max(0.006, 0.0016 * -mv.z); // nunca mais fino que ~meio pixel
   gl_Position = projectionMatrix * mv;
   #include <logdepthbuf_vertex>
-  vA = (1.0 - smoothstep(uBox*0.3, uBox*0.5, length(p - vec3(0.0, uCamY, 0.0)))) * smoothstep(0.25, 1.2, -mvA.z);
+  vA = (1.0 - smoothstep(uBox*0.3, uBox*0.5, length(p - vec3(0.0, uCamY, 0.0)))) * smoothstep(0.6, 3.0, -mvA.z); // gota colada na câmera não vira um risco gigante
   vT = corner.y;
 }`;
 const RAIN_FRAG = /* glsl */`

@@ -2,7 +2,7 @@
 // projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
-import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy } from './geo.js';
+import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat } from './geo.js';
 import { decodePNG, canDecodePNG } from './png.js';
 
 const N = 32;                 // segmentos por tile
@@ -336,9 +336,58 @@ function fixDem(z, x, y, d) {
   }
 }
 
+// ---------------- mar falso no mapa de altitude ----------------
+// Perto de costa com morro, o mapa de altitude (Terrarium) inventa terra no mar: em Copacabana, Leblon, Botafogo,
+// Santos, Salvador, Hong Kong… o mar sai como uma rampa de 10–25 m que vai até 1–2 km da praia (o vazio do radar
+// sobre a água foi preenchido puxando a altura da cidade). O mapa de ruas (OpenFreeMap) sabe onde é oceano com
+// ~10 m de erro: ali o chão desce para abaixo de zero. Os tiles de detalhe (zoom 14) mandam onde existem — inclusive
+// para dizer que é terra —, os de visão geral (zoom 9) cobrem o resto.
+// Marca em m (256×256, pixels do tile de altitude): 1 = terra pelo detalhe, 2 = mar, 4 = areia de praia (o vazio
+// do radar costuma pegar a praia também: em Botafogo a areia ficava a 20 m, um paredão bege entre a rua e o mar).
+const OCEAN_MIN_Z = 11; // relevo mais grosso que isso só aparece a dezenas de km: a rampa de 20 m não se vê
+function oceanMask(P, mx0, my0, px, m) {
+  const s = P.ts / P.e; // metros Mercator por unidade do tile vetorial
+  const i0 = Math.max(0, Math.ceil((P.mx0 - mx0) / px - 0.5)), i1 = Math.min(255, Math.floor((P.mx0 + P.ts - mx0) / px - 0.5));
+  const j0 = Math.max(0, Math.ceil((my0 - P.my1) / px - 0.5)), j1 = Math.min(255, Math.floor((my0 - P.my1 + P.ts) / px - 0.5));
+  if (i0 > i1 || j0 > j1) return;
+  if (P.z >= 13) for (let j = j0; j <= j1; j++) m.fill(1, j * 256 + i0, j * 256 + i1 + 1);
+  const c0 = (P.my1 - my0) / s, cs = px / s, k = s / px, b = (P.mx0 - mx0) / px - 0.5;
+  scanFill(P.E, c0, cs, k, b, i0, i1, j0, j1, (row, ia, ib) => m.fill(2, row + ia, row + ib + 1));
+  if (P.EB) scanFill(P.EB, c0, cs, k, b, i0, i1, j0, j1, (row, ia, ib) => { for (let q = row + ia; q <= row + ib; q++) if (m[q] !== 2) m[q] = 4; });
+}
+// varredura por linha (par/ímpar): cada aresta entra só nas linhas que ela cruza — custo ~ número de cruzamentos,
+// mesmo com costa recortada. Linha j: y = c0 + (j + 0.5) * cs; coluna contínua do centro do pixel: x * k + b.
+function scanFill(E, c0, cs, k, b, i0, i1, j0, j1, span) {
+  if (!E || E.length < 8) return;
+  const rows = j1 - j0 + 1, B = [];
+  for (let r = 0; r < rows; r++) B.push([]);
+  for (let q = 0; q < E.length; q += 4) {
+    const x1 = E[q], y1 = E[q + 1], x2 = E[q + 2], y2 = E[q + 3];
+    const lo = y1 < y2 ? y1 : y2, hi = y1 < y2 ? y2 : y1;
+    let ja = Math.ceil((lo - c0) / cs - 0.5), jb = Math.ceil((hi - c0) / cs - 0.5) - 1; // linhas com lo <= y < hi
+    if (ja < j0) ja = j0; if (jb > j1) jb = j1;
+    for (let j = ja; j <= jb; j++) B[j - j0].push(x1 + ((c0 + (j + 0.5) * cs - y1) * (x2 - x1)) / (y2 - y1));
+  }
+  for (let r = 0; r < rows; r++) {
+    const xs = B[r]; if (xs.length < 2) continue;
+    xs.sort((u, v) => u - v);
+    const row = (j0 + r) * 256;
+    for (let q = 0; q + 1 < xs.length; q += 2) {
+      const ia = Math.max(i0, Math.ceil(xs[q] * k + b)), ib = Math.min(i1, Math.floor(xs[q + 1] * k + b));
+      if (ia <= ib) span(row, ia, ib);
+    }
+  }
+}
+const OM = new Uint8Array(65536), OD = new Float32Array(65536), OO = new Float32Array(65536); // rascunho (sem lixo para o GC)
+const edgesOf = (polys) => {
+  const E = [];
+  for (const rings of polys) for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) if (r[a][1] !== r[b][1]) E.push(r[a][0], r[a][1], r[b][0], r[b][1]);
+  return Float64Array.from(E);
+};
+
 // ---------------- cache de elevação ----------------
 class ElevCache {
-  constructor(sched) { this.map = new Map(); this.sched = sched; this.max = 220; }
+  constructor(sched) { this.map = new Map(); this.sched = sched; this.max = 220; this.after = null; }
   key(z, x, y) { return z + '/' + x + '/' + y; }
   get(z, x, y) {
     const k = this.key(z, x, y);
@@ -376,6 +425,7 @@ class ElevCache {
         }
         fixDem(z, x, y, d);
         e.data = d; e.state = 'ok';
+        this.after?.(e); // mar falso (ver oceanMask)
         this.evict();
       } catch (err) { e.state = 'fail'; e.retry = performance.now() + 5000; }
     });
@@ -533,6 +583,17 @@ class Node {
     this.mesh = m; this.ready = true;
     tm.built++;
   }
+  // o relevo do tile mudou (mar falso aplainado): refaz a malha sem esperar nada e sem buraco
+  rebuild() {
+    if (!this.mesh || this.dead || !this.tex) return false;
+    const et = this.elevTile(), e = this.tm.elev.map.get(this.tm.elev.key(et.z, et.x, et.y));
+    if (!e || !e.data) return false;
+    const old = this.mesh;
+    this.build(e.data, et);
+    this.mesh.visible = old.visible;
+    this.tm.group.remove(old); old.geometry.dispose(); old.material.dispose();
+    return true;
+  }
   // altura amostrada da grade do próprio tile (u,v em 0..1)
   heightUV(u, v) {
     const H = this.heights; if (!H) return 0;
@@ -581,7 +642,121 @@ export class Terrain {
     this.frustum = new THREE.Frustum(); this.tmpM = new THREE.Matrix4(); this.sph = new THREE.Sphere();
     this.frameNo = 0; this.built = 0; this.rendered = [];
     this.roots = [];
+    // mar falso: polígonos de oceano do mapa de ruas por tile vetorial, tiles de altitude a refazer e malhas a refazer
+    this.oceans = new Map(); this.oceanQ = new Set(); this.oceanDirty = new Map();
+    this.elev.after = (e) => { this.oceanFix(e); };
     this.reset();
+  }
+  // polígonos de oceano de um tile vetorial (anéis em unidades do tile, y para baixo); polys vazio no zoom 14 = "aqui é
+  // terra", e desfaz o mar da visão geral nesse quadrado
+  addOcean(z, x, y, extent, polys, beaches = []) {
+    const key = z + '/' + x + '/' + y, ts = tileSize(z);
+    const P = { z, ts, e: extent, polys, E: edgesOf(polys), EB: beaches.length ? edgesOf(beaches) : null, mx0: -MERC_MAX + x * ts, my1: MERC_MAX - y * ts };
+    const over = (A, B) => A.mx0 < B.mx0 + B.ts && B.mx0 < A.mx0 + A.ts && A.my1 - A.ts < B.my1 && B.my1 - B.ts < A.my1;
+    if (!polys.length && !(z >= 13 && [...this.oceans.values()].some((Q) => Q.z < 13 && Q.polys.length && over(P, Q)))) return;
+    this.oceans.delete(key); this.oceans.set(key, P);
+    let nLow = 0, nHigh = 0; for (const Q of this.oceans.values()) if (Q.z < 13) nLow++; else nHigh++;
+    for (const [k, Q] of this.oceans) { // os mais antigos saem primeiro
+      if (nLow <= 24 && nHigh <= 300) break;
+      if (Q.z < 13 && nLow > 24) { this.oceans.delete(k); nLow--; } else if (Q.z >= 13 && nHigh > 300) { this.oceans.delete(k); nHigh--; }
+    }
+    for (const e of this.elev.map.values()) {
+      if (!e.data || e.z < OCEAN_MIN_Z) continue;
+      const tsT = tileSize(e.z), T = { mx0: -MERC_MAX + e.x * tsT, my1: MERC_MAX - e.y * tsT, ts: tsT };
+      if (!over(P, T)) continue;
+      // o detalhe chega antes de as ruas e casas serem assentadas: o relevo fino dele é corrigido já
+      if (z >= 13 && e.z === ELEV_MAX_Z) this.oceanFix(e); else this.oceanQ.add(e);
+    }
+  }
+  // aplica no tile de altitude todos os polígonos de oceano (e praias) que o cobrem; guarda os valores originais para
+  // poder refazer quando chega um polígono melhor. Marca as malhas que precisam ser refeitas.
+  oceanFix(e) {
+    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !e.oIdx)) return;
+    const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT, px = tsT / 256;
+    const list = [];
+    for (const P of this.oceans.values()) if (P.mx0 < mx0 + tsT && mx0 < P.mx0 + P.ts && P.my1 - P.ts < my0 && my0 - tsT < P.my1) list.push(P);
+    if (!list.length && !e.oIdx) return;
+    list.sort((a, b) => a.z - b.z); // visão geral primeiro; o detalhe sobrescreve
+    const m = OM; m.fill(0);
+    for (const P of list) oceanMask(P, mx0, my0, px, m);
+    const d = e.data, old = OO; old.set(d);
+    if (e.oIdx) for (let q = 0; q < e.oIdx.length; q++) d[e.oIdx[q]] = e.oVal[q]; // volta ao original
+    // praia: rampa suave a partir da água (~3,5%), só a até 300 m do mar (praia de lago e deserto ficam como estão).
+    // Distância até o mar (chanfro, 2 passadas) só na janela em volta da areia.
+    const pm = px * Math.cos(myToLat(my0 - 128 * px) * DEG); // metros de chão por pixel
+    const D = OD;
+    let wi0 = 256, wi1 = -1, wj0 = 256, wj1 = -1;
+    for (let k = 0; k < 65536; k++) if (m[k] === 4) { const i = k & 255, j = k >> 8; if (i < wi0) wi0 = i; if (i > wi1) wi1 = i; if (j < wj0) wj0 = j; if (j > wj1) wj1 = j; }
+    if (wi1 >= 0) {
+      const R = Math.ceil(300 / pm) + 1;
+      wi0 = Math.max(0, wi0 - R); wi1 = Math.min(255, wi1 + R); wj0 = Math.max(0, wj0 - R); wj1 = Math.min(255, wj1 + R);
+      for (let j = wj0; j <= wj1; j++) for (let i = wi0; i <= wi1; i++) { const k = j * 256 + i; D[k] = m[k] === 2 ? 0 : 1e9; }
+      for (let j = wj0; j <= wj1; j++) for (let i = wi0; i <= wi1; i++) {
+        const k = j * 256 + i; let v = D[k];
+        if (i > wi0) { const t = D[k - 1] + 1; if (t < v) v = t; }
+        if (j > wj0) {
+          let t = D[k - 256] + 1; if (t < v) v = t;
+          if (i > wi0) { t = D[k - 257] + 1.414; if (t < v) v = t; }
+          if (i < wi1) { t = D[k - 255] + 1.414; if (t < v) v = t; }
+        }
+        D[k] = v;
+      }
+      for (let j = wj1; j >= wj0; j--) for (let i = wi1; i >= wi0; i--) {
+        const k = j * 256 + i; let v = D[k];
+        if (i < wi1) { const t = D[k + 1] + 1; if (t < v) v = t; }
+        if (j < wj1) {
+          let t = D[k + 256] + 1; if (t < v) v = t;
+          if (i < wi1) { t = D[k + 257] + 1.414; if (t < v) v = t; }
+          if (i > wi0) { t = D[k + 255] + 1.414; if (t < v) v = t; }
+        }
+        D[k] = v;
+      }
+    }
+    const idx = [], val = [];
+    for (let k = 0; k < 65536; k++) {
+      const mk = m[k]; if (mk !== 2 && mk !== 4) continue;
+      const v = d[k];
+      let nv = v;
+      if (mk === 2) { if (v > -1) nv = -1; }
+      else { const dm = D[k] * pm; if (dm <= 300) nv = Math.min(v, 0.6 + 0.035 * dm); }
+      if (nv !== v) { idx.push(k); val.push(v); d[k] = nv; }
+    }
+    e.oIdx = idx.length ? Int32Array.from(idx) : null; e.oVal = idx.length ? Float32Array.from(val) : null;
+    let bx0 = 256, by0 = 256, bx1 = -1, by1 = -1;
+    for (let k = 0; k < 65536; k++) if (d[k] !== old[k]) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }
+    if (bx1 < 0) return;
+    const key = this.elev.key(e.z, e.x, e.y), bb = this.oceanDirty.get(key);
+    if (bb) { bb[0] = Math.min(bb[0], bx0); bb[1] = Math.min(bb[1], by0); bb[2] = Math.max(bb[2], bx1); bb[3] = Math.max(bb[3], by1); }
+    else this.oceanDirty.set(key, [bx0, by0, bx1, by1, e.z, e.x, e.y]);
+  }
+  // refaz (aos poucos) os tiles de altitude na fila e as malhas que usam os pedaços que mudaram
+  oceanStep() {
+    if (this.oceanQ.size) {
+      const t0 = performance.now(), L = [...this.oceanQ].sort((a, b) => b.z - a.z);
+      for (const e of L) { this.oceanQ.delete(e); this.oceanFix(e); if (performance.now() - t0 > 4) break; }
+    }
+    if (!this.oceanDirty.size) return;
+    const D = this.oceanDirty, f = this.frame; let n0 = 0;
+    const walk = (n) => {
+      if (n.ready && n.mesh) {
+        const et = n.elevTile(), b = D.get(et.z + '/' + et.x + '/' + et.y);
+        if (b) {
+          const sub = 256 / et.s, ox = (n.wx - et.x * et.s) * sub, oy = (n.y - et.y * et.s) * sub;
+          if (b[0] <= ox + sub + 1 && b[2] >= ox - 2 && b[1] <= oy + sub + 1 && b[3] >= oy - 2 && n.rebuild()) n0++;
+        }
+      }
+      if (n.children) n.children.forEach(walk);
+    };
+    this.roots.forEach(walk);
+    // árvores dos pedaços que mudaram (as que estavam no "morro" do mar somem; as da praia descem junto)
+    for (const b of D.values()) {
+      if (b[4] < 11) continue;
+      const tsT = tileSize(b[4]), mx0 = -MERC_MAX + b[5] * tsT, my0 = MERC_MAX - b[6] * tsT, px = tsT / 256;
+      const x0 = f.mercToLocalX(mx0 + b[0] * px), z0 = f.mercToLocalZ(my0 - b[1] * px);
+      this.refreshTrees(x0, z0, Math.max(b[2] - b[0] + 1, b[3] - b[1] + 1) * px * f.k);
+    }
+    D.clear();
+    this.oceanRebuilt = (this.oceanRebuilt || 0) + n0;
   }
   setQuality(q) {
     const Q = { baixa: [17, 1.25, 2], media: [18, 1.7, 3], alta: [19, 2.2, 4] }[q];
@@ -648,6 +823,7 @@ export class Terrain {
     this.frustum.setFromProjectionMatrix(this.tmpM);
     for (const n of this.rendered) if (n.mesh) n.mesh.visible = false;
     this.rendered.length = 0;
+    this.oceanStep();
     this.C = C; this.camAlt = camAlt; this.maxDist = maxDist;
     for (const r of this.roots) this.select(r);
     const k = this.frame.k;
