@@ -157,13 +157,13 @@ export class World {
   }
   clear() { for (const c of this.cells.values()) this.disposeCell(c); this.cells.clear(); }
   disposeCell(c) { c.dead = true; for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) { this.physics?.removeGroup(ch.pg); if (ch.tset) this.trees?.removeSet(ch.tset); } c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.segs = null; c.roadGrid = null; }
-  wantCell(z, x, y, detail) {
+  wantCell(z, x, y, detail, kind) {
     const n = 2 ** z; if (y < 0 || y >= n) return null;
     const key = z + '/' + x + '/' + y;
     let c = this.cells.get(key);
     if (!c) {
       if (this.inflight >= 3) return null;
-      c = { z, x, y, key, detail, state: 'loading', meshes: [], labels: [], amx: tileMinX(z, x), amy: tileMaxY(z, y) };
+      c = { z, x, y, key, detail, kind, state: 'loading', meshes: [], labels: [], amx: tileMinX(z, x), amy: tileMaxY(z, y) };
       this.cells.set(key, c); this.load(c);
     }
     c.used = this.tick;
@@ -177,6 +177,7 @@ export class World {
       if (r.status === 204 || r.status === 404) { c.state = 'built'; return; }
       if (!r.ok) throw new Error('mvt ' + r.status);
       const buf = new Uint8Array(await r.arrayBuffer());
+      if (c.kind === 'ocean') { c.layers = decodeMVT(buf, ['water']); this.oceanOf(c); c.layers = null; c.state = 'built'; return; }
       let ov = null;
       if (c.detail) {
         const pm = await Promise.race([this.pmReady, new Promise((res) => setTimeout(() => res(null), 7000))]);
@@ -184,6 +185,7 @@ export class World {
       }
       c.layers = decodeMVT(buf, c.detail ? [ov ? '-' : 'building', 'water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name', ...(c.z === 9 ? ['water'] : [])]);
       if (ov) c.layers.ov = ov;
+      if (c.z === 9) c.coastal = !!c.layers.water?.features.some((f) => f.props.class === 'ocean');
       this.oceanOf(c);
       this.readLabels(c);
       c.state = c.detail ? 'data' : 'built';
@@ -191,10 +193,17 @@ export class World {
     } catch (e) { c.state = 'fail'; c.retry = performance.now() + 8000; }
     finally { this.inflight--; }
   }
+  coastal(mx, my) {
+    const ts = tileSize(9), cx = Math.floor((mx + MERC_MAX) / ts), cy = Math.floor((MERC_MAX - my) / ts);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (this.cells.get(9 + '/' + (cx + i) + '/' + (cy + j))?.coastal) return true;
+    return false;
+  }
   // onde é oceano neste tile: o relevo usa para aplainar o mar que o mapa de altitude marca como terra (terrain.addOcean)
+  // Fontes: zoom 14 (detalhe, perto) e zoom 12 (só água, até ~3 km). O zoom 9 não serve: nele as ilhas pequenas somem
+  // (a Ilha da Liberdade vira mar) — só diz se a região tem mar, para saber se vale baixar o zoom 12.
   oceanOf(c) {
     const W = c.layers && c.layers.water;
-    if (!this.terrain?.addOcean || (!c.detail && c.z !== 9)) return;
+    if (!this.terrain?.addOcean || (!c.detail && c.kind !== 'ocean')) return;
     const polys = [], beaches = [], LC = c.layers.landcover;
     if (W) for (const ft of W.features) if (ft.props.class === 'ocean') for (const p of toPolygons(ft.geom)) polys.push([p.outer, ...p.holes]);
     // areia de praia: o relevo também costuma estar errado nela (ver terrain.oceanFix)
@@ -567,6 +576,14 @@ export class World {
       for (const [x, y] of want) {
         const c = this.wantCell(DZ, x, y, true);
         if (c && c.state === 'data' && budget > 0 && this.build(c)) budget--; // uma célula por quadro; as que esperam o relevo não travam as outras
+      }
+    }
+    // mar falso do relevo: polígonos de oceano do zoom 12 (só a camada de água) até ~3 km, se a região tem mar
+    if (camAlt < 15000 && this.coastal(mx, my)) {
+      const OZ = 12, [ox, oy] = tile(OZ), tsO = tileSize(OZ) * f.k;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const x0 = f.mercToLocalX(tileMinX(OZ, ox + i)) - C.x, z0 = f.mercToLocalZ(tileMaxY(OZ, oy + j)) - C.z;
+        if (Math.hypot(Math.max(x0, 0, -(x0 + tsO)), Math.max(z0, 0, -(z0 + tsO))) < 3000) this.wantCell(OZ, ox + i, oy + j, false, 'ocean');
       }
     }
     if (show) this.updateChunks(C);

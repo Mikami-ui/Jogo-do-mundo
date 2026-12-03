@@ -341,7 +341,7 @@ function fixDem(z, x, y, d) {
 // Santos, Salvador, Hong Kong… o mar sai como uma rampa de 10–25 m que vai até 1–2 km da praia (o vazio do radar
 // sobre a água foi preenchido puxando a altura da cidade). O mapa de ruas (OpenFreeMap) sabe onde é oceano com
 // ~10 m de erro: ali o chão desce para abaixo de zero. Os tiles de detalhe (zoom 14) mandam onde existem — inclusive
-// para dizer que é terra —, os de visão geral (zoom 9) cobrem o resto.
+// para dizer que é terra —, os de água do zoom 12 cobrem até ~3 km (o zoom 9 perde ilhas pequenas: não serve).
 // Marca em m (256×256, pixels do tile de altitude): 1 = terra pelo detalhe, 2 = mar, 4 = areia de praia (o vazio
 // do radar costuma pegar a praia também: em Botafogo a areia ficava a 20 m, um paredão bege entre a rua e o mar).
 const OCEAN_MIN_Z = 11; // relevo mais grosso que isso só aparece a dezenas de km: a rampa de 20 m não se vê
