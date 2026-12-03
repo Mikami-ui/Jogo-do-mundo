@@ -7,24 +7,32 @@ const CLOUD_VERT = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_vertex>
 ${ATMO_GLSL}
-attribute vec3 offset; attribute vec2 sz;
+attribute vec3 offset; attribute vec2 sz; attribute vec2 cl;
 uniform vec3 uAnchor; uniform float uScale;
 varying vec2 vC; varying vec3 vAer; varying vec3 vT; varying float vA; varying float vSeed; varying vec3 vView; varying float vLow;
+varying float vWY; varying float vBase; varying float vTop; varying vec3 vR; varying vec3 vU; varying vec3 vF;
 void main(){
   vec3 wp = vec3(uAnchor.x + offset.x*uScale, offset.y, uAnchor.z + offset.z*uScale);
   float d = length(wp.xz);
-  wp.y -= d*d/(2.0*ATM_R);
+  float drop = d*d/(2.0*ATM_R);
+  wp.y -= drop;
   vec4 mv = viewMatrix * vec4(wp, 1.0);
   float s = sz.x;
   mv.xy += position.xy * s;
   gl_Position = projectionMatrix * mv;
   #include <logdepthbuf_vertex>
+  // eixos da câmera no mundo: dão a altura de cada ponto do tufo (base reta) e a direção da luz do sol nele
+  vR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vF = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+  vWY = wp.y + (vR.y * position.x + vU.y * position.y) * s;
+  vBase = cl.x - drop; vTop = cl.y - drop;
   vC = position.xy * 2.0; vSeed = sz.y;
   vec3 rel = wp - vec3(0.0, uCamAlt, 0.0);
   float L = length(rel);
   vView = rel / L;
   vec3 T; vAer = aerial(uCamAlt, wp.y, L, dot(vView, uSunDir), uSunDir.y, T); vT = T;
-  vA = smoothstep(s*0.15, s*0.9, -mv.z) * (1.0 - smoothstep(26000.0, 34000.0, d));
+  vA = smoothstep(s*0.15, s*0.9, -mv.z) * (1.0 - smoothstep(24000.0, 32000.0, d));
   vLow = offset.y;
 }`;
 const CLOUD_FRAG = /* glsl */`
@@ -33,37 +41,49 @@ const CLOUD_FRAG = /* glsl */`
 ${ATMO_GLSL}
 uniform float uDark; uniform float uOpacity; uniform vec3 uMoon;
 varying vec2 vC; varying vec3 vAer; varying vec3 vT; varying float vA; varying float vSeed; varying vec3 vView; varying float vLow;
+varying float vWY; varying float vBase; varying float vTop; varying vec3 vR; varying vec3 vU; varying vec3 vF;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
 void main(){
   #include <logdepthbuf_fragment>
+  // Nuvens — cúmulo: cada nuvem é uma cúpula de tufos com uma base reta só (como as de verdade); em cima as bordas
+  // são em couve-flor e bem definidas, embaixo mais macias
   vec2 q = vC + vSeed*13.0;
+  float up = smoothstep(-0.2, 0.6, vC.y);
   float n = vn(q*1.6)*0.5 + vn(q*3.7)*0.3 + vn(q*8.1)*0.2;
+  float n2 = vn(q*6.3 + 7.0);
   float r = length(vC);
-  float a = smoothstep(1.0, 0.25, r + (n - 0.5)*0.75);
+  float edge = r + (n - 0.5)*0.55 + (n2 - 0.5)*0.35*up;
+  float a = smoothstep(1.0, 0.55 - 0.25*(1.0 - up), edge);
+  a *= smoothstep(vBase - 4.0, vBase + 18.0, vWY); // base reta
   if (a < 0.01) discard;
-  float top = clamp(vC.y*0.5 + 0.5 + (n-0.5)*0.4, 0.0, 1.0);
+  // luz: o lado virado para o sol mais claro, a base cinza (a própria nuvem faz sombra), brilho na borda contra o sol
+  vec2 cc = clamp(vC, -1.0, 1.0);
+  vec3 nv = vec3(cc*0.85, sqrt(max(1.0 - dot(cc, cc)*0.72, 0.05)));
+  vec3 nw = normalize(vR*nv.x + vU*nv.y - vF*nv.z);
+  float ndl = dot(nw, uSunDir);
+  float h01 = clamp((vWY - vBase) / max(vTop - vBase, 1.0), 0.0, 1.0);
+  float occl = mix(0.52, 1.0, smoothstep(0.0, 0.65, h01));
   vec3 ts = sunTransmit(vLow, uSunDir.y);
-  float fwd = pow(max(dot(vView, uSunDir), 0.0), 6.0);
-  float shade = mix(0.42, 1.05, top) * (1.0 - uDark*0.55);
-  // à noite a nuvem é clareada pelo luar (antes ficava mais escura que o céu: manchas pretas)
-  vec3 col = ts*SUNK*(shade*0.95 + fwd*0.6) + uAmbient*(1.0 + top*0.5) + vec3(0.003,0.004,0.008) + uMoon*(0.5 + top*0.4);
+  float fwd = pow(max(dot(vView, uSunDir), 0.0), 6.0) * (1.0 - smoothstep(0.35, 0.8, 1.0 - r));
+  float shade = (0.42 + 0.58*smoothstep(-0.6, 0.9, ndl)) * occl * (1.0 - uDark*0.55);
+  vec3 col = ts*SUNK*(shade*0.95 + fwd*0.7) + uAmbient*(0.8 + 0.6*h01) + vec3(0.003,0.004,0.008) + uMoon*(0.5 + h01*0.4);
   col = col*vT + vAer + uMoon*0.7*(vec3(1.0) - vT);
   gl_FragColor = vec4(col, a * vA * uOpacity);
 }`;
-
 export class Clouds {
   constructor(scene, G, frame) {
     this.frame = frame; this.G = G;
-    this.MAX = 2600;
+    this.MAX = 3200;
     const base = new THREE.PlaneGeometry(1, 1);
     const g = new THREE.InstancedBufferGeometry();
     g.index = base.index; g.setAttribute('position', base.attributes.position);
     this.offset = new THREE.InstancedBufferAttribute(new Float32Array(this.MAX * 3), 3);
     this.sz = new THREE.InstancedBufferAttribute(new Float32Array(this.MAX * 2), 2);
-    this.offset.setUsage(THREE.DynamicDrawUsage); this.sz.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('offset', this.offset); g.setAttribute('sz', this.sz);
+    this.cl = new THREE.InstancedBufferAttribute(new Float32Array(this.MAX * 2), 2);
+    for (const a of [this.offset, this.sz, this.cl]) a.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('offset', this.offset); g.setAttribute('sz', this.sz); g.setAttribute('cl', this.cl);
     g.instanceCount = 0;
     this.geo = g;
     this.mat = new THREE.ShaderMaterial({ vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false,
@@ -73,6 +93,7 @@ export class Clouds {
     scene.add(this.mesh);
     this.cover = -1; this.base = 2000; this.cellKey = ''; this.puffs = []; this.sortT = 0;
     this.CM = 4200; // tamanho da célula em metros Mercator
+    this.dMx = 0; this.dMy = 0; // quanto o vento já levou as nuvens (Mercator)
   }
   set(cover, base, dark) {
     if (Math.abs(cover - this.cover) > 0.02 || Math.abs(base - this.base) > 50) { this.cover = cover; this.base = base; this.cellKey = ''; }
@@ -84,35 +105,37 @@ export class Clouds {
     if (key === this.cellKey) return;
     this.cellKey = key;
     this.anchorMx = cx * CM; this.anchorMy = cy * CM; this.k0 = this.frame.k;
-    const k = this.frame.k, R = 8;
+    const k = this.frame.k, R = 7;
     const puffs = [];
-    const cov = this.cover;
+    const cov = this.cover, over = cov > 0.75; // nublado: nuvens largas e achatadas, que se juntam numa camada
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
       const gx = cx + i, gy = cy + j;
       const hsh = hash2(gx, gy, 7);
       if (hsh > cov * 0.95) continue;
       const rnd = mulberry((gx * 73856093) ^ (gy * 19349663));
       const ccx = (i + rnd()) * CM * k, ccz = -(j + rnd()) * CM * k;
-      const size = (500 + rnd() * 1100) * (0.7 + cov * 0.6);
-      const big = cov > 0.75 ? 1.6 : 1;
-      const count = Math.floor(5 + rnd() * 6 + cov * 8);
-      const top = this.base + rnd() * 250;
-      for (let p = 0; p < count && puffs.length < this.MAX; p++) {
-        const ang = rnd() * 6.283, rr = Math.sqrt(rnd()) * size * big;
-        const ox = ccx + Math.cos(ang) * rr, oz = ccz + Math.sin(ang) * rr;
-        const edge = 1 - rr / (size * big);
-        const oy = top + rnd() * size * 0.55 * (0.4 + edge);
-        const s = (420 + rnd() * 650) * (0.6 + edge * 0.7) * (0.8 + cov * 0.5);
-        puffs.push([ox, oy, oz, s, rnd()]);
+      const W = (450 + rnd() * 1000) * (0.75 + cov * 0.6) * (over ? 1.5 : 1); // raio da nuvem
+      const H = W * (over ? 0.32 + rnd() * 0.18 : 0.5 + rnd() * 0.45);        // altura (cúmulo de tempo bom: mais largo que alto)
+      const base = this.base + (rnd() - 0.5) * 140;
+      const n = Math.min(22, Math.floor(9 + W / 90));
+      for (let p = 0; p < n && puffs.length < this.MAX; p++) {
+        const ang = rnd() * 6.283, u = Math.sqrt(rnd());
+        const ox = ccx + Math.cos(ang) * u * W * 0.9, oz = ccz + Math.sin(ang) * u * W * 0.75;
+        const dome = Math.pow(Math.max(0, 1 - u * u), 0.65);             // perfil de cúpula: mais alto no meio
+        const s = W * (0.45 + 0.45 * dome) * (0.75 + rnd() * 0.5);        // tufos maiores no meio
+        const oy = base + Math.max(H * dome * (0.3 + 0.7 * rnd()), s * 0.38); // os de baixo encostam na base
+        puffs.push([ox, oy, oz, s, rnd(), base, base + H + s * 0.25]);
       }
     }
     this.puffs = puffs;
     this.sortT = 0;
   }
-  update(dt, C) {
+  // wind: vento no chão (m/s, x leste, z sul); lá em cima as nuvens andam ~1,8× mais rápido
+  update(dt, C, wind) {
     const f = this.frame;
-    this.rebuild(f.localToMx(C.x), f.localToMy(C.z));
-    const ax = f.mercToLocalX(this.anchorMx) - C.x, az = f.mercToLocalZ(this.anchorMy) - C.z;
+    if (wind) { this.dMx += (wind.x * 1.8 * dt) / f.k; this.dMy -= (wind.z * 1.8 * dt) / f.k; this.G.uCloudOff.value.set(this.dMx * f.k, -this.dMy * f.k); }
+    this.rebuild(f.localToMx(C.x) - this.dMx, f.localToMy(C.z) - this.dMy);
+    const ax = f.mercToLocalX(this.anchorMx + this.dMx) - C.x, az = f.mercToLocalZ(this.anchorMy + this.dMy) - C.z;
     this.mat.uniforms.uAnchor.value.set(ax, 0, az);
     const sc = f.k / this.k0; this.mat.uniforms.uScale.value = sc;
     this.sortT -= dt;
@@ -121,9 +144,9 @@ export class Clouds {
       const ps = this.puffs, camY = this.G.uCamAlt.value;
       for (const p of ps) { const dx = ax + p[0] * sc, dz = az + p[2] * sc, dy = p[1] - camY; p.d = dx * dx + dy * dy + dz * dz; }
       ps.sort((a, b) => b.d - a.d);
-      const o = this.offset.array, s = this.sz.array;
-      for (let i = 0; i < ps.length; i++) { const p = ps[i]; o[i * 3] = p[0]; o[i * 3 + 1] = p[1]; o[i * 3 + 2] = p[2]; s[i * 2] = p[3]; s[i * 2 + 1] = p[4]; }
-      this.offset.needsUpdate = true; this.sz.needsUpdate = true;
+      const o = this.offset.array, s = this.sz.array, c = this.cl.array;
+      for (let i = 0; i < ps.length; i++) { const p = ps[i]; o[i * 3] = p[0]; o[i * 3 + 1] = p[1]; o[i * 3 + 2] = p[2]; s[i * 2] = p[3]; s[i * 2 + 1] = p[4]; c[i * 2] = p[5]; c[i * 2 + 1] = p[6]; }
+      this.offset.needsUpdate = true; this.sz.needsUpdate = true; this.cl.needsUpdate = true;
       this.geo.instanceCount = ps.length;
     }
     const alt = this.G.uCamAlt.value;

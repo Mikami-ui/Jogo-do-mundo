@@ -183,7 +183,9 @@ void main(){
 }`;
 const SKY_FRAG = /* glsl */`
 ${ATMO_GLSL}
-uniform vec3 uOverCol; uniform float uFlash; uniform vec3 uMoon; uniform vec3 uMoonDir; uniform float uSouth;
+uniform vec3 uOverCol; uniform float uFlash; uniform vec3 uMoon; uniform vec3 uMoonDir; uniform float uSouth; uniform float uCirrus; uniform vec2 uCloudOff;
+float ch21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float cvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(ch21(i), ch21(i+vec2(1,0)), f.x), mix(ch21(i+vec2(0,1)), ch21(i+vec2(1,1)), f.x), f.y); }
 varying vec3 vDir;
 // mares da lua (manchas escuras do "homem na lua"), na face vista do hemisfério norte com o norte para cima
 float lunarMaria(vec2 q) {
@@ -204,6 +206,18 @@ void main(){
   vec3 col = skyRadiance(rd, uCamAlt, hit);
   // Etapa 4 — céu de luar: azul-escuro, mais claro perto do horizonte (antes ficava preto); as estrelas continuam
   col += uMoon * (0.25 + 0.75 * pow(1.0 - clamp(rd.y, 0.0, 1.0), 4.0)) * 0.7 * (1.0 - smoothstep(15000.0, 60000.0, uCamAlt));
+  // cirros: véus altos e finos (9 km), riscados pelo vento; aparecem em céu parcialmente nublado
+  if (hit < 0.5 && rd.y > 0.015 && uCirrus > 0.01) {
+    float t = (9000.0 - uCamAlt) / rd.y;
+    if (t > 0.0) {
+      vec2 p = (rd.xz * t + uCloudOff * 2.2) / 2600.0;
+      p = vec2(p.x * 0.35 + p.y * 0.2, p.y * 1.6 - p.x * 0.3);
+      float cn = cvn(p) * 0.55 + cvn(p * 2.3 + 5.1) * 0.3 + cvn(p * 5.7 + 1.7) * 0.15;
+      float ca = smoothstep(0.55, 0.85, cn) * uCirrus * smoothstep(0.015, 0.2, rd.y);
+      vec3 cc = sunTransmit(9000.0, uSunDir.y) * SUNK * 0.045 + uAmbient * 1.2 + uMoon * 0.6;
+      col = mix(col, cc, ca * 0.6);
+    }
+  }
   // lua: esfera iluminada pelo sol de verdade (a fase sai sozinha: crescente, meia, cheia), com mares e um halo à noite.
   // Raio aparente ~3,5× o real (no tamanho real seria 3 pixels no celular)
   if (hit < 0.5) {

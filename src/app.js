@@ -94,6 +94,7 @@ const G = {
   uFlat: { value: S.chao === 'foto' ? 0 : 1 }, uFlatD: { value: new THREE.Vector2(1500, 5000) }, // chão em cores lisas até 1,5 km, foto a partir de 5 km
   uLights: { value: null }, uLightsBox: { value: new THREE.Vector4() }, uLightsOn: { value: 0 }, // luzes das cidades à noite (foto noturna da NASA)
   uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uSouth: { value: 0 }, // lua no céu (posição real; a fase sai da luz do sol)
+  uCirrus: { value: 0 }, uCloudOff: { value: new THREE.Vector2() }, // cirros (véus altos) e quanto o vento levou as nuvens (m)
 };
 const nightLights = new NightLights(G);
 const NIGHT = { moon: [0.030, 0.042, 0.080] }; // luar (luz ambiente da noite)
@@ -819,7 +820,8 @@ function tick() {
   terrain.update(camera, C, camAlt, G.uMaxDist.value);
   globe.update(ll.lat, ll.lon, camAlt);
   sky.update(camera);
-  clouds.update(dt, C);
+  { const wd2 = (weather.windDir + 180) * DEG, ws2 = weather.wind / 3.6; clouds.update(dt, C, { x: Math.sin(wd2) * ws2, z: -Math.cos(wd2) * ws2 }); }
+  G.uCirrus.value = smooth(0.08, 0.45, weather.cov) * (1 - smooth(0.75, 0.97, weather.cov)) * 0.85; // véus altos com céu parcialmente nublado
   buildings.snowRoof = world.snowRoof = env.snowy;
   // casas, água e nomes: OpenFreeMap; se indisponível, prédios pelo Overpass
   if (world.failed && S.bld) buildings.on = true;
