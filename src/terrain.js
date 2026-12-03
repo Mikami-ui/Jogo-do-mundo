@@ -2,7 +2,7 @@
 // projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
-import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry } from './geo.js';
+import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy } from './geo.js';
 import { decodePNG, canDecodePNG } from './png.js';
 
 const N = 32;                 // segmentos por tile
@@ -306,6 +306,29 @@ void main(){
   gl_FragColor = vec4(col, uFade);
 }`;
 
+// ---------------- correções do relevo ----------------
+// Onde o mapa de altitude erra feio num pico fino (suavizado e fora do lugar), um cone com o topo no ponto certo:
+// o chão só sobe onde estava mais baixo que o cone. Corcovado: o mapa dava 529 m no Cristo e o topo (645 m) 140 m a
+// oeste; o topo real tem ~710 m e é onde a estátua está.
+const DEM_FIXES = [
+  { lat: -22.95192, lon: -43.21049, h: 706, flat: 16, slope: 1.3, r: 300 },
+].map((f) => ({ ...f, mx: lonToMx(f.lon), my: latToMy(f.lat), c: Math.cos(f.lat * DEG) }));
+function fixDem(z, x, y, d) {
+  const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
+  for (const f of DEM_FIXES) {
+    const rm = f.r / f.c; // raio em unidades de Mercator
+    if (f.mx + rm < mx0 || f.mx - rm > mx0 + ts || f.my - rm > my0 || f.my + rm < my0 - ts) continue;
+    const i0 = Math.max(0, Math.floor((f.mx - rm - mx0) / px)), i1 = Math.min(255, Math.ceil((f.mx + rm - mx0) / px));
+    const j0 = Math.max(0, Math.floor((my0 - f.my - rm) / px)), j1 = Math.min(255, Math.ceil((my0 - f.my + rm) / px));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dist = Math.hypot(mx0 + (i + 0.5) * px - f.mx, my0 - (j + 0.5) * px - f.my) * f.c;
+      if (dist >= f.r) continue;
+      const hc = f.h - f.slope * Math.max(0, dist - f.flat), k = j * 256 + i;
+      if (hc > d[k]) d[k] = hc;
+    }
+  }
+}
+
 // ---------------- cache de elevação ----------------
 class ElevCache {
   constructor(sched) { this.map = new Map(); this.sched = sched; this.max = 220; }
@@ -344,6 +367,7 @@ class ElevCache {
           const px = getPixels(bmp); bmp.close?.();
           for (let i = 0, j = 0; i < 65536; i++, j += 4) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
         }
+        fixDem(z, x, y, d);
         e.data = d; e.state = 'ok';
         this.evict();
       } catch (err) { e.state = 'fail'; e.retry = performance.now() + 5000; }
