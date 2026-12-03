@@ -156,66 +156,99 @@ export class Clouds {
 }
 
 // ---------------- precipitação ----------------
+// neve: pontos que caem balançando
 const PRECIP_VERT = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_vertex>
-uniform vec3 uOff; uniform float uBox; uniform float uTime; uniform float uSnow; uniform vec3 uWind; uniform float uCamY; uniform vec3 uVel;
-attribute float side;
+uniform vec3 uOff; uniform float uBox; uniform float uTime; uniform vec3 uWind; uniform float uCamY;
 varying float vA;
 void main(){
-  vec3 fall = uSnow > 0.5 ? vec3(sin(uTime*0.7 + position.x*40.0)*0.8, -1.4, cos(uTime*0.5 + position.z*30.0)*0.8) : vec3(0.0, -9.0, 0.0);
-  fall += uWind;
+  vec3 fall = vec3(sin(uTime*0.7 + position.x*40.0)*0.8, -1.4, cos(uTime*0.5 + position.z*30.0)*0.8) + uWind;
   vec3 p = mod(position*uBox + fall*uTime - uOff, uBox) - uBox*0.5;
-  vec3 streak = uSnow > 0.5 ? vec3(0.0) : (fall - uVel) * 0.03;
-  p -= streak * side;
   p.y += uCamY;
   vA = 1.0 - smoothstep(uBox*0.3, uBox*0.5, length(p - vec3(0.0, uCamY, 0.0)));
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = uSnow > 0.5 ? clamp(90.0 / -mv.z, 1.5, 9.0) : 1.0;
+  gl_PointSize = clamp(90.0 / -mv.z, 1.5, 9.0);
   #include <logdepthbuf_vertex>
 }`;
 const PRECIP_FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
-uniform vec3 uCol; uniform float uAmt; uniform float uSnow;
+uniform vec3 uCol; uniform float uAmt;
 varying float vA;
 void main(){
   #include <logdepthbuf_fragment>
-  float a = vA * uAmt;
-  if (uSnow > 0.5) { vec2 c = gl_PointCoord - 0.5; a *= smoothstep(0.5, 0.15, length(c)); }
-  gl_FragColor = vec4(uCol, a * (uSnow > 0.5 ? 0.9 : 0.35));
+  vec2 c = gl_PointCoord - 0.5;
+  gl_FragColor = vec4(uCol, vA * uAmt * 0.9 * smoothstep(0.5, 0.15, length(c)));
+}`;
+// chuva: cada gota é um risco fino (faixa virada para a câmera) inclinado pelo vento e pelo movimento de quem olha.
+// Antes eram linhas de 1 pixel e 27 cm, com 35% de opacidade: no celular quase não se via
+const RAIN_VERT = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec3 rp; attribute vec2 corner;
+uniform vec3 uOff; uniform float uBox; uniform float uTime; uniform vec3 uWind; uniform float uCamY; uniform vec3 uVel; uniform float uLen;
+varying float vA; varying float vT;
+void main(){
+  vec3 fall = vec3(0.0, -9.0, 0.0) + uWind;
+  vec3 p = mod(rp*uBox + fall*uTime - uOff, uBox) - uBox*0.5;
+  p.y += uCamY;
+  vec3 rel = fall - uVel;
+  vec3 tail = -normalize(rel) * uLen * clamp(length(rel) / 9.0, 0.6, 2.5);
+  vec4 mvA = viewMatrix * vec4(p, 1.0), mvB = viewMatrix * vec4(p + tail, 1.0);
+  vec4 mv = corner.y < 0.5 ? mvA : mvB;
+  vec2 dir = normalize(mvB.xy - mvA.xy + vec2(1e-5, 0.0));
+  vec2 perp = vec2(-dir.y, dir.x);
+  mv.xy += perp * corner.x * max(0.006, 0.0016 * -mv.z); // nunca mais fino que ~meio pixel
+  gl_Position = projectionMatrix * mv;
+  #include <logdepthbuf_vertex>
+  vA = (1.0 - smoothstep(uBox*0.3, uBox*0.5, length(p - vec3(0.0, uCamY, 0.0)))) * smoothstep(0.25, 1.2, -mvA.z);
+  vT = corner.y;
+}`;
+const RAIN_FRAG = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 uCol; uniform float uAmt;
+varying float vA; varying float vT;
+void main(){
+  #include <logdepthbuf_fragment>
+  gl_FragColor = vec4(uCol * vec3(0.92, 0.95, 1.0), vA * uAmt * 0.6 * (1.0 - vT * 0.65));
 }`;
 export class Precip {
   constructor(scene) {
+    // neve
     const n = 6000;
-    const pos = new Float32Array(n * 2 * 3), side = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) {
-      const x = Math.random(), y = Math.random(), z = Math.random();
-      pos.set([x, y, z, x, y, z], i * 6); side[i * 2] = 0; side[i * 2 + 1] = 1;
-    }
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n * 3; i++) pos[i] = Math.random();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('side', new THREE.BufferAttribute(side, 1));
-    this.uniforms = { uOff: { value: new THREE.Vector3() }, uBox: { value: 60 }, uTime: { value: 0 }, uSnow: { value: 0 }, uWind: { value: new THREE.Vector3() },
-      uCamY: { value: 0 }, uVel: { value: new THREE.Vector3() }, uCol: { value: new THREE.Color(1, 1, 1) }, uAmt: { value: 0 } };
-    const mat = new THREE.ShaderMaterial({ vertexShader: PRECIP_VERT, fragmentShader: PRECIP_FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false });
-    this.lines = new THREE.LineSegments(g, mat);
-    this.points = new THREE.Points(g, mat);
-    [this.lines, this.points].forEach((m) => { m.frustumCulled = false; m.renderOrder = 6; m.visible = false; scene.add(m); });
+    this.uniforms = { uOff: { value: new THREE.Vector3() }, uBox: { value: 60 }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3() },
+      uCamY: { value: 0 }, uVel: { value: new THREE.Vector3() }, uCol: { value: new THREE.Color(1, 1, 1) }, uAmt: { value: 0 }, uLen: { value: 0.9 } };
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: PRECIP_VERT, fragmentShader: PRECIP_FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false }));
+    // chuva
+    const nr = 7000, q = new THREE.InstancedBufferGeometry();
+    q.setAttribute('corner', new THREE.Float32BufferAttribute([-1, 0, 1, 0, 1, 1, -1, 1], 2));
+    q.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+    q.setIndex([0, 1, 2, 0, 2, 3]);
+    const rp = new Float32Array(nr * 3); for (let i = 0; i < nr * 3; i++) rp[i] = Math.random();
+    q.setAttribute('rp', new THREE.InstancedBufferAttribute(rp, 3)); q.instanceCount = nr;
+    this.rain = new THREE.Mesh(q, new THREE.ShaderMaterial({ vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    [this.rain, this.points].forEach((m) => { m.frustumCulled = false; m.renderOrder = 6; m.visible = false; scene.add(m); });
     this.t = 0;
   }
   update(dt, C, camY, type, amount, wind, vel, light) {
     this.t += dt;
     const u = this.uniforms;
-    const box = type === 'snow' ? 70 : 50;
+    const box = type === 'snow' ? 70 : 44;
     u.uBox.value = box; u.uTime.value = this.t % 1000;
     u.uOff.value.set(((C.x % box) + box) % box, ((camY % box) + box) % box, ((C.z % box) + box) % box);
-    u.uCamY.value = camY; u.uSnow.value = type === 'snow' ? 1 : 0;
+    u.uCamY.value = camY;
     u.uWind.value.copy(wind); u.uVel.value.copy(vel);
-    u.uAmt.value = amount;
+    u.uAmt.value = type === 'rain' ? Math.min(1, 0.35 + amount * 0.8) * (amount > 0.01 ? 1 : 0) : amount;
     u.uCol.value.setRGB(light, light, light * 1.05);
-    this.lines.visible = type === 'rain' && amount > 0.01;
+    this.rain.visible = type === 'rain' && amount > 0.01;
+    this.rain.geometry.instanceCount = Math.round(7000 * Math.min(1, 0.3 + amount * 0.9)); // garoa: poucas gotas; temporal: muitas
     this.points.visible = type === 'snow' && amount > 0.01;
   }
 }

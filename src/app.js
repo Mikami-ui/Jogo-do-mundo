@@ -95,6 +95,7 @@ const G = {
   uLights: { value: null }, uLightsBox: { value: new THREE.Vector4() }, uLightsOn: { value: 0 }, // luzes das cidades à noite (foto noturna da NASA)
   uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uSouth: { value: 0 }, // lua no céu (posição real; a fase sai da luz do sol)
   uCirrus: { value: 0 }, uCloudOff: { value: new THREE.Vector2() }, // cirros (véus altos) e quanto o vento levou as nuvens (m)
+  uWindS: { value: 3 }, uWet: { value: 0 }, // vento do lugar (m/s) e chão molhado de chuva (0–1)
 };
 const nightLights = new NightLights(G);
 const NIGHT = { moon: [0.030, 0.042, 0.080] }; // luar (luz ambiente da noite)
@@ -764,7 +765,9 @@ function tick() {
     const acc = [0, 0, 0];
     for (const d of dirs) { const c = skyRadianceJS(d, Math.max(h, 0), sunArr, G.uHaze.value); for (let i = 0; i < 3; i++) acc[i] += c[i] / dirs.length; }
     const oc = G.uOvercast.value;
-    for (let i = 0; i < 3; i++) { const v = lerp(amb[i], acc[i] * (1 - oc * 0.35) + oc * 0.12 * Math.max(sun.el + 0.1, 0), 0.5); amb[i] = Number.isFinite(v) ? v : 0.1; }
+    // chuva e temporal escurecem a luz do céu (nuvem carregada); antes só o sol direto caía e o temporal virava névoa branca
+    const dk = weather.precip === 'rain' || weather.thunder ? 0.3 + 0.35 * Math.min(1, weather.intensity) + (weather.thunder ? 0.15 : 0) : 0;
+    for (let i = 0; i < 3; i++) { const v = lerp(amb[i], (acc[i] * (1 - oc * 0.35) + oc * 0.12 * Math.max(sun.el + 0.1, 0)) * (1 - dk * 0.6), 0.5); amb[i] = Number.isFinite(v) ? v : 0.1; }
     G.uAmbient.value.set(amb[0], amb[1], amb[2]);
     sunTransmitJS(Math.max(player.y, 0), G.uSunDir.value.y, G.uHaze.value, sunT);
   }
@@ -832,9 +835,13 @@ function tick() {
   world.wMat.uniforms.uFrozen.value = lerp(world.wMat.uniforms.uFrozen.value, weather.temp < -6 && weather.snow > 0.05 ? 1 : 0, 0.02);
   const pAmt = precipOn && camAlt < weather.base + 400 ? weather.intensity : 0;
   const wd = (weather.windDir + 180) * DEG, ws = weather.wind / 3.6;
+  env.wind = { x: Math.sin(wd) * ws, z: -Math.cos(wd) * ws }; G.uWindS.value = ws;
+  // chão molhado: molha em ~30 s de chuva e seca em ~3 min
+  { const wetT = weather.precip === 'rain' && env.tempAir > 0.5 ? Math.min(1, 0.4 + weather.intensity) : 0; G.uWet.value += (wetT - G.uWet.value) * Math.min(1, dt / (wetT > G.uWet.value ? 30 : 180));
+    const wm = world.mats; if (wm && wm.road) { const wv = G.uWet.value; for (const [m, r0] of [[wm.road, 0.92], [wm.walk, 0.95]]) { m.color.setScalar(1 - 0.32 * wv); if (m.roughness !== undefined) m.roughness = r0 - 0.5 * wv; } } }
   player.forward(fwdV);
-  precip.update(dt, C, camAlt, weather.precip === 'rain' && env.tempAir < 0.5 ? 'snow' : weather.precip, pAmt, tmpV.set(Math.sin(wd) * ws * 0.5, 0, -Math.cos(wd) * ws * 0.5), fwdV.clone().multiplyScalar(Math.min(player.speed, 80)), env.light);
-  sound.update(player.speed, Math.exp(-Math.max(player.y, 0) / 8500), player.boostAmt, pAmt);
+  precip.update(dt, C, camAlt, weather.precip === 'rain' && env.tempAir < 0.5 ? 'snow' : weather.precip, pAmt, tmpV.set(Math.sin(wd) * ws * 0.8, 0, -Math.cos(wd) * ws * 0.8), fwdV.clone().multiplyScalar(Math.min(player.speed, 80)), env.light);
+  sound.update(player.speed, Math.exp(-Math.max(player.y, 0) / 8500), player.boostAmt, pAmt, player.agl < 300 ? ws : 0);
 
   // raios
   flash = Math.max(0, flash - dt * 4);

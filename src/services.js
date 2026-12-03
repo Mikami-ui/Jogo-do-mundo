@@ -113,10 +113,12 @@ export class Sound {
     this.rain = loop('highpass', 1200, 0.3);
   }
   setOn(v) { this.on = v; if (this.master) this.master.gain.value = v ? 0.8 : 0; }
-  update(speed, rho, boost, precip) {
+  update(speed, rho, boost, precip, windMs = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const w = Math.min(speed / 140, 1.6) ** 1.2 * Math.min(rho * 1.2, 1);
+    // vento do voo ou o vento do lugar (rajadas), o que for mais forte
+    const gust = 0.75 + 0.25 * Math.sin(t * 0.9) * Math.sin(t * 2.3);
+    const w = Math.max(Math.min(speed / 140, 1.6) ** 1.2 * Math.min(rho * 1.2, 1), Math.max(0, (windMs - 3) / 14) * gust * 0.8);
     this.wind.g.gain.setTargetAtTime(w * 0.35, t, 0.1);
     this.wind.f.frequency.setTargetAtTime(220 + Math.min(speed, 700) * 2.2, t, 0.1);
     this.hiss.g.gain.setTargetAtTime(Math.max(0, Math.min((speed - 150) / 900, 1)) * 0.12 * Math.min(rho * 1.5, 1), t, 0.15);

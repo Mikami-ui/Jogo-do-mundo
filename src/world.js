@@ -44,7 +44,7 @@ const WATER_FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
-uniform float uTime; uniform vec3 uMoon; uniform float uFrozen;
+uniform float uTime; uniform vec3 uMoon; uniform float uFrozen; uniform float uWindS;
 varying vec3 vRel; varying vec2 vP;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -53,8 +53,9 @@ void main(){
   #include <logdepthbuf_fragment>
   float L = length(vRel);
   vec3 V = -vRel / L;
-  vec2 q = vP*0.18 + vec2(uTime*0.35, uTime*0.22);
-  float amp = 0.1 * (1.0 - smoothstep(300.0, 2500.0, L)) * (1.0 - uFrozen) + 0.015;
+  float wk = 0.5 + clamp(uWindS / 8.0, 0.0, 2.2); // rio e lago encrespam com o vento
+  vec2 q = vP*0.18 + vec2(uTime*0.35, uTime*0.22)*(0.8 + uWindS / 15.0);
+  float amp = (0.1 * (1.0 - smoothstep(300.0, 2500.0, L)) * (1.0 - uFrozen) + 0.015) * wk;
   vec3 n = normalize(vec3((vn(q) - 0.5)*amp + (vn(q*3.1 + 7.0) - 0.5)*amp*0.6, 1.0, (vn(q + 31.7) - 0.5)*amp + (vn(q*3.1 + 19.0) - 0.5)*amp*0.6));
   float fres = 0.03 + 0.97*pow(1.0 - max(dot(V, n), 0.0), 5.0);
   vec3 ts = sunTransmit(uCamAlt, uSunDir.y) * (1.0 - 0.78*uOvercast);

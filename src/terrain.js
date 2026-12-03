@@ -146,7 +146,7 @@ ${ATMO_GLSL}
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
 uniform float uFlat; uniform vec2 uFlatD;
-uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn;
+uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS;
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 // Etapa 2 — chão de perto com cores lisas por tipo. O tipo sai da cor da foto de satélite (suavizada):
@@ -271,7 +271,12 @@ void main(){
     }
   }
   vec3 light = ts * SUNK * (0.3 + 0.85*ndl) * mix(0.42, 1.0, shd) + uAmbient * 0.9 + uMoon * (0.4 + 0.6*max(n.y, 0.0));
+  if (!water) alb *= 1.0 - 0.3 * uWet; // chão molhado de chuva fica mais escuro
   vec3 col = alb * light;
+  if (!water && uWet > 0.01) { // e brilha um pouco (reflexo do céu nas poças), mais no chão plano
+    float fw = pow(1.0 - max(dot(normalize(-vRel), n), 0.0), 4.0);
+    col += uWet * fw * max(n.y, 0.0) * (uAmbient * 1.3 + ts * 0.06 + uMoon) * 0.6;
+  }
   // Etapa 4 — à noite, as cidades brilham vistas do alto (foto noturna da NASA); perto quem ilumina são ruas e janelas
   if (uLightsOn > 0.001 && !water) {
     vec2 luv = (vRel.xz - uLightsBox.xy) / (uLightsBox.zw - uLightsBox.xy);
@@ -291,8 +296,10 @@ void main(){
   if (water) {
     vec3 V = normalize(-vRel);
     float wd = length(vRel);
-    vec2 q = vNoise*0.03 + uTime*0.2;
-    float amp = 0.12 + 0.2*(1.0 - smoothstep(40.0, 1200.0, wd));
+    // ondas crescem com o vento (mar calmo sem vento, encrespado no temporal)
+    float wk = 0.55 + clamp(uWindS / 9.0, 0.0, 2.0);
+    vec2 q = vNoise*0.03 + uTime*0.2*(0.8 + uWindS / 15.0);
+    float amp = (0.12 + 0.2*(1.0 - smoothstep(40.0, 1200.0, wd))) * wk;
     vec3 wn = normalize(vUp + vec3(vn(q)-0.5 + (vn(q*4.3+3.0)-0.5)*0.5, 0.0, vn(q+17.3)-0.5 + (vn(q*4.3+9.0)-0.5)*0.5)*amp);
     float fres = 0.02 + 0.98*pow(1.0 - max(dot(V, wn), 0.0), 5.0);
     // de perto a foto de satélite do mar é só um borrão: puxa para a cor de água

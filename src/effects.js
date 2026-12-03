@@ -103,7 +103,7 @@ export class Effects {
     this.ringT = 99; this.ringPos = { x: 0, y: 0, z: 0 }; this.ringDir = new THREE.Vector3();
     // partículas
     this.NP = 1500;
-    this.pw = new Float64Array(this.NP * 3); this.pv = new Float32Array(this.NP * 3); this.pl = new Float32Array(this.NP); this.pmax = new Float32Array(this.NP); this.pgrow = new Float32Array(this.NP); this.pa = new Float32Array(this.NP).fill(1);
+    this.pk = new Uint8Array(this.NP); this.pw = new Float64Array(this.NP * 3); this.pv = new Float32Array(this.NP * 3); this.pl = new Float32Array(this.NP); this.pmax = new Float32Array(this.NP); this.pgrow = new Float32Array(this.NP); this.pa = new Float32Array(this.NP).fill(1);
     const g = new THREE.BufferGeometry();
     this.ppos = new Float32Array(this.NP * 3); this.pcol = new Float32Array(this.NP * 4); this.psz = new Float32Array(this.NP);
     g.setAttribute('position', new THREE.BufferAttribute(this.ppos, 3));
@@ -132,7 +132,9 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
     this.pv[i * 3] = vx; this.pv[i * 3 + 1] = vy; this.pv[i * 3 + 2] = vz;
     this.pl[i] = life; this.pmax[i] = life;
     this.pa[i] = 1; this.psz[i] = size; this.pgrow[i] = kind === 'water' ? size * 0.9 : kind === 'spark' ? size * 0.4 : 6;
-    const c = kind === 'snow' ? [1, 1, 1.05] : kind === 'water' ? [0.85, 0.9, 0.95] : kind === 'spark' ? [1.6, 1.25, 0.35] : [0.55, 0.47, 0.38];
+    const LEAF = [[0.25, 0.36, 0.12], [0.42, 0.4, 0.14], [0.5, 0.33, 0.13], [0.3, 0.42, 0.16]];
+    const c = kind === 'snow' ? [1, 1, 1.05] : kind === 'water' ? [0.85, 0.9, 0.95] : kind === 'spark' ? [1.6, 1.25, 0.35] : kind === 'leaf' ? LEAF[Math.floor(Math.random() * 4)] : [0.55, 0.47, 0.38];
+    this.pk[i] = kind === 'leaf' ? 1 : 0; if (kind === 'leaf') this.pgrow[i] = 0;
     // partículas iluminadas pela luz do momento (brancas de dia, escuras à noite). O piso era 0,05: à noite a luz é ~0,015,
     // e a poeira saía 3× mais clara que tudo em volta (uma coluna bege no meio da tela); faísca continua brilhando
     const L = kind === 'spark' ? Math.max(this.light || 1, 0.05) : Math.max(this.light ?? 1, 0.004);
@@ -196,12 +198,27 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
           (Math.random() - 0.5) * s + f.x * s, 3 + Math.random() * 12 * (1 - p.agl / 40), (Math.random() - 0.5) * s + f.z * s, 1 + Math.random() * 1.6, 2.5 + Math.random() * 4, kind);
       }
     }
+    // vento forte (mais de ~25 km/h) perto do chão: folhas e ciscos passando
+    this.windV = env.wind || { x: 0, z: 0 };
+    const wms = Math.hypot(this.windV.x, this.windV.z);
+    if (wms > 7 && p.agl < 40 && !env.snowy && p.mode !== 'swim') {
+      this.leafAcc = (this.leafAcc || 0) + dt * Math.min(30, (wms - 7) * 4);
+      while (this.leafAcc >= 1) {
+        this.leafAcc -= 1;
+        const a = Math.random() * 6.283, d = 4 + Math.random() * 22, ux = -this.windV.x / wms, uz = -this.windV.z / wms;
+        this.emit(p.x + ux * 14 + Math.cos(a) * d, p.ground + 0.3 + Math.random() * 4, p.z + uz * 14 + Math.sin(a) * d, this.windV.x * 0.6, 0.5, this.windV.z * 0.6, 4 + Math.random() * 3, 0.14 + Math.random() * 0.12, 'leaf');
+      }
+    }
     // integra partículas
     for (let i = 0; i < this.NP; i++) {
       const l = this.pl[i];
       if (l <= 0) { this.pcol[i * 4 + 3] = 0; this.ppos[i * 3 + 1] = -1e7; continue; }
       this.pl[i] = l - dt;
-      this.pv[i * 3] *= 1 - dt * 1.5; this.pv[i * 3 + 2] *= 1 - dt * 1.5; this.pv[i * 3 + 1] = this.pv[i * 3 + 1] * (1 - dt * 1.2) - 4 * dt;
+      if (this.pk[i]) { // folha: o vento leva, ela tremula e cai devagar
+        const wv = this.windV, fl = Math.sin(this.t * 7 + i) * 2.2;
+        this.pv[i * 3] += (wv.x - this.pv[i * 3]) * dt * 1.8 + fl * dt; this.pv[i * 3 + 2] += (wv.z - this.pv[i * 3 + 2]) * dt * 1.8 - fl * dt;
+        this.pv[i * 3 + 1] += (-0.7 + Math.sin(this.t * 3.1 + i * 1.7) * 1.4 - this.pv[i * 3 + 1]) * dt * 2;
+      } else { this.pv[i * 3] *= 1 - dt * 1.5; this.pv[i * 3 + 2] *= 1 - dt * 1.5; this.pv[i * 3 + 1] = this.pv[i * 3 + 1] * (1 - dt * 1.2) - 4 * dt; }
       this.pw[i * 3] += this.pv[i * 3] * dt; this.pw[i * 3 + 1] += this.pv[i * 3 + 1] * dt; this.pw[i * 3 + 2] += this.pv[i * 3 + 2] * dt;
       this.ppos[i * 3] = this.pw[i * 3] - C.x; this.ppos[i * 3 + 1] = this.pw[i * 3 + 1]; this.ppos[i * 3 + 2] = this.pw[i * 3 + 2] - C.z;
       const t = this.pl[i] / this.pmax[i];
