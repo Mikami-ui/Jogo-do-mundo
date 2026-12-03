@@ -251,12 +251,13 @@ export class World {
       }
     };
     if (c.layers.ov) { addB(c.layers.ov.building, true); addB(c.layers.ov.building_part, true); } else addB(c.layers.building, false);
-    c.recGrid = new Map();
+    const buildRecGrid = () => { c.recGrid = new Map();
     for (const ch of c.chunks) for (const r of ch.recs) {
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const p of r.rings[0]) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
       for (let gz = Math.floor((z0 - 1.5) / 32); gz <= Math.floor((z1 + 1.5) / 32); gz++) for (let gx = Math.floor((x0 - 1.5) / 32); gx <= Math.floor((x1 + 1.5) / 32); gx++) { const key = gx * 4096 + gz; let a = c.recGrid.get(key); if (!a) c.recGrid.set(key, (a = [])); a.push(r); }
-    }
+    } };
+    buildRecGrid();
     // ---- cobertura do solo (mata, parque, lavoura…) numa grade de ~8 m: diz onde as árvores podem nascer ----
     c.lc = landcoverGrid(c.layers.landcover, c.layers.landuse);
     // ---- água: lagos, rios, canais ----
@@ -368,6 +369,12 @@ export class World {
           lines.push(L);
         }
       }
+      // contorno detectado por satélite com o centro em cima da pista ou dentro d'água é carro, ônibus, barco ou sombra
+      // confundido com casa: sai (os do OpenStreetMap ficam todos — palafita, prédio sobre rua e píer existem de verdade)
+      { const inW = (x, z) => (c.waterPolys || []).some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && inRing(w.rings[0], x, z) && !w.rings.slice(1).some((h) => inRing(h, x, z)));
+        let tirou = 0;
+        for (const ch of c.chunks) { const n0 = ch.recs.length; ch.recs = ch.recs.filter((r) => !(r.det && (this.roadDist(c, r.cx, r.cz) < -0.5 || inW(r.cx, r.cz)))); tirou += n0 - ch.recs.length; }
+        if (tirou) buildRecGrid(); }
       const rp = [], rc = [], ru = [], rt = [], walks = {};
       const quad = (P, a, b, d, e) => P.push(a[0], a[1], a[2], b[0], b[1], b[2], d[0], d[1], d[2], a[0], a[1], a[2], d[0], d[1], d[2], e[0], e[1], e[2]);
       const lamps = [], benches = [], signs = [], tslots = [];
