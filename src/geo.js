@@ -55,6 +55,19 @@ export function sunPosition(ms, lat, lon) {
   const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(H));
   return { el, az };
 }
+// Posição da lua (aprox. de baixa precisão, a mesma do SunCalc: erro de ~1°, suficiente para jogo). Elevação e azimute em rad.
+export function moonPosition(ms, lat, lon) {
+  const d = ms / 86400000 - 10957.5, e = 23.4397 * DEG;
+  const L = (218.316 + 13.176396 * d) * DEG, M = (134.963 + 13.064993 * d) * DEG, F = (93.272 + 13.22935 * d) * DEG;
+  const l = L + 6.289 * DEG * Math.sin(M), b = 5.128 * DEG * Math.sin(F); // longitude e latitude eclípticas
+  const ra = Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
+  const dec = Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l));
+  const gmst = (((18.697374558 + 24.06570982441908 * d) % 24) + 24) % 24;
+  const H = gmst * 15 * DEG + lon * DEG - ra, phi = lat * DEG;
+  const el = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(H));
+  return { el, az };
+}
 export function sunDirLocal(el, az, out) {
   out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
   return out;

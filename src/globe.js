@@ -183,8 +183,20 @@ void main(){
 }`;
 const SKY_FRAG = /* glsl */`
 ${ATMO_GLSL}
-uniform vec3 uOverCol; uniform float uFlash; uniform vec3 uMoon;
+uniform vec3 uOverCol; uniform float uFlash; uniform vec3 uMoon; uniform vec3 uMoonDir; uniform float uSouth;
 varying vec3 vDir;
+// mares da lua (manchas escuras do "homem na lua"), na face vista do hemisfério norte com o norte para cima
+float lunarMaria(vec2 q) {
+  float m = 0.0;
+  m = max(m, smoothstep(0.24, 0.13, length(q - vec2(-0.33, 0.42)))); // Mar da Chuva
+  m = max(m, smoothstep(0.17, 0.09, length(q - vec2(0.14, 0.38))));  // Mar da Serenidade
+  m = max(m, smoothstep(0.20, 0.10, length(q - vec2(0.33, 0.12))));  // Mar da Tranquilidade
+  m = max(m, smoothstep(0.10, 0.05, length(q - vec2(0.68, 0.28))));  // Mar das Crises
+  m = max(m, smoothstep(0.33, 0.16, length(q - vec2(-0.55, 0.02)))); // Oceano das Tempestades
+  m = max(m, smoothstep(0.20, 0.10, length(q - vec2(-0.18, -0.38)))); // Mar das Nuvens
+  m = max(m, smoothstep(0.14, 0.07, length(q - vec2(0.52, -0.15))));  // Mar da Fecundidade
+  return m;
+}
 float h31(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 void main(){
   vec3 rd = normalize(vDir);
@@ -192,6 +204,25 @@ void main(){
   vec3 col = skyRadiance(rd, uCamAlt, hit);
   // Etapa 4 — céu de luar: azul-escuro, mais claro perto do horizonte (antes ficava preto); as estrelas continuam
   col += uMoon * (0.25 + 0.75 * pow(1.0 - clamp(rd.y, 0.0, 1.0), 4.0)) * 0.7 * (1.0 - smoothstep(15000.0, 60000.0, uCamAlt));
+  // lua: esfera iluminada pelo sol de verdade (a fase sai sozinha: crescente, meia, cheia), com mares e um halo à noite.
+  // Raio aparente ~3,5× o real (no tamanho real seria 3 pixels no celular)
+  if (hit < 0.5) {
+    const float MR = 0.019;
+    vec3 mz = uMoonDir, mx = normalize(cross(vec3(0.0, 1.0, 0.0), mz) + vec3(1e-5, 0.0, 0.0)), my = cross(mz, mx);
+    vec2 q = vec2(dot(rd, mx), dot(rd, my)) / MR;
+    float r = length(q), cosE = dot(uMoonDir, uSunDir), illum = 0.5 - 0.5 * cosE;
+    float night = smoothstep(0.1, -0.12, uSunDir.y);
+    if (dot(rd, mz) > 0.0 && r < 1.0) {
+      vec3 n = normalize(q.x * mx + q.y * my - sqrt(max(1.0 - r * r, 0.0)) * mz);
+      float lit = smoothstep(-0.04, 0.10, dot(n, uSunDir));
+      vec2 face = uSouth > 0.5 ? -q : q; // no hemisfério sul a lua aparece de cabeça para baixo
+      vec3 alb = vec3(0.93, 0.92, 0.89) * (1.0 - 0.32 * lunarMaria(face));
+      vec3 mc = alb * (lit * 0.22 + 0.004 * night); // a parte escura recebe só o brilho da Terra
+      col += mc * smoothstep(1.0, 0.93, r) * (1.0 - uOvercast * 0.9);
+    }
+    // halo suave em volta, só à noite e mais forte com a lua cheia
+    col += vec3(0.010, 0.012, 0.018) * illum * night * exp(-1.6 * max(r - 1.0, 0.0)) * step(0.0, dot(rd, mz)) * (1.0 - uOvercast);
+  }
   float lum = dot(col, vec3(0.3, 0.6, 0.1));
   if (hit < 0.5) {
     vec3 d = rd * 260.0; vec3 c = floor(d);

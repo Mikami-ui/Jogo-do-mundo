@@ -1,7 +1,7 @@
 // Jogo do Mundo — explorador do mundo real em 3D.
 import * as THREE from 'three';
 import { mountUI, reportError } from './ui.js';
-import { Frame, DEG, RE, clamp, lerp, smooth, sunPosition, sunDirLocal, speedOfSound, dayOfYear } from './geo.js';
+import { Frame, DEG, RE, clamp, lerp, smooth, sunPosition, moonPosition, sunDirLocal, speedOfSound, dayOfYear } from './geo.js';
 import { sunTransmitJS, skyRadianceJS } from './atmosphere.js';
 import { Terrain, IMAGERY } from './terrain.js';
 import { Globe, Sky } from './globe.js';
@@ -93,6 +93,7 @@ const G = {
   uSnowLine: { value: 3000 }, uAutumn: { value: 0 }, uWinter: { value: 0 }, uMoon: { value: new THREE.Vector3() }, uTime: { value: 0 },
   uFlat: { value: S.chao === 'foto' ? 0 : 1 }, uFlatD: { value: new THREE.Vector2(1500, 5000) }, // chão em cores lisas até 1,5 km, foto a partir de 5 km
   uLights: { value: null }, uLightsBox: { value: new THREE.Vector4() }, uLightsOn: { value: 0 }, // luzes das cidades à noite (foto noturna da NASA)
+  uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uSouth: { value: 0 }, // lua no céu (posição real; a fase sai da luz do sol)
 };
 const nightLights = new NightLights(G);
 const NIGHT = { moon: [0.030, 0.042, 0.080] }; // luar (luz ambiente da noite)
@@ -729,6 +730,7 @@ function tick() {
   const sd = seasonDate();
   const sun = sunPosition(sd, ll.lat, ll.lon);
   sunDirLocal(sun.el, sun.az, G.uSunDir.value);
+  const moon = moonPosition(sd, ll.lat, ll.lon); sunDirLocal(moon.el, moon.az, G.uMoonDir.value); G.uSouth.value = ll.lat < 0 ? 1 : 0;
   const doy = dayOfYear(sd);
   const ss = seasonal(pll.lat, doy);
   let line = ss.line;
@@ -767,7 +769,9 @@ function tick() {
   }
   const night = smooth(0.05, -0.15, G.uSunDir.value.y);
   // Etapa 4 — luar mais forte (era 0,010/0,014/0,028: a noite ficava preta); ainda azulado e bem mais escuro que o dia
-  G.uMoon.value.set(NIGHT.moon[0], NIGHT.moon[1], NIGHT.moon[2]).multiplyScalar(night);
+  // a lua cheia e alta clareia um pouco mais; sem lua (nova ou abaixo do horizonte) fica 30% mais escuro, mas nunca preto
+  const moonUp = (0.5 - 0.5 * G.uMoonDir.value.dot(G.uSunDir.value)) * smooth(-0.05, 0.15, G.uMoonDir.value.y);
+  G.uMoon.value.set(NIGHT.moon[0], NIGHT.moon[1], NIGHT.moon[2]).multiplyScalar(night * (0.7 + 0.3 * moonUp));
   nightLights.update(frame, C, player.x, player.z, night);
   G.uCamAlt.value = camAlt;
   G.uCamLL.value.set(ll.lat * DEG, ll.lon * DEG);
