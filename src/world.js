@@ -391,11 +391,22 @@ export class World {
           lines.push(L);
         }
       }
-      // contorno detectado por satélite com o centro em cima da pista ou dentro d'água é carro, ônibus, barco ou sombra
-      // confundido com casa: sai (os do OpenStreetMap ficam todos — palafita, prédio sobre rua e píer existem de verdade)
-      { const inW = (x, z) => (c.waterPolys || []).some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && inRing(w.rings[0], x, z) && !w.rings.slice(1).some((h) => inRing(h, x, z)));
+      // contorno detectado por satélite com o centro em cima da pista, dentro d'água ou na areia da praia é carro, ônibus,
+      // barco, barraca ou guarda-sol confundido com casa: sai (na areia ainda virava parede entre o calçadão e o mar).
+      // Os do OpenStreetMap ficam todos — palafita, prédio sobre rua, píer e quiosque existem de verdade
+      { const inP = (L, x, z) => L.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && inRing(w.rings[0], x, z) && !w.rings.slice(1).some((h) => inRing(h, x, z)));
+        const beach = [], LCB = c.layers.landcover;
+        if (LCB && c.chunks.some((ch) => ch.recs.some((r) => r.det))) {
+          const s = sizeL / LCB.extent;
+          for (const ft of LCB.features) if (ft.type === 3 && ft.props.subclass === 'beach') for (const poly of toPolygons(ft.geom)) {
+            const rings = [poly.outer, ...poly.holes].map((r) => r.map((p) => [p[0] * s, p[1] * s]));
+            let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+            for (const p of rings[0]) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
+            beach.push({ x0, x1, z0, z1, rings });
+          }
+        }
         let tirou = 0;
-        for (const ch of c.chunks) { const n0 = ch.recs.length; ch.recs = ch.recs.filter((r) => !(r.det && (this.roadDist(c, r.cx, r.cz) < -0.5 || inW(r.cx, r.cz)))); tirou += n0 - ch.recs.length; }
+        for (const ch of c.chunks) { const n0 = ch.recs.length; ch.recs = ch.recs.filter((r) => !(r.det && (this.roadDist(c, r.cx, r.cz) < -0.5 || inP(c.waterPolys || [], r.cx, r.cz) || inP(beach, r.cx, r.cz)))); tirou += n0 - ch.recs.length; }
         if (tirou) buildRecGrid(); }
       const rp = [], rc = [], ru = [], rt = [], walks = {};
       const quad = (P, a, b, d, e) => P.push(a[0], a[1], a[2], b[0], b[1], b[2], d[0], d[1], d[2], a[0], a[1], a[2], d[0], d[1], d[2], e[0], e[1], e[2]);
