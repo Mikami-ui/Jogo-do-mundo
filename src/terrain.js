@@ -1,0 +1,1167 @@
+// Terreno em quadtree: elevação real (Terrain Tiles / Terrarium) + imagens de satélite,
+// projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
+import * as THREE from 'three';
+import { ATMO_GLSL } from './atmosphere.js';
+import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat } from './geo.js';
+import { decodePNG, canDecodePNG } from './png.js';
+
+const N = 32;                 // segmentos por tile
+const ELEV_MAX_Z = 13;
+const TREE_Z = 16;
+export const IMAGERY = {
+  esri: { name: 'Esri World Imagery', maxZ: 19, placeholder: 3600, url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, credit: 'Imagens © Esri, Maxar, Earthstar Geographics' },
+  s2: { name: 'Sentinel-2 cloudless (EOX)', maxZ: 15, url: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`, credit: 'Sentinel-2 cloudless 2020 © EOX IT Services (dados Copernicus)' },
+};
+const ELEV_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+
+// ---------------- agendador de downloads com prioridade ----------------
+class Scheduler {
+  constructor(max) { this.max = max; this.active = 0; this.jobs = new Map(); this.frame = 0; }
+  want(key, prio, start) {
+    let j = this.jobs.get(key);
+    if (!j) { j = { key, prio, start, frame: this.frame }; this.jobs.set(key, j); }
+    j.prio = prio; j.frame = this.frame;
+  }
+  update(frame) {
+    this.frame = frame;
+    if (!this.jobs.size) return;
+    const list = [];
+    for (const j of this.jobs.values()) {
+      if (frame - j.frame > 20) { this.jobs.delete(j.key); j.cancel?.(); continue; }
+      list.push(j);
+    }
+    this.pump();
+  }
+  // inicia os pedidos mais prioritários; chamado a cada quadro e sempre que um download termina
+  pump() {
+    while (this.active < this.max && this.jobs.size) {
+      let best = null;
+      for (const j of this.jobs.values()) if (!best || j.prio < best.prio) best = j;
+      this.jobs.delete(best.key);
+      this.active++;
+      Promise.resolve().then(best.start).catch(() => {}).finally(() => { this.active--; this.pump(); });
+    }
+  }
+  get pending() { return this.jobs.size + this.active; }
+}
+
+let readCanvas = null;
+function getPixels(bmp) {
+  if (!readCanvas) {
+    readCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+    readCanvas.ctx = readCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  const c = readCanvas.ctx;
+  c.clearRect(0, 0, 256, 256);
+  c.drawImage(bmp, 0, 0, 256, 256);
+  return c.getImageData(0, 0, 256, 256).data;
+}
+async function fetchBitmap(url, signal, minBytes = 0) {
+  const r = await fetch(url, { mode: 'cors', signal });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const blob = await r.blob();
+  if (blob.size < minBytes) throw new Error('sem dados'); // tile "Map data not yet available"
+  return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+}
+
+// ---------------- índice compartilhado (grade + saias) ----------------
+const VERTS = (N + 1) * (N + 1) + 4 * (N + 1);
+// step > 1 pula vértices: tiles de zoom alto usam a mesma grade de vértices com menos triângulos, porque o
+// relevo real (zoom 13) não tem mais detalhe que isso — o desenho fica igual com uma fração dos triângulos.
+function buildIndex(step = 1) {
+  const idx = [];
+  const g = (i, j) => j * (N + 1) + i;
+  for (let j = 0; j < N; j += step) for (let i = 0; i < N; i += step) {
+    const a = g(i, j), b = g(i + step, j), c = g(i, j + step), d = g(i + step, j + step);
+    idx.push(a, c, b, b, c, d);
+  }
+  const base = (N + 1) * (N + 1);
+  const edges = [
+    (k) => g(k, 0), (k) => g(k, N), (k) => g(0, k), (k) => g(N, k),
+  ];
+  edges.forEach((e, s) => {
+    for (let k = 0; k < N; k += step) {
+      const a = e(k), b = e(k + step), c = base + s * (N + 1) + k, d = c + step;
+      idx.push(a, b, c, b, d, c, a, c, b, b, c, d);
+    }
+  });
+  return new THREE.BufferAttribute(new Uint16Array(idx), 1);
+}
+
+// ---------------- shaders ----------------
+const VERT = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_vertex>
+${ATMO_GLSL}
+uniform vec2 uTileRel; uniform float uTileSize; uniform vec3 uMerc; uniform vec2 uCamLL; uniform vec2 uNoiseOff; uniform vec2 uDetOff; uniform mat4 uShadowMatrix;
+attribute vec2 aOcn; varying vec2 vOcn;
+varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
+varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
+void main(){
+  vec2 p = uTileRel + position.xz*uTileSize;
+  float dp = length(p);
+  float w = smoothstep(20000.0, 120000.0, dp);
+  if (w > 0.0) {
+    float mx = uMerc.x + position.x*uMerc.z;
+    float my = uMerc.y - position.z*uMerc.z;
+    float lon = mx/6378137.0;
+    float lat = 2.0*atan(exp(my/6378137.0)) - 1.5707963;
+    float dl = lon - uCamLL.y; dl -= 6.2831853*floor((dl+3.1415927)/6.2831853);
+    float la1 = uCamLL.x;
+    float s1 = sin((lat-la1)*0.5), s2 = sin(dl*0.5);
+    float a = s1*s1 + cos(la1)*cos(lat)*s2*s2;
+    float d = 2.0*ATM_R*asin(min(sqrt(a),1.0));
+    float brg = atan(sin(dl)*cos(lat), cos(la1)*sin(lat) - sin(la1)*cos(lat)*cos(dl));
+    p = mix(p, vec2(sin(brg), -cos(brg))*d, w);
+    dp = length(p);
+  }
+  float h = position.y;
+  float th = dp/ATM_R;
+  vec2 dir = dp > 1e-3 ? p/dp : vec2(0.0, 1.0);
+  float s = sin(th), c = cos(th), hs = sin(th*0.5);
+  vec3 wp = vec3(dir.x*(ATM_R+h)*s, h*c - ATM_R*2.0*hs*hs, dir.y*(ATM_R+h)*s);
+  vec3 ax = vec3(dir.y, 0.0, -dir.x);
+  vec3 n = normal;
+  vN = n*c + cross(ax, n)*s + ax*dot(ax, n)*(1.0-c);
+  vUp = vec3(dir.x*s, c, dir.y*s);
+  vSunMu = dot(vUp, uSunDir);
+  vSlope = normal.y;
+  vH = h; vUv = position.xz; vNoise = uNoiseOff + position.xz*uTileSize; vOcn = aOcn;
+  vShadow = uShadowMatrix * vec4(wp, 1.0);
+  vDet = uDetOff + position.xz*uTileSize; // coordenada pequena (0–64 m + tile), presa ao mundo: não perde precisão
+  vec3 rel = wp - vec3(0.0, uCamAlt, 0.0);
+  float L = max(length(rel), 0.01);
+  vRel = rel; vDist = dp;
+  vec3 T;
+  vAerial = aerial(uCamAlt, h, L, dot(rel/L, uSunDir), vSunMu, T);
+  vT = T;
+  gl_Position = projectionMatrix * (viewMatrix * vec4(wp, 1.0));
+  #include <logdepthbuf_vertex>
+}`;
+
+const FRAG = /* glsl */`
+#include <common>
+#include <packing>
+#include <logdepthbuf_pars_fragment>
+${ATMO_GLSL}
+uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
+uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
+uniform float uFlat; uniform vec2 uFlatD;
+uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen; uniform vec3 uSeaCol; uniform vec3 uFreshCol;
+varying vec2 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou)
+varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
+varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
+// Etapa 2 — chão de perto com cores lisas por tipo. O tipo sai da cor da foto de satélite (suavizada):
+// verde → mata (escuro) ou grama; amarelado/avermelhado → areia, capim seco ou terra (puxando o tom da região:
+// cânion vermelho, duna branca); sem cor → asfalto ou concreto; claro sem cor → areia clara (neve lá no alto);
+// sombra funda (não dá para saber o tipo) → fica a foto suavizada. Calibrado em 14 lugares do mundo.
+const float CITY_GLOW = 0.035;
+// pontos de luz numa grade de células de cs metros (média ~1): um ponto em ~38% das células, tamanho mínimo de meio pixel
+float lightDots(vec2 p, float cs) {
+  vec2 dc = p / cs, di = floor(dc), df = fract(dc) - 0.5;
+  float hh = fract(sin(dot(di, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 off = vec2(fract(hh * 17.3), fract(hh * 9.1)) - 0.5;
+  float pix = max(length(fwidth(dc)), 1e-4), rr = 0.12 + pix * 0.5;
+  float d = step(0.62, hh) * smoothstep(rr, 0.0, length(df - off * 0.6)) * (0.0144 / (rr * rr)) * 190.0;
+  return mix(d, 1.0, smoothstep(0.35, 1.2, pix));
+} // força das luzes das cidades vistas do alto
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+const vec3 C_FOREST = vec3(0.204, 0.318, 0.165), C_GRASS = vec3(0.4, 0.565, 0.247), C_STRAW = vec3(0.6, 0.557, 0.384);
+const vec3 C_SAND = vec3(0.831, 0.776, 0.639), C_SOIL = vec3(0.604, 0.478, 0.361), C_ASPH = vec3(0.416, 0.424, 0.435);
+const vec3 C_CONC = vec3(0.659, 0.655, 0.635), C_WHITE = vec3(0.827, 0.808, 0.765), C_SNOW = vec3(0.929, 0.941, 0.953);
+vec3 tintTo(vec3 pc, vec3 bt){ return pc * 0.5 + clamp(bt * dot(pc, LUMA), 0.0, 1.0) * 0.5; }
+vec3 flatGround(vec3 cl, vec3 bigl, float h){
+  vec3 c = pow(max(cl, vec3(0.0)), vec3(1.0/2.2)), big = pow(max(bigl, vec3(0.0)), vec3(1.0/2.2));
+  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), m = max(mx, 1e-3), v = mx, sat = (mx - mn) / m;
+  float gr = (c.g - c.r) / m, gb = (c.g - c.b) / m, rb = (c.r - c.b) / m;
+  float veg = smoothstep(-0.03, 0.04, gr) * smoothstep(0.04, 0.12, gb) * smoothstep(0.12, 0.22, sat);
+  float forest = veg * (1.0 - smoothstep(0.36, 0.5, v)), grass = veg - forest;
+  float warm = smoothstep(0.1, 0.2, rb) * (1.0 - veg);
+  float sand = warm * smoothstep(0.64, 0.8, v); // só o bem claro é areia; lavoura colhida (mais escura) vira capim seco
+  float straw = (warm - sand) * smoothstep(0.8, 0.9, c.g / max(c.r, 1e-3));
+  float soil = warm - sand - straw;
+  float gray = clamp(1.0 - veg - warm, 0.0, 1.0);
+  float bright = gray * smoothstep(0.72, 0.88, v); gray -= bright; // claro sem cor: duna branca; cidade clara fica concreto
+  vec3 bt = big / max(dot(big, LUMA), 1e-3);
+  // capim seco e terra guardam parte do claro/escuro da foto: lavoura colhida escura não vira areia de praia
+  vec3 o = forest * C_FOREST + grass * C_GRASS + sand * tintTo(C_SAND, bt) + (straw * tintTo(C_STRAW, bt) + soil * tintTo(C_SOIL, bt)) * clamp(v / 0.6, 0.7, 1.1)
+         + gray * mix(C_ASPH, C_CONC, smoothstep(0.28, 0.55, v)) + bright * mix(C_WHITE, C_SNOW, smoothstep(1200.0, 1800.0, h));
+  o /= max(forest + grass + sand + straw + soil + gray + bright, 1e-3);
+  o = mix(o, c, 1.0 - smoothstep(0.1, 0.2, v));
+  o = mix(o, c, 0.15); // um pouco da foto: tira o ar de plástico e suaviza os erros de tipo
+  return pow(o, vec3(2.2));
+}
+float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ return vn(p)*0.55 + vn(p*2.13)*0.28 + vn(p*4.7)*0.17; }
+void main(){
+  #include <logdepthbuf_fragment>
+  if (vDist > uMaxDist) discard;
+  vec3 n = normalize(vN);
+  bool water = vH < 0.3;
+  float nz = fbm(vNoise*0.004);
+  vec3 alb, raw = vec3(0.0);
+  // nível de mipmap que a foto usaria aqui (derivadas fora de qualquer if: ficam válidas em todos os pixels)
+  vec2 tuv = uUvX.xy + vUv*uUvX.zw, tdx = dFdx(tuv * 256.0), tdy = dFdy(tuv * 256.0);
+  float tlod = log2(max(max(length(tdx), length(tdy)), 1e-4));
+  float fl = uFlat * (1.0 - smoothstep(uFlatD.x, uFlatD.y, length(vRel)));
+  if (uHasTex > 0.5) {
+    alb = texture2D(uTex, tuv).rgb; raw = alb;
+    // perto: cor lisa pelo tipo de chão; de longe volta a ser a foto de satélite
+    if (fl > 0.001) alb = mix(alb, flatGround(textureLod(uTex, tuv, max(tlod, 2.0)).rgb, textureLod(uTex, tuv, max(tlod + 1.0, 4.0)).rgb, vH) * (0.95 + 0.1 * nz), fl);
+    // paredões: a foto é tirada de cima e, nas encostas íngremes, vira listras esticadas.
+    // Ali usa a cor média da foto (mipmap borrado) com textura de rocha na vertical.
+    float steep = 1.0 - smoothstep(0.42, 0.72, vSlope);
+    if (steep > 0.0) {
+      vec3 avg = texture2D(uTex, tuv, 4.0).rgb;
+      if (fl > 0.001) avg = mix(avg, flatGround(avg, avg, vH), fl);
+      vec2 wuv = vec2(vDet.x + vDet.y, vH);
+      float rk = texture2D(uDetail, wuv / 7.0).r * 0.6 + texture2D(uDetail, wuv / 23.0).g * 0.4;
+      float strata = 0.85 + 0.15 * sin(vH * 0.9 + rk * 3.0);
+      alb = mix(alb, avg * (0.7 + 0.6 * rk) * strata, steep);
+    }
+  } else {
+    vec3 grass = mix(vec3(0.05,0.09,0.03), vec3(0.11,0.12,0.05), nz);
+    vec3 rock = mix(vec3(0.10,0.095,0.09), vec3(0.18,0.16,0.14), nz);
+    alb = mix(rock, grass, smoothstep(0.7, 0.88, vSlope) * (1.0 - smoothstep(2200.0, 3000.0, vH)));
+    if (water) alb = vec3(0.01, 0.03, 0.05);
+  }
+  float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722)), rlum = dot(raw, vec3(0.2126, 0.7152, 0.0722));
+  // (decide pela foto original, não pela cor lisa)
+  // faixa de areia na beira-mar: clara e amarelada na foto → é chão, não água
+  if (water && uHasTex > 0.5 && raw.r > raw.b * 1.12 && rlum > 0.16) water = false;
+  // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água
+  else if (!water && uHasTex > 0.5 && vH < 12.0 && raw.b > raw.r * 2.2 && raw.b > raw.g * 0.85 && rlum < 0.22) water = true;
+  // onde o mapa de ruas diz o que é, ele manda: água turva da baía (verde-marrom na foto) continua sendo mar
+  // (a cor da foto confundia com areia ou asfalto e, molhada de chuva, ficava preta) e a areia da praia é chão.
+  // Só no miolo (os vértices em volta todos de acordo); na beira, entre um vértice e outro, decide como antes
+  // lago e rio: a margem fica no meio do caminho (0,5), senão ela sai em degraus de 19 m (os pixels do relevo)
+  if (vOcn.x > 0.98) water = true; else if (vOcn.y > 0.98) water = false; else if (vOcn.y < -0.5) water = true;
+  if (water && uHasTex > 0.5) {
+    // cor da água = média da foto em volta (~8 pixels) com teto de brilho: barcos, espuma e reflexo do sol na foto
+    // viravam manchas brancas e quadradas no mar; a cor geral (baía turva, mar limpo, rio barrento) continua
+    alb = textureLod(uTex, tuv, max(tlod, 3.0)).rgb; lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+    if (lum > 0.13) { alb *= 0.13 / lum; lum = 0.13; }
+  } else if (water) { alb = vec3(0.02, 0.05, 0.065); lum = 0.045; } // sem foto (ainda carregando ou o servidor não tem): cor de mar, não de pedra
+  if (!water) {
+    float green = clamp((alb.g - max(alb.r, alb.b)) * 12.0, 0.0, 1.0);
+    // outono: folhas mudam de cor
+    vec3 aut = vec3(alb.g*1.25 + alb.r*0.3, alb.g*0.62 + alb.r*0.1, alb.b*0.5);
+    alb = mix(alb, aut, uAutumn * green * smoothstep(0.3, 0.7, nz + 0.2));
+    // inverno sem neve: vegetação sem vida
+    alb = mix(alb, vec3(lum)*vec3(1.08, 1.0, 0.88), uWinter * 0.4);
+    // neve pela estação, altitude e inclinação
+    float line = uSnowLine + (nz - 0.5) * 600.0;
+    float sn = smoothstep(line - 250.0, line + 250.0, vH);
+    float patchy = smoothstep(0.3, 0.62, fbm(vNoise * 0.021) + sn * 0.45 - 0.2);
+    float snow = sn * smoothstep(0.52, 0.86, vSlope) * mix(patchy, 1.0, smoothstep(line + 250.0, line + 1100.0, vH));
+    snow *= mix(1.0, 0.5, green);
+    vec3 snowCol = vec3(0.6, 0.64, 0.7) * (0.6 + 0.9 * clamp(lum * 4.0, 0.0, 1.0));
+    alb = mix(alb, snowCol, snow);
+  }
+  float dNear = 1.0 - smoothstep(20.0, 140.0, length(vRel));
+  if (!water && dNear > 0.0) {
+    // detalhe de perto: textura repetível ancorada no chão (4 m e 16 m), não na câmera
+    vec3 d1 = texture2D(uDetail, vDet / 4.0).rgb, d2 = texture2D(uDetail, vDet / 16.0).rgb;
+    alb *= 1.0 + dNear * ((d1.r - 0.5) * 0.5 + (d2.g - 0.5) * 0.3);
+  }
+  vec3 ts = sunTransmit(max(vH, 0.0), vSunMu) * (1.0 - 0.78*uOvercast);
+  float ndl = max(dot(n, uSunDir), 0.0);
+  // sombra das casas, árvores, postes e do personagem sobre o chão (mapa de sombra do sol, 4 amostras)
+  float shd = 1.0;
+  if (uShadowOn > 0.5) {
+    vec3 sc = vShadow.xyz / vShadow.w;
+    float e = max(abs(sc.x - 0.5), abs(sc.y - 0.5)) * 2.0;
+    if (e < 1.0 && sc.z < 1.0 && sc.z > 0.0) {
+      float s4 = 0.0;
+      s4 += step(sc.z - 0.0007, unpackRGBAToDepth(texture2D(uShadowMap, sc.xy + vec2(-0.6, -0.4) * uShadowTexel)));
+      s4 += step(sc.z - 0.0007, unpackRGBAToDepth(texture2D(uShadowMap, sc.xy + vec2(0.6, -0.5) * uShadowTexel)));
+      s4 += step(sc.z - 0.0007, unpackRGBAToDepth(texture2D(uShadowMap, sc.xy + vec2(-0.5, 0.6) * uShadowTexel)));
+      s4 += step(sc.z - 0.0007, unpackRGBAToDepth(texture2D(uShadowMap, sc.xy + vec2(0.4, 0.5) * uShadowTexel)));
+      shd = mix(s4 * 0.25, 1.0, smoothstep(0.8, 1.0, e));
+    }
+  }
+  vec3 light = ts * SUNK * (0.3 + 0.85*ndl) * mix(0.42, 1.0, shd) + uAmbient * 0.9 + uMoon * (0.4 + 0.6*max(n.y, 0.0));
+  if (!water) alb *= 1.0 - 0.3 * uWet; // chão molhado de chuva fica mais escuro
+  vec3 col = alb * light;
+  if (!water && uWet > 0.01) { // e brilha um pouco (reflexo do céu nas poças), mais no chão plano
+    float fw = pow(1.0 - max(dot(normalize(-vRel), n), 0.0), 4.0);
+    col += uWet * fw * max(n.y, 0.0) * (uAmbient * 1.3 + ts * 0.06 + uMoon) * 0.6;
+  }
+  // Etapa 4 — à noite, as cidades brilham vistas do alto (foto noturna da NASA); perto quem ilumina são ruas e janelas
+  if (uLightsOn > 0.001 && !water) {
+    vec2 luv = (vRel.xz - uLightsBox.xy) / (uLightsBox.zw - uLightsBox.xy);
+    if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) {
+      vec3 cl = texture2D(uLights, luv).rgb;
+      float far = smoothstep(400.0, 2500.0, length(vRel.xz)), city = smoothstep(0.08, 0.45, dot(cl, LUMA)) * far;
+      col *= 1.0 - 0.55 * city * uLightsOn; // chão da cidade escuro: quem aparece são as luzes (não um cinza de luar)
+      // pontos de luz em vez de um cobertor laranja: postes e janelas (células de 16 m) e, mais longe, grupos de luzes
+      // (64 m); quando o pixel cobre várias células viram o brilho médio (mesma luz no total, sem piscar)
+      vec2 dc = vDet / 16.0;
+      float pix = max(length(fwidth(dc)), 1e-4);
+      float pat = mix(lightDots(vDet, 16.0), lightDots(vDet, 64.0), smoothstep(0.4, 1.0, pix));
+      // metrópole inteira acesa (São Paulo) não vira um cobertor claro: o brilho médio tem teto
+      col += min(cl * cl, vec3(0.55)) * vec3(1.0, 0.7, 0.38) * uLightsOn * far * CITY_GLOW * pat;
+    }
+  }
+  if (water) {
+    vec3 V = normalize(-vRel);
+    float wd = length(vRel);
+    // ondas crescem com o vento (mar calmo sem vento, encrespado no temporal)
+    float wk = 0.55 + clamp(uWindS / 9.0, 0.0, 2.0);
+    vec2 q = vNoise*0.03 + uTime*0.2*(0.8 + uWindS / 15.0);
+    float amp = (0.12 + 0.2*(1.0 - smoothstep(40.0, 1200.0, wd))) * wk;
+    vec3 wn = normalize(vUp + vec3(vn(q)-0.5 + (vn(q*4.3+3.0)-0.5)*0.5, 0.0, vn(q+17.3)-0.5 + (vn(q*4.3+9.0)-0.5)*0.5)*amp);
+    float fres = 0.02 + 0.98*pow(1.0 - max(dot(V, wn), 0.0), 5.0);
+    // de perto a foto de satélite do mar é só um borrão: puxa para a cor de água
+    // cor da água: azul do mar ou verde de lagoa na água doce (lago, rio); a foto só dá uma leve variação
+    float fresh = smoothstep(-0.3, -0.7, vOcn.y);
+    float tint = 0.75 + 0.15*(1.0 - smoothstep(60.0, 4000.0, wd));
+    vec3 body = mix(alb, mix(uSeaCol, uFreshCol, fresh), tint) * light;
+    vec3 R = reflect(-V, wn);
+    float sd = max(dot(R, uSunDir), 0.0);
+    col = mix(body, uAmbient * 1.3 + ts * 0.05, fres * 0.8) + ts * SUNK * (pow(sd, 300.0) * 50.0 + pow(sd, 22.0) * 0.5) * (1.0 - uOvercast);
+    // lago e rio congelados: gelo, como a água desenhada pelo mapa por cima (o mar não congela)
+    col = mix(col, vec3(0.55, 0.6, 0.66) * light + uAmbient * 0.2, uFrozen * fresh);
+  }
+  col = col * vT + vAerial + uMoon * 0.7 * (vec3(1.0) - vT); // à noite a distância some no céu de luar, não no preto
+  gl_FragColor = vec4(col, uFade);
+}`;
+
+// ---------------- correções do relevo ----------------
+// Onde o mapa de altitude erra feio num pico fino (suavizado e fora do lugar), um cone com o topo no ponto certo:
+// o chão só sobe onde estava mais baixo que o cone. Corcovado: o mapa dava 529 m no Cristo e o topo (645 m) 140 m a
+// oeste; o topo real tem ~710 m e é onde a estátua está.
+const DEM_FIXES = [
+  { lat: -22.95192, lon: -43.21049, h: 706, flat: 16, slope: 1.3, r: 300 },
+].map((f) => ({ ...f, mx: lonToMx(f.lon), my: latToMy(f.lat), c: Math.cos(f.lat * DEG) }));
+function fixDem(z, x, y, d) {
+  const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
+  for (const f of DEM_FIXES) {
+    const rm = f.r / f.c; // raio em unidades de Mercator
+    if (f.mx + rm < mx0 || f.mx - rm > mx0 + ts || f.my - rm > my0 || f.my + rm < my0 - ts) continue;
+    const i0 = Math.max(0, Math.floor((f.mx - rm - mx0) / px)), i1 = Math.min(255, Math.ceil((f.mx + rm - mx0) / px));
+    const j0 = Math.max(0, Math.floor((my0 - f.my - rm) / px)), j1 = Math.min(255, Math.ceil((my0 - f.my + rm) / px));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dist = Math.hypot(mx0 + (i + 0.5) * px - f.mx, my0 - (j + 0.5) * px - f.my) * f.c;
+      if (dist >= f.r) continue;
+      const hc = f.h - f.slope * Math.max(0, dist - f.flat), k = j * 256 + i;
+      if (hc > d[k]) d[k] = hc;
+    }
+  }
+}
+
+// ---------------- mar falso no mapa de altitude ----------------
+// Perto de costa com morro, o mapa de altitude (Terrarium) inventa terra no mar: em Copacabana, Leblon, Botafogo,
+// Santos, Salvador, Hong Kong… o mar sai como uma rampa de 10–25 m que vai até 1–2 km da praia (o vazio do radar
+// sobre a água foi preenchido puxando a altura da cidade). O mapa de ruas (OpenFreeMap) sabe onde é oceano com
+// ~10 m de erro: ali o chão desce para abaixo de zero. Os tiles de detalhe (zoom 14) mandam onde existem — inclusive
+// para dizer que é terra —, os de água do zoom 12 cobrem até ~3 km (o zoom 9 perde ilhas pequenas: não serve).
+// Marca em m (256×256, pixels do tile de altitude): 1 = terra pelo detalhe, 2 = mar, 4 = areia de praia (o vazio
+// do radar costuma pegar a praia também: em Botafogo a areia ficava a 20 m, um paredão bege entre a rua e o mar).
+const OCEAN_MIN_Z = 11; // relevo mais grosso que isso só aparece a dezenas de km: a rampa de 20 m não se vê
+function oceanMask(P, mx0, my0, px, m) {
+  const s = P.ts / P.e; // metros Mercator por unidade do tile vetorial
+  const i0 = Math.max(0, Math.ceil((P.mx0 - mx0) / px - 0.5)), i1 = Math.min(255, Math.floor((P.mx0 + P.ts - mx0) / px - 0.5));
+  const j0 = Math.max(0, Math.ceil((my0 - P.my1) / px - 0.5)), j1 = Math.min(255, Math.floor((my0 - P.my1 + P.ts) / px - 0.5));
+  if (i0 > i1 || j0 > j1) return;
+  if (P.z >= 13) for (let j = j0; j <= j1; j++) m.fill(1, j * 256 + i0, j * 256 + i1 + 1);
+  const c0 = (P.my1 - my0) / s, cs = px / s, k = s / px, b = (P.mx0 - mx0) / px - 0.5;
+  scanFill(P.E, c0, cs, k, b, i0, i1, j0, j1, (row, ia, ib) => m.fill(2, row + ia, row + ib + 1));
+  if (P.EB) scanFill(P.EB, c0, cs, k, b, i0, i1, j0, j1, (row, ia, ib) => { for (let q = row + ia; q <= row + ib; q++) if (m[q] !== 2) m[q] = 4; });
+}
+// varredura por linha (par/ímpar): cada aresta entra só nas linhas que ela cruza — custo ~ número de cruzamentos,
+// mesmo com costa recortada. Linha j: y = c0 + (j + 0.5) * cs; coluna contínua do centro do pixel: x * k + b.
+function scanFill(E, c0, cs, k, b, i0, i1, j0, j1, span) {
+  if (!E || E.length < 8) return;
+  const rows = j1 - j0 + 1, B = [];
+  for (let r = 0; r < rows; r++) B.push([]);
+  for (let q = 0; q < E.length; q += 4) {
+    const x1 = E[q], y1 = E[q + 1], x2 = E[q + 2], y2 = E[q + 3];
+    const lo = y1 < y2 ? y1 : y2, hi = y1 < y2 ? y2 : y1;
+    let ja = Math.ceil((lo - c0) / cs - 0.5), jb = Math.ceil((hi - c0) / cs - 0.5) - 1; // linhas com lo <= y < hi
+    if (ja < j0) ja = j0; if (jb > j1) jb = j1;
+    for (let j = ja; j <= jb; j++) B[j - j0].push(x1 + ((c0 + (j + 0.5) * cs - y1) * (x2 - x1)) / (y2 - y1));
+  }
+  for (let r = 0; r < rows; r++) {
+    const xs = B[r]; if (xs.length < 2) continue;
+    xs.sort((u, v) => u - v);
+    const row = (j0 + r) * 256;
+    for (let q = 0; q + 1 < xs.length; q += 2) {
+      const ia = Math.max(i0, Math.ceil(xs[q] * k + b)), ib = Math.min(i1, Math.floor(xs[q + 1] * k + b));
+      if (ia <= ib) span(row, ia, ib);
+    }
+  }
+}
+const OM = new Uint8Array(65536), OD = new Float32Array(65536), OO = new Float32Array(65536), OW = new Float32Array(65536); // rascunho (sem lixo para o GC)
+// lagos e rios (água doce): os triângulos da superfície da água desenhada pelo mundo (world.js), em metros Mercator
+// com a altura de cada vértice. Marca 8 em m e, em OW, a altura que o fundo não pode passar (0,5 m abaixo da água)
+function waterMask(W, mx0, my0, px, m) {
+  const t = W.tris, ox = W.bx - mx0, oy = my0 - W.by; // tris: Float32 relativo ao canto do tile (bx, by)
+  for (let q = 0; q < t.length; q += 9) {
+    const ax = (ox + t[q]) / px - 0.5, ay = (oy - t[q + 1]) / px - 0.5, bx = (ox + t[q + 3]) / px - 0.5, by = (oy - t[q + 4]) / px - 0.5, cx = (ox + t[q + 6]) / px - 0.5, cy = (oy - t[q + 7]) / px - 0.5;
+    const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), i1 = Math.min(255, Math.floor(Math.max(ax, bx, cx)));
+    const j0 = Math.max(0, Math.ceil(Math.min(ay, by, cy))), j1 = Math.min(255, Math.floor(Math.max(ay, by, cy)));
+    if (i0 > i1 || j0 > j1) continue;
+    const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Math.abs(det) < 1e-9) continue;
+    const ha = t[q + 2], hb = t[q + 5], hc = t[q + 8];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const wb = ((i - ax) * (cy - ay) - (cx - ax) * (j - ay)) / det, wc = ((bx - ax) * (j - ay) - (i - ax) * (by - ay)) / det, wa = 1 - wb - wc;
+      if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
+      const k = j * 256 + i, h = wa * ha + wb * hb + wc * hc - 0.5;
+      if (m[k] !== 2) m[k] = 8;
+      if (h < OW[k]) OW[k] = h;
+    }
+  }
+}
+const edgesOf = (polys) => {
+  const E = [];
+  for (const rings of polys) for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) if (r[a][1] !== r[b][1]) E.push(r[a][0], r[a][1], r[b][0], r[b][1]);
+  return Float64Array.from(E);
+};
+
+// ---------------- cache de elevação ----------------
+class ElevCache {
+  constructor(sched) { this.map = new Map(); this.sched = sched; this.max = 220; this.after = null; }
+  key(z, x, y) { return z + '/' + x + '/' + y; }
+  get(z, x, y) {
+    const k = this.key(z, x, y);
+    const e = this.map.get(k);
+    if (e && e.data) { this.map.delete(k); this.map.set(k, e); }
+    return e;
+  }
+  request(z, x, y, prio) {
+    const k = this.key(z, x, y);
+    let e = this.map.get(k);
+    if (!e) { e = { z, x, y, data: null, state: 'idle', retry: 0 }; this.map.set(k, e); }
+    if (e.state === 'ok' || e.state === 'loading') return e;
+    if (e.state === 'fail' && performance.now() < e.retry) return e;
+    this.sched.want('e' + k, prio, async () => {
+      e.state = 'loading';
+      try {
+        const d = new Float32Array(65536);
+        let done = false;
+        if (canDecodePNG) {
+          // leitura exata dos bytes do arquivo (não passa pela gestão de cor do aparelho)
+          try {
+            const r = await fetch(ELEV_URL(z, x, y), { mode: 'cors' });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const img = await decodePNG(new Uint8Array(await r.arrayBuffer()));
+            if (img.w !== 256 || img.h !== 256) throw new Error('tamanho');
+            const px = img.rgb;
+            for (let i = 0, j = 0; i < 65536; i++, j += 3) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
+            done = true;
+          } catch (er) { if (String(er.message).startsWith('HTTP')) throw er; }
+        }
+        if (!done) { // navegador sem DecompressionStream: caminho antigo
+          const bmp = await fetchBitmap(ELEV_URL(z, x, y));
+          const px = getPixels(bmp); bmp.close?.();
+          for (let i = 0, j = 0; i < 65536; i++, j += 4) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
+        }
+        fixDem(z, x, y, d);
+        e.data = d; e.state = 'ok';
+        this.after?.(e); // mar falso (ver oceanMask)
+        this.evict();
+      } catch (err) { e.state = 'fail'; e.retry = performance.now() + 5000; }
+    });
+    return e;
+  }
+  evict() {
+    if (this.map.size <= this.max) return;
+    for (const [k, e] of this.map) {
+      if (this.map.size <= this.max) break;
+      if (e.state !== 'loading') this.map.delete(k);
+    }
+  }
+  clear() { this.map.clear(); }
+}
+
+// ---------------- cache de imagens ----------------
+class TexCache {
+  constructor(sched, renderer) { this.map = new Map(); this.sched = sched; this.renderer = renderer; this.failCount = 0; this.okCount = 0; }
+  request(src, z, x, y, prio, needPixels) {
+    const k = src + z + '/' + x + '/' + y;
+    let e = this.map.get(k);
+    if (!e) { e = { k, tex: null, pixels: null, state: 'idle', refs: 0, needPixels: false, last: 0 }; this.map.set(k, e); }
+    e.needPixels ||= needPixels;
+    if (e.state === 'idle') {
+      this.sched.want('i' + k, prio, async () => {
+        if (e.state !== 'idle') return;
+        e.state = 'loading';
+        try {
+          const bmp = await fetchBitmap(IMAGERY[src].url(z, x, y), undefined, z >= 18 ? IMAGERY[src].placeholder || 0 : 0);
+          if (e.needPixels) e.pixels = new Uint8ClampedArray(getPixels(bmp));
+          const t = new THREE.Texture(bmp);
+          t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
+          t.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+          t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+          t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+          t.needsUpdate = true;
+          t.onUpdate = () => { bmp.close?.(); };
+          e.tex = t; e.state = 'ok'; this.okCount++;
+        } catch (err) { e.state = 'fail'; this.failCount++; }
+      });
+    }
+    return e;
+  }
+  acquire(e) { e.refs++; }
+  release(e) { if (e) { e.refs--; e.last = performance.now(); } }
+  gc() {
+    if (this.map.size < 300) return;
+    const now = performance.now();
+    for (const [k, e] of this.map) {
+      if (e.refs <= 0 && e.state !== 'loading' && now - e.last > 4000) { e.tex?.dispose(); this.map.delete(k); }
+    }
+  }
+  clear() { for (const e of this.map.values()) e.tex?.dispose(); this.map.clear(); }
+}
+
+// ---------------- árvores ----------------
+// cor da foto de satélite → 2 = copa (verde escuro), 1 = verde claro (gramado, copa ao sol), 0 = outra coisa
+// (copa de mata tem verde bem acima do vermelho: pedra cor de oliva no deserto não passa)
+function canopy(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 14) return 0;
+  const sat = (mx - mn) / mx, gr = (g - r) / mx, gb = (g - b) / mx;
+  if (gr < -0.03 || gb < 0.06 || sat < 0.12) return 0;
+  return mx < 105 && gr > 0.05 ? 2 : mx < 150 ? 1 : 0;
+}
+
+// ---------------- nó da quadtree ----------------
+class Node {
+  constructor(tm, z, x, y, parent) {
+    this.tm = tm; this.z = z; this.x = x; this.y = y; this.parent = parent;
+    const n = 2 ** z;
+    this.wx = ((x % n) + n) % n;
+    this.size = tileSize(z);
+    this.minX = tileMinX(z, x); this.maxY = tileMaxY(z, y);
+    this.minH = parent ? parent.minH : -100; this.maxH = parent ? parent.maxH : 8900;
+    this.children = null; this.mesh = null; this.ready = false; this.lastUsed = 0;
+    this.imgZ = Math.min(z, tm.imgMaxZ);
+    this.tex = null; this.treeSet = null; this.treePg = null; this.oldSet = null; this.oldPg = null; this.tJob = null; this.treesDone = false; this.heights = null;
+    this.btex = null; this.bz = 0; this.waitT = 0; // foto emprestada de um ancestral enquanto a própria não chega
+  }
+  get ez() { return Math.min(Math.max(this.z - 2, 0), ELEV_MAX_Z); }
+  elevTile() { const ez = this.ez, s = 2 ** (this.z - ez); return { z: ez, x: Math.floor(this.wx / s), y: Math.floor(this.y / s), s }; }
+  imgTile() { const s = 2 ** (this.z - this.imgZ); return { z: this.imgZ, x: Math.floor(this.wx / s), y: Math.floor(this.y / s), s }; }
+  request(prio) {
+    if (this.ready || this.dead) return;
+    const tm = this.tm;
+    const et = this.elevTile();
+    const ee = tm.elev.request(et.z, et.x, et.y, prio);
+    if (!this.tex || this.tex.state === 'idle') {
+      // pede de novo a cada quadro enquanto estiver na fila (pedidos antigos são descartados pelo agendador)
+      const it = this.imgTile();
+      const e = tm.texs.request(tm.imgSrc, it.z, it.x, it.y, prio + 0.5, this.z === TREE_Z);
+      if (!this.tex) { this.tex = e; tm.texs.acquire(e); }
+    }
+    if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) {
+      tm.texs.release(this.tex); this.imgZ--; this.tex = null; return;
+    }
+    if (ee.state === 'ok' && (this.tex.state === 'ok' || this.tex.state === 'fail')) this.build(ee.data, et);
+    else if (ee.state === 'ok') {
+      // a foto deste pedaço ainda não chegou (internet lenta, servidor de fotos ocupado): o relevo fino não espera por ela.
+      // Monta já com a foto de um pedaço maior (mais borrada) e troca quando a certa chegar — senão aparece o relevo
+      // grosseiro do pai, mais baixo nos morros, e as ruas (assentadas no relevo fino) ficam no ar como paredes
+      const now = performance.now();
+      if (!this.waitT) this.waitT = now;
+      else if (now - this.waitT > 400 && (this.btex || this.borrowTex())) this.build(ee.data, et);
+    }
+  }
+  // foto de um ancestral já carregada (a dele ou a que ele mesmo pegou emprestada)
+  borrowTex() {
+    for (let p = this.parent; p; p = p.parent) {
+      const e = p.tex && p.tex.state === 'ok' ? p.tex : p.btex, z = p.tex && p.tex.state === 'ok' ? p.imgZ : p.bz;
+      if (e && e.tex) { this.btex = e; this.bz = z; this.tm.texs.acquire(e); return true; }
+    }
+    return false;
+  }
+  // nó já montado com foto emprestada: continua pedindo a própria e troca quando chega (sem refazer a malha)
+  upgradeTex(prio) {
+    const tm = this.tm;
+    if (!this.tex || this.tex.state === 'idle') {
+      const it = this.imgTile();
+      const e = tm.texs.request(tm.imgSrc, it.z, it.x, it.y, prio + 0.5, this.z === TREE_Z);
+      if (!this.tex) { this.tex = e; tm.texs.acquire(e); }
+    }
+    if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) { tm.texs.release(this.tex); this.imgZ--; this.tex = null; return; }
+    if (this.tex.state !== 'ok' || !this.mesh) return;
+    const it = this.imgTile(), ss = 1 / it.s, u = this.mesh.material.uniforms;
+    u.uTex.value = this.tex.tex; u.uHasTex.value = 1;
+    u.uUvX.value.set((this.wx - it.x * it.s) * ss, (this.y - it.y * it.s) * ss, ss, ss);
+    tm.texs.release(this.btex); this.btex = null;
+    if (this.treesDone && !this.treeSet) { this.treesDone = false; this.tJob = null; } // agora tem foto: as árvores podem nascer
+  }
+  build(data, et) {
+    const tm = this.tm;
+    const pos = new Float32Array(VERTS * 3), nor = new Float32Array(VERTS * 3);
+    const sub = 256 / et.s;
+    const ox = (this.wx - et.x * et.s) * sub, oy = (this.y - et.y * et.s) * sub;
+    const H = new Float32Array((N + 1) * (N + 1));
+    let mn = Infinity, mx = -Infinity;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      let h = sampleBilinear(data, ox + (i / N) * sub - 0.5, oy + (j / N) * sub - 0.5);
+      if (h < 0) h = 0;
+      H[j * (N + 1) + i] = h;
+      if (h < mn) mn = h; if (h > mx) mx = h;
+    }
+    this.minH = mn; this.maxH = mx; this.heights = H;
+    const cell = (this.size * tm.frame.k) / N;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const k = j * (N + 1) + i;
+      const hl = H[j * (N + 1) + Math.max(i - 1, 0)], hr = H[j * (N + 1) + Math.min(i + 1, N)];
+      const hu = H[Math.max(j - 1, 0) * (N + 1) + i], hd = H[Math.min(j + 1, N) * (N + 1) + i];
+      const dx = (hr - hl) / (cell * ((i > 0 && i < N) ? 2 : 1)), dz = (hd - hu) / (cell * ((j > 0 && j < N) ? 2 : 1));
+      const il = 1 / Math.hypot(dx, 1, dz);
+      pos[k * 3] = i / N; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = j / N;
+      nor[k * 3] = -dx * il; nor[k * 3 + 1] = il; nor[k * 3 + 2] = -dz * il;
+    }
+    const base = (N + 1) * (N + 1);
+    const ocn = new Float32Array(VERTS * 2), SM = tm.elev.map.get(tm.elev.key(et.z, et.x, et.y))?.sea;
+    if (SM) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const k = j * (N + 1) + i, fx = clamp(ox + (i / N) * sub - 0.5, 0, 255), fy = clamp(oy + (j / N) * sub - 0.5, 0, 255);
+      const i0 = Math.min(Math.floor(fx), 254), j0 = Math.min(Math.floor(fy), 254), tx = fx - i0, ty = fy - j0, o = j0 * 256 + i0;
+      const w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], q = [SM[o], SM[o + 1], SM[o + 256], SM[o + 257]];
+      for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 2] += w[a]; else if (q[a] === 2) ocn[k * 2 + 1] += w[a]; else if (q[a] === 3) { ocn[k * 2] += w[a]; ocn[k * 2 + 1] -= w[a]; } }
+    }
+    const skirt = Math.max(this.size * tm.frame.k * 0.02, 5, mx - mn); // a borda desce o desnível inteiro do pedaço: fecha as frestas nos paredões
+    const edges = [(k) => [k, 0], (k) => [k, N], (k) => [0, k], (k) => [N, k]];
+    edges.forEach((e, s) => {
+      for (let k = 0; k <= N; k++) {
+        const [i, j] = e(k), src = j * (N + 1) + i, dst = base + s * (N + 1) + k;
+        pos[dst * 3] = i / N; pos[dst * 3 + 1] = H[src] - skirt; pos[dst * 3 + 2] = j / N;
+        ocn[dst * 2] = ocn[src * 2]; ocn[dst * 2 + 1] = ocn[src * 2 + 1];
+        nor[dst * 3] = nor[src * 3]; nor[dst * 3 + 1] = nor[src * 3 + 1]; nor[dst * 3 + 2] = nor[src * 3 + 2];
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 2));
+    geo.setIndex(tm.indices[Math.min(8, (this.z <= 16 ? 1 : this.z === 17 ? 2 : this.z === 18 ? 4 : 8) * (this.z <= tm.coarseZ ? 2 : 1))]);
+    const own = this.tex.state === 'ok', te = own ? this.tex : this.btex;
+    const iz = own ? this.imgZ : this.btex ? this.bz : this.imgZ, is = 2 ** (this.z - iz);
+    const it = { x: Math.floor(this.wx / is), y: Math.floor(this.y / is), s: is };
+    const ss = 1 / it.s;
+    const has = !!(te && te.state === 'ok' && te.tex);
+    if (own && this.btex) { tm.texs.release(this.btex); this.btex = null; }
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: VERT, fragmentShader: FRAG,
+      uniforms: {
+        ...tm.G,
+        uTex: { value: has ? te.tex : null }, uHasTex: { value: has ? 1 : 0 },
+        uUvX: { value: new THREE.Vector4((this.wx - it.x * it.s) * ss, (this.y - it.y * it.s) * ss, ss, ss) },
+        uTileRel: { value: new THREE.Vector2() }, uTileSize: { value: 1 },
+        uMerc: { value: new THREE.Vector3(this.minX, this.maxY, this.size) },
+        uNoiseOff: { value: new THREE.Vector2(((this.minX * tm.frame.k) % 50000), ((-this.maxY * tm.frame.k) % 50000)) },
+        uDetOff: { value: new THREE.Vector2() },
+        uFade: { value: 1 },
+      },
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
+    tm.group.add(m);
+    this.mesh = m; this.ready = true;
+    tm.built++;
+  }
+  // o relevo do tile mudou (mar falso aplainado): refaz a malha sem esperar nada e sem buraco
+  rebuild() {
+    if (!this.mesh || this.dead || !this.tex) return false;
+    const et = this.elevTile(), e = this.tm.elev.map.get(this.tm.elev.key(et.z, et.x, et.y));
+    if (!e || !e.data) return false;
+    const old = this.mesh;
+    this.build(e.data, et);
+    this.mesh.visible = old.visible;
+    this.tm.group.remove(old); old.geometry.dispose(); old.material.dispose();
+    return true;
+  }
+  // altura amostrada da grade do próprio tile (u,v em 0..1)
+  heightUV(u, v) {
+    const H = this.heights; if (!H) return 0;
+    const fx = clamp(u, 0, 1) * N, fy = clamp(v, 0, 1) * N;
+    const i = Math.min(Math.floor(fx), N - 1), j = Math.min(Math.floor(fy), N - 1);
+    const tx = fx - i, ty = fy - j;
+    const a = H[j * (N + 1) + i], b = H[j * (N + 1) + i + 1], c = H[(j + 1) * (N + 1) + i], d = H[(j + 1) * (N + 1) + i + 1];
+    return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+  }
+  ensureChildren() {
+    if (this.children) return this.children;
+    const z = this.z + 1, x = this.x * 2, y = this.y * 2, tm = this.tm;
+    this.children = [new Node(tm, z, x, y, this), new Node(tm, z, x + 1, y, this), new Node(tm, z, x, y + 1, this), new Node(tm, z, x + 1, y + 1, this)];
+    return this.children;
+  }
+  dispose() {
+    this.dead = true;
+    if (this.children) { this.children.forEach((c) => c.dispose()); this.children = null; }
+    if (this.mesh) { this.tm.group.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; }
+    this.tm.dropTrees(this);
+    this.tm.texs.release(this.tex); this.tex = null; this.ready = false;
+    if (this.btex) { this.tm.texs.release(this.btex); this.btex = null; }
+  }
+}
+
+function sampleBilinear(d, x, y) {
+  x = clamp(x, 0, 255); y = clamp(y, 0, 255);
+  const i = Math.min(Math.floor(x), 254), j = Math.min(Math.floor(y), 254);
+  const tx = x - i, ty = y - j, o = j * 256 + i;
+  return (d[o] * (1 - tx) + d[o + 1] * tx) * (1 - ty) + (d[o + 256] * (1 - tx) + d[o + 257] * tx) * ty;
+}
+
+// ---------------- gerenciador ----------------
+export class Terrain {
+  constructor(renderer, scene, frame, G) {
+    this.renderer = renderer; this.frame = frame; this.G = G;
+    this.group = new THREE.Group(); this.group.matrixAutoUpdate = false; scene.add(this.group);
+    this.indices = { 1: buildIndex(1), 2: buildIndex(2), 4: buildIndex(4), 8: buildIndex(8) };
+    this.schedE = new Scheduler(8); this.schedI = new Scheduler(16);
+    this.elev = new ElevCache(this.schedE);
+    this.texs = new TexCache(this.schedI, renderer);
+    this.imgSrc = 'esri'; this.imgMaxZ = 17;
+    this.maxZ = 17; this.splitF = 1.9; this.treesOn = true; this.treeDist = 900;
+    // árvores (trees.js): quem desenha é o sistema de árvores; aqui se decide onde nascem, tile a tile
+    this.trees = null; this.treeClass = null; this.treeFilter = null; this.physics = null; this.shadowRange = 80;
+    this.treeOn = []; this.treeQueue = []; this.treeMs = 2.5;
+    this.frustum = new THREE.Frustum(); this.tmpM = new THREE.Matrix4(); this.sph = new THREE.Sphere();
+    this.frameNo = 0; this.built = 0; this.rendered = [];
+    this.roots = [];
+    // mar falso: polígonos de oceano do mapa de ruas por tile vetorial, tiles de altitude a refazer e malhas a refazer
+    this.oceans = new Map(); this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map();
+    this.elev.after = (e) => { this.oceanFix(e); };
+    this.reset();
+  }
+  // polígonos de oceano de um tile vetorial (anéis em unidades do tile, y para baixo); polys vazio no zoom 14 = "aqui é
+  // terra", e desfaz o mar da visão geral nesse quadrado
+  addOcean(z, x, y, extent, polys, beaches = []) {
+    const key = z + '/' + x + '/' + y, ts = tileSize(z);
+    const P = { z, ts, e: extent, polys, E: edgesOf(polys), EB: beaches.length ? edgesOf(beaches) : null, mx0: -MERC_MAX + x * ts, my1: MERC_MAX - y * ts };
+    const over = (A, B) => A.mx0 < B.mx0 + B.ts && B.mx0 < A.mx0 + A.ts && A.my1 - A.ts < B.my1 && B.my1 - B.ts < A.my1;
+    if (!polys.length && !(z >= 13 && [...this.oceans.values()].some((Q) => Q.z < 13 && Q.polys.length && over(P, Q)))) return;
+    this.oceans.delete(key); this.oceans.set(key, P);
+    let nLow = 0, nHigh = 0; for (const Q of this.oceans.values()) if (Q.z < 13) nLow++; else nHigh++;
+    for (const [k, Q] of this.oceans) { // os mais antigos saem primeiro
+      if (nLow <= 24 && nHigh <= 300) break;
+      if (Q.z < 13 && nLow > 24) { this.oceans.delete(k); nLow--; } else if (Q.z >= 13 && nHigh > 300) { this.oceans.delete(k); nHigh--; }
+    }
+    for (const e of this.elev.map.values()) {
+      if (!e.data || e.z < OCEAN_MIN_Z) continue;
+      const tsT = tileSize(e.z), T = { mx0: -MERC_MAX + e.x * tsT, my1: MERC_MAX - e.y * tsT, ts: tsT };
+      if (!over(P, T)) continue;
+      // o detalhe chega antes de as ruas e casas serem assentadas: o relevo fino dele é corrigido já
+      if (z >= 13 && e.z === ELEV_MAX_Z) this.oceanFix(e); else this.oceanQ.add(e);
+    }
+  }
+  // lagos e rios de um tile do mapa de ruas (key): tris = superfície da água [mx - bx, my - by, altura]×3 por triângulo
+  // (metros Mercator a partir do canto bx, by); info = o que o mundo quer de volta ao remontar o tile (waterOf). Onde o relevo de satélite é irregular, o
+  // chão ficava por cima da água do lago e aparecia a foto escura do lago como se fosse chão (Pampulha preta, Rio Negro
+  // com manchas): o fundo desce até 0,5 m abaixo da água e o terreno ali é desenhado como água.
+  addWater(key, bx, by, tris, info) {
+    const W0 = this.waters.get(key);
+    if (W0) { this.waters.delete(key); this.waters.set(key, W0); if (W0.info?.good || !info?.good) return; this.waters.delete(key); }
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let q = 0; q < tris.length; q += 3) { const x = bx + tris[q], y = by + tris[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (!(x1 >= x0)) return;
+    const W = { tris, bx, by, info, x0, x1, y0, y1 };
+    this.waters.set(key, W);
+    for (const [k, Q] of this.waters) { if (this.waters.size <= 200) break; this.waters.delete(k); this.waterTiles(Q, false); } // os mais antigos saem (e o fundo volta)
+    this.waterTiles(W, true);
+  }
+  waterOf(key) { return this.waters.get(key)?.info || null; }
+  // tiles de altitude carregados sob a água W: o de detalhe (zoom 13) é refeito já, os outros entram na fila
+  waterTiles(W, now) {
+    for (const e of this.elev.map.values()) {
+      if (!e.data || e.z < OCEAN_MIN_Z) continue;
+      const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT;
+      if (W.x0 > mx0 + tsT || W.x1 < mx0 || W.y0 > my0 || W.y1 < my0 - tsT) continue;
+      if (now && e.z === ELEV_MAX_Z) this.oceanFix(e); else this.oceanQ.add(e);
+    }
+  }
+  // aplica no tile de altitude todos os polígonos de oceano (e praias) que o cobrem; guarda os valores originais para
+  // poder refazer quando chega um polígono melhor. Marca as malhas que precisam ser refeitas.
+  oceanFix(e) {
+    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !e.oIdx && !e.sea)) return;
+    const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT, px = tsT / 256;
+    const list = [], wlist = [];
+    for (const P of this.oceans.values()) if (P.mx0 < mx0 + tsT && mx0 < P.mx0 + P.ts && P.my1 - P.ts < my0 && my0 - tsT < P.my1) list.push(P);
+    for (const W of this.waters.values()) if (W.x0 <= mx0 + tsT && W.x1 >= mx0 && W.y0 <= my0 && W.y1 >= my0 - tsT) wlist.push(W);
+    if (!list.length && !wlist.length && !e.oIdx && !e.sea) return;
+    list.sort((a, b) => a.z - b.z); // visão geral primeiro; o detalhe sobrescreve
+    const m = OM; m.fill(0);
+    for (const P of list) oceanMask(P, mx0, my0, px, m);
+    if (wlist.length) { OW.fill(Infinity); for (const W of wlist) waterMask(W, mx0, my0, px, m); }
+    const d = e.data, old = OO; old.set(d);
+    if (e.oIdx) for (let q = 0; q < e.oIdx.length; q++) d[e.oIdx[q]] = e.oVal[q]; // volta ao original
+    // praia: rampa suave a partir da água (~3,5%), só a até 300 m do mar (praia de lago e deserto ficam como estão).
+    // Distância até o mar (chanfro, 2 passadas) só na janela em volta da areia.
+    const pm = px * Math.cos(myToLat(my0 - 128 * px) * DEG); // metros de chão por pixel
+    const D = OD;
+    let wi0 = 256, wi1 = -1, wj0 = 256, wj1 = -1;
+    for (let k = 0; k < 65536; k++) if (m[k] === 4) { const i = k & 255, j = k >> 8; if (i < wi0) wi0 = i; if (i > wi1) wi1 = i; if (j < wj0) wj0 = j; if (j > wj1) wj1 = j; }
+    if (wi1 >= 0) {
+      const R = Math.ceil(300 / pm) + 1;
+      wi0 = Math.max(0, wi0 - R); wi1 = Math.min(255, wi1 + R); wj0 = Math.max(0, wj0 - R); wj1 = Math.min(255, wj1 + R);
+      for (let j = wj0; j <= wj1; j++) for (let i = wi0; i <= wi1; i++) { const k = j * 256 + i; D[k] = m[k] === 2 ? 0 : 1e9; }
+      for (let j = wj0; j <= wj1; j++) for (let i = wi0; i <= wi1; i++) {
+        const k = j * 256 + i; let v = D[k];
+        if (i > wi0) { const t = D[k - 1] + 1; if (t < v) v = t; }
+        if (j > wj0) {
+          let t = D[k - 256] + 1; if (t < v) v = t;
+          if (i > wi0) { t = D[k - 257] + 1.414; if (t < v) v = t; }
+          if (i < wi1) { t = D[k - 255] + 1.414; if (t < v) v = t; }
+        }
+        D[k] = v;
+      }
+      for (let j = wj1; j >= wj0; j--) for (let i = wi1; i >= wi0; i--) {
+        const k = j * 256 + i; let v = D[k];
+        if (i < wi1) { const t = D[k + 1] + 1; if (t < v) v = t; }
+        if (j < wj1) {
+          let t = D[k + 256] + 1; if (t < v) v = t;
+          if (i < wi1) { t = D[k + 257] + 1.414; if (t < v) v = t; }
+          if (i > wi0) { t = D[k + 255] + 1.414; if (t < v) v = t; }
+        }
+        D[k] = v;
+      }
+    }
+    const idx = [], val = [];
+    for (let k = 0; k < 65536; k++) {
+      const mk = m[k]; if (mk !== 2 && mk !== 4 && mk !== 8) continue;
+      const v = d[k];
+      let nv = v;
+      if (mk === 2) { if (v > -1) nv = -1; }
+      else if (mk === 8) {
+        // só o miolo (os 8 vizinhos também água): a beira não muda, e a rua ou casa da margem continua no chão
+        const i = k & 255, j = k >> 8; let inner = true;
+        for (let dj = -1; dj <= 1 && inner; dj++) for (let di = -1; di <= 1; di++) {
+          const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii > 255 || jj > 255) continue;
+          const q = m[jj * 256 + ii]; if (q !== 8 && q !== 2) { inner = false; break; }
+        }
+        if (inner && OW[k] < v) nv = Math.max(OW[k], v - 8); // no máximo 8 m: se a água calculada errar feio, o chão fica e é desenhado como água
+      }
+      else { const dm = D[k] * pm; if (dm <= 300) nv = Math.min(v, 0.6 + 0.035 * dm); }
+      if (nv !== v) { idx.push(k); val.push(v); d[k] = nv; }
+    }
+    e.oIdx = idx.length ? Int32Array.from(idx) : null; e.oVal = idx.length ? Float32Array.from(val) : null;
+    // mapa de mar (1), areia (2) e lago ou rio (3) para o desenho: a malha põe tudo abaixo de zero em 0, então a altura sozinha não
+    // separa mar de baixada, e a cor da foto erra na água turva
+    const prevS = e.sea; let S = null;
+    for (let k = 0; k < 65536; k++) { const mk = m[k]; if (mk === 2 || mk === 4 || mk === 8) { if (!S) S = new Uint8Array(65536); S[k] = mk === 4 ? 2 : mk === 8 ? 3 : 1; } }
+    e.sea = S;
+    let bx0 = 256, by0 = 256, bx1 = -1, by1 = -1;
+    for (let k = 0; k < 65536; k++) if (d[k] !== old[k] || (S ? S[k] : 0) !== (prevS ? prevS[k] : 0)) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }
+    if (bx1 < 0) return;
+    const key = this.elev.key(e.z, e.x, e.y), bb = this.oceanDirty.get(key);
+    if (bb) { bb[0] = Math.min(bb[0], bx0); bb[1] = Math.min(bb[1], by0); bb[2] = Math.max(bb[2], bx1); bb[3] = Math.max(bb[3], by1); }
+    else this.oceanDirty.set(key, [bx0, by0, bx1, by1, e.z, e.x, e.y]);
+  }
+  // refaz (aos poucos) os tiles de altitude na fila e as malhas que usam os pedaços que mudaram
+  oceanStep() {
+    if (this.oceanQ.size) {
+      const t0 = performance.now(), L = [...this.oceanQ].sort((a, b) => b.z - a.z);
+      for (const e of L) { this.oceanQ.delete(e); this.oceanFix(e); if (performance.now() - t0 > 4) break; }
+    }
+    if (!this.oceanDirty.size) return;
+    const D = this.oceanDirty, f = this.frame; let n0 = 0;
+    const walk = (n) => {
+      if (n.ready && n.mesh) {
+        const et = n.elevTile(), b = D.get(et.z + '/' + et.x + '/' + et.y);
+        if (b) {
+          const sub = 256 / et.s, ox = (n.wx - et.x * et.s) * sub, oy = (n.y - et.y * et.s) * sub;
+          if (b[0] <= ox + sub + 1 && b[2] >= ox - 2 && b[1] <= oy + sub + 1 && b[3] >= oy - 2 && n.rebuild()) n0++;
+        }
+      }
+      if (n.children) n.children.forEach(walk);
+    };
+    this.roots.forEach(walk);
+    // árvores dos pedaços que mudaram (as que estavam no "morro" do mar somem; as da praia descem junto)
+    for (const b of D.values()) {
+      if (b[4] < 11) continue;
+      const tsT = tileSize(b[4]), mx0 = -MERC_MAX + b[5] * tsT, my0 = MERC_MAX - b[6] * tsT, px = tsT / 256;
+      const x0 = f.mercToLocalX(mx0 + b[0] * px), z0 = f.mercToLocalZ(my0 - b[1] * px);
+      this.refreshTrees(x0, z0, Math.max(b[2] - b[0] + 1, b[3] - b[1] + 1) * px * f.k);
+    }
+    D.clear();
+    this.oceanRebuilt = (this.oceanRebuilt || 0) + n0;
+  }
+  setQuality(q) {
+    const Q = { baixa: [17, 1.25, 2], media: [18, 1.7, 3], alta: [19, 2.2, 4] }[q];
+    [this.maxZ, this.splitF, this.treeMs] = Q;
+    if (this.trees) this.treeDist = this.trees.farR;
+    this.coarseZ = { baixa: 13, media: 12, alta: 0 }[q]; // até esse zoom a malha usa metade dos triângulos (terreno distante)
+    this.imgMaxZ = Math.min(IMAGERY[this.imgSrc].maxZ, this.maxZ);
+  }
+  setImagery(src) { this.imgSrc = src; this.imgMaxZ = Math.min(IMAGERY[src].maxZ, this.maxZ); this.reset(); this.texs.clear(); }
+  reset() {
+    this.roots.forEach((r) => r.dispose());
+    this.roots = [];
+    for (let y = 0; y < 4; y++) for (let x = -2; x < 6; x++) this.roots.push(new Node(this, 2, x, y, null));
+  }
+  // altura do terreno (m) na posição local, usando o melhor dado carregado
+  heightAt(x, z) {
+    const f = this.frame;
+    let mx = f.localToMx(x); const my = f.localToMy(z);
+    mx = ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
+    for (let ez = ELEV_MAX_Z; ez >= 2; ez--) {
+      const n = 2 ** ez, ts = tileSize(ez);
+      const tx = Math.floor((mx + MERC_MAX) / ts), ty = Math.floor((MERC_MAX - my) / ts);
+      if (ty < 0 || ty >= n) return { h: 0, ok: false };
+      const e = this.elev.get(ez, tx, ty);
+      if (e && e.data) {
+        const px = ((mx + MERC_MAX) / ts - tx) * 256 - 0.5, py = ((MERC_MAX - my) / ts - ty) * 256 - 0.5;
+        return { h: Math.max(sampleBilinear(e.data, px, py), 0), ok: true, z: ez, water: sampleBilinear(e.data, px, py) <= 0 };
+      }
+    }
+    return { h: 0, ok: false };
+  }
+  // pede o relevo mais detalhado (zoom 13) do ponto, mesmo que nenhum tile de terreno o esteja usando ainda
+  needElev(x, z) {
+    const f = this.frame; let mx = f.localToMx(x); const my = f.localToMy(z);
+    mx = ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
+    const ts = tileSize(ELEV_MAX_Z);
+    this.elev.request(ELEV_MAX_Z, Math.floor((mx + MERC_MAX) / ts), Math.floor((MERC_MAX - my) / ts), 1);
+  }
+  // o relevo detalhado (zoom 13) do ponto já chegou (ou o servidor não tem)? Se não, pede e responde falso
+  elevReady(x, z) {
+    const f = this.frame; let mx = f.localToMx(x); const my = f.localToMy(z);
+    mx = ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
+    const ts = tileSize(ELEV_MAX_Z), tx = Math.floor((mx + MERC_MAX) / ts), ty = Math.floor((MERC_MAX - my) / ts);
+    if (ty < 0 || ty >= 2 ** ELEV_MAX_Z) return true;
+    const e = this.elev.map.get(this.elev.key(ELEV_MAX_Z, tx, ty));
+    if (e && (e.data || e.state === 'fail')) return true;
+    this.elev.request(ELEV_MAX_Z, tx, ty, 1);
+    return false;
+  }
+  // copa na foto de satélite no ponto (2 copa, 1 verde claro, 0 outra coisa) ou -1 se a foto do lugar não carregou
+  canopyAt(x, z) { const c = this.colorAt(x, z); return c ? canopy(c[0], c[1], c[2]) : -1; }
+  // cor média da imagem de satélite (sRGB 0-255) na posição local, ou null
+  colorAt(x, z) {
+    const f = this.frame;
+    let mx = f.localToMx(x); const my = f.localToMy(z);
+    let n = this._colNode;
+    if (!n || n.dead || mx < n.minX || mx >= n.minX + n.size || my > n.maxY || my <= n.maxY - n.size || !n.tex || !n.tex.pixels) {
+      n = null;
+      for (const r of this.roots) if (mx >= r.minX && mx < r.minX + r.size && my <= r.maxY && my > r.maxY - r.size) { n = r; break; }
+      while (n && n.z < TREE_Z && n.children) { const i = (mx >= n.minX + n.size / 2 ? 1 : 0) + (my <= n.maxY - n.size / 2 ? 2 : 0); n = n.children[i]; }
+      if (!n || n.z !== TREE_Z || !n.tex || !n.tex.pixels) return null;
+      this._colNode = n;
+    }
+    const it = n.imgTile(), ss = 256 / it.s;
+    const px = Math.min(255, Math.floor((n.wx - it.x * it.s) * ss + ((mx - n.minX) / n.size) * ss));
+    const py = Math.min(255, Math.floor((n.y - it.y * it.s) * ss + ((n.maxY - my) / n.size) * ss));
+    const o = (py * 256 + px) * 4, p = n.tex.pixels;
+    return [p[o], p[o + 1], p[o + 2]];
+  }
+  update(camera, C, camAlt, maxDist) {
+    const f = ++this.frameNo;
+    this.schedE.update(f); this.schedI.update(f);
+    camera.updateMatrixWorld();
+    this.tmpM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.tmpM);
+    for (const n of this.rendered) if (n.mesh) n.mesh.visible = false;
+    this.rendered.length = 0;
+    this.oceanStep();
+    this.C = C; this.camAlt = camAlt; this.maxDist = maxDist;
+    for (const r of this.roots) this.select(r);
+    const k = this.frame.k;
+    for (const n of this.rendered) {
+      const u = n.mesh.material.uniforms;
+      u.uTileRel.value.set(this.frame.mercToLocalX(n.minX) - C.x, this.frame.mercToLocalZ(n.maxY) - C.z);
+      u.uTileSize.value = n.size * k;
+      const dx = (n.minX * k) % 64, dz = (-n.maxY * k) % 64; u.uDetOff.value.set(dx < 0 ? dx + 64 : dx, dz < 0 ? dz + 64 : dz);
+      n.mesh.visible = true;
+    }
+    if (this.treesOn) this.updateTrees(C);
+    if (f % 60 === 0) { this.prune(); this.texs.gc(); }
+  }
+  nodeDist(n) {
+    const k = this.frame.k, C = this.C;
+    const x0 = this.frame.mercToLocalX(n.minX) - C.x, z0 = this.frame.mercToLocalZ(n.maxY) - C.z, s = n.size * k;
+    const dx = Math.max(x0 - 0, 0, 0 - (x0 + s)), dz = Math.max(z0 - 0, 0, 0 - (z0 + s));
+    const dp = Math.hypot(dx, dz);
+    const dh = this.camAlt - clamp(this.camAlt, n.minH, n.maxH);
+    n._dp = dp; n._d = Math.hypot(dp, dh); n._cx = x0 + s / 2; n._cz = z0 + s / 2; n._s = s;
+    return n._d;
+  }
+  visible(n) {
+    const cd = Math.hypot(n._cx, n._cz);
+    const th = cd / RE;
+    if (th > 1.4) return false;
+    const r = Math.max(cd, 1);
+    const mh = (n.minH + n.maxH) / 2;
+    const cy = mh * Math.cos(th) - RE * (1 - Math.cos(th));
+    const scale = (RE + mh) * Math.sin(th) / r;
+    this.sph.center.set(n._cx * scale, cy, n._cz * scale);
+    this.sph.radius = n._s * 0.75 + (n.maxH - n.minH) * 0.5 + (n._s * n._s) / (4 * RE) + n._s * th * 0.5 + 50;
+    return this.frustum.intersectsSphere(this.sph);
+  }
+  select(n) {
+    n.lastUsed = this.frameNo;
+    const d = this.nodeDist(n);
+    if (n._dp > this.maxDist) return;
+    if (n.z <= 3 && n._dp > Math.PI * RE * 0.6) return;
+    const vis = this.visible(n);
+    const prio = this.prio(n, vis);
+    if (!n.ready) { n.request(prio); return; }
+    if (n.btex) n.upgradeTex(prio);
+    const want = n.z < this.maxZ && d < n._s * this.splitF && (vis || d < n._s * 0.9) && n.z < 20;
+    if (want) {
+      const ch = n.ensureChildren();
+      let all = true;
+      for (const c of ch) {
+        c.lastUsed = this.frameNo;
+        if (!c.ready) {
+          this.nodeDist(c);
+          if (c._dp > this.maxDist) continue;
+          c.request(this.prio(c, true)); if (!c.ready) all = false;
+        }
+      }
+      if (all) { for (const c of ch) this.select(c); return; }
+      // enquanto os filhos carregam, já pede os níveis mais finos que serão necessários
+      for (const c of ch) this.prefetch(c, 0);
+    }
+    if (vis) this.rendered.push(n);
+  }
+  prio(n, vis) { return n.z + (4 * n._d) / (n._s * this.splitF) + (vis ? 0 : 8); }
+  // tile ainda não carregado: estima a faixa de altitude pelo relevo já conhecido (evita pedir detalhe demais)
+  estimate(c) {
+    if (c.ready || c._est) return;
+    const g = this.heightAt(this.frame.mercToLocalX(c.minX + c.size / 2), this.frame.mercToLocalZ(c.maxY - c.size / 2));
+    if (!g.ok) return;
+    const r = c.size * this.frame.k * 0.35;
+    c.minH = g.h - r; c.maxH = g.h + r; c._est = g.z >= Math.min(c.z - 3, 12);
+  }
+  prefetch(n, depth) {
+    if (n.z >= this.maxZ || depth > 8) return;
+    this.nodeDist(n);
+    if (n._dp > this.maxDist || n._d >= n._s * this.splitF) return;
+    const vis = this.visible(n);
+    if (!vis && n._d >= n._s * 0.9) return;
+    for (const c of n.ensureChildren()) {
+      c.lastUsed = this.frameNo;
+      this.estimate(c);
+      this.nodeDist(c);
+      if (c._dp > this.maxDist) continue;
+      if (!c.ready) c.request(this.prio(c, vis));
+      this.prefetch(c, depth + 1);
+    }
+  }
+  prune() {
+    const old = this.frameNo - 90;
+    const walk = (n) => {
+      if (!n.children) return;
+      if (n.children.every((c) => c.lastUsed < old)) { n.children.forEach((c) => c.dispose()); n.children = null; return; }
+      n.children.forEach(walk);
+    };
+    this.roots.forEach(walk);
+  }
+  // árvores da natureza nos tiles z16 próximos (mata, parque, arbustos); construídas aos poucos, os mais perto primeiro
+  updateTrees(C) {
+    for (const s of this.treeOn) s.on = false;
+    this.treeOn.length = 0; const Q = this.treeQueue; Q.length = 0;
+    if (!this.trees) return;
+    const walk = (n) => {
+      if (!n || n.z > TREE_Z || n.lastUsed !== this.frameNo) return;
+      if (n.z === TREE_Z) {
+        if (!n.ready) return;
+        this.nodeDist(n);
+        if (n._d > this.treeDist) return;
+        for (const s of [n.treeSet, n.oldSet]) if (s) { s.on = true; this.treeOn.push(s); }
+        if (!n.treesDone) Q.push(n);
+        return;
+      }
+      if (n.children) n.children.forEach(walk);
+    };
+    this.roots.forEach(walk);
+    if (!Q.length) return;
+    Q.sort((a, b) => a._d - b._d);
+    const t0 = performance.now();
+    for (const n of Q) { this.treeStep(n, t0); if (performance.now() - t0 > this.treeMs) break; }
+  }
+  // tira as árvores do tile (e o conjunto antigo que ainda aparecia enquanto o novo era montado)
+  dropTrees(n, onlyOld) {
+    if (n.oldSet) { this.trees?.removeSet(n.oldSet); n.oldSet = null; }
+    if (n.oldPg) { this.physics?.removeGroup(n.oldPg); n.oldPg = null; }
+    if (onlyOld) return;
+    if (n.treeSet) { this.trees?.removeSet(n.treeSet); n.treeSet = null; }
+    if (n.treePg) { this.physics?.removeGroup(n.treePg); n.treePg = null; }
+    n.tJob = null;
+  }
+  // o mapa (ruas, casas, mata, parques) chegou nessa área: refaz as árvores — as atuais continuam até as novas ficarem prontas
+  refreshTrees(x0, z0, size) {
+    const f = this.frame;
+    const walk = (n) => {
+      if (n.z > TREE_Z) return;
+      const nx = f.mercToLocalX(n.minX), nz = f.mercToLocalZ(n.maxY), ns = n.size * f.k;
+      if (nx > x0 + size || nz > z0 + size || nx + ns < x0 || nz + ns < z0) return;
+      if (n.z === TREE_Z) {
+        if (n.treeSet) {
+          if (n.oldSet) { this.trees?.removeSet(n.treeSet); this.physics?.removeGroup(n.treePg); }
+          else { n.oldSet = n.treeSet; n.oldPg = n.treePg; }
+          n.treeSet = null; n.treePg = null;
+        }
+        n.tJob = null; n.treesDone = false; return;
+      }
+      n.children?.forEach(walk);
+    };
+    this.roots.forEach(walk);
+  }
+  // Etapa 3 — onde nascem árvores: só em mata, parque e arbustos (o mapa diz o tipo do lugar e a foto de satélite
+  // diz onde está a copa); nunca em lavoura, gramado aberto, rua, calçada, água ou dentro de casa.
+  // Sem mapa do lugar (longe ou sem internet), só onde a foto mostra uma mancha de mata fechada.
+  treeStep(n, t0) {
+    const f = this.frame, tm = this.trees;
+    let J = n.tJob;
+    if (!J) {
+      if (!n.tex || !n.tex.pixels || !n.heights) { n.treesDone = true; this.dropTrees(n, true); return; } // sem foto: sem árvores
+      const it = n.imgTile(), ss = 256 / it.s, ox = Math.floor((n.wx - it.x * it.s) * ss), oy = Math.floor((n.y - it.y * it.s) * ss);
+      const ll = f.toLatLon(f.mercToLocalX(n.minX + n.size / 2), f.mercToLocalZ(n.maxY - n.size / 2));
+      const sizeL = n.size * f.k, nx = Math.max(1, Math.round(sizeL / tm.spacing(ll.lat, (n.minH + n.maxH) / 2)));
+      const S0 = Math.max(1, Math.round(ss)), mask = new Uint8Array(S0 * S0), P = n.tex.pixels;
+      let veg = 0, lum = 0;
+      for (let y = 0; y < S0; y++) for (let x = 0; x < S0; x++) { const o = (Math.min(255, oy + y) * 256 + Math.min(255, ox + x)) * 4, c = canopy(P[o], P[o + 1], P[o + 2]); mask[y * S0 + x] = c; if (c) veg++; lum += P[o] * 0.3 + P[o + 1] * 0.55 + P[o + 2] * 0.15; }
+      // lugar seco (pouco verde e chão claro: deserto, semiárido): as manchas verdes viram arbustos baixos, não mata
+      const arid = veg / (S0 * S0) < 0.06 && lum / (S0 * S0) > 100;
+      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, R: mulberry(n.wx * 7919 + n.y * 104729), list: [], items: [] };
+    }
+    const sc = f.k / J.k, ox0 = f.mercToLocalX(n.minX), oz0 = f.mercToLocalZ(n.maxY), N = J.nx * J.nx, R = J.R, M = J.mask, S0 = J.S0;
+    const at = (x, y) => M[Math.min(S0 - 1, Math.max(0, y)) * S0 + Math.min(S0 - 1, Math.max(0, x))];
+    // textura da foto em volta (desvio do brilho 5×5): copa de mata é irregular (copas e sombras), lavoura e gramado são lisos
+    const P = n.tex.pixels, ix = J.ox, iy = J.oy;
+    const rough = (px, py) => {
+      let s = 0, s2 = 0; const cx = ix + px, cy = iy + py;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const o = (Math.min(255, Math.max(0, cy + dy)) * 256 + Math.min(255, Math.max(0, cx + dx))) * 4, l = P[o] * 0.3 + P[o + 1] * 0.55 + P[o + 2] * 0.15; s += l; s2 += l * l; }
+      const m = s / 25; return Math.sqrt(Math.max(0, s2 / 25 - m * m));
+    };
+    while (J.i < N) {
+      if ((J.i & 15) === 0 && performance.now() - t0 > this.treeMs) return;
+      const gi = J.i++, u = ((gi % J.nx) + R()) / J.nx, v = (Math.floor(gi / J.nx) + R()) / J.nx, r0 = R();
+      const px = Math.min(S0 - 1, Math.floor(u * S0)), py = Math.min(S0 - 1, Math.floor(v * S0)), pc = M[py * S0 + px];
+      if (!pc) continue;
+      const wx = ox0 + u * J.sizeL * sc, wz = oz0 + v * J.sizeL * sc;
+      const cls = this.treeClass ? this.treeClass(wx, wz) : -1;
+      let kind = null;
+      if (cls === 1) { if (pc === 2 || r0 < 0.45) kind = 'mata'; }                        // mata do mapa: copa (ou verde) vira árvore
+      else if (cls === 2) { if (pc === 2 && r0 < 0.9 && rough(px, py) >= 4) kind = 'parque'; } // parque/praça/jardim: só onde a foto mostra copa
+      else if (cls === 3) { if (r0 < 0.5) kind = 'arbusto'; }                              // capoeira, cerrado ralo: arbustos e arvoretas
+      else if (cls === 5 || cls === -1) {                                                  // fora de cidade e sem tipo no mapa: mancha de mata fechada na foto
+        if (pc === 2) {
+          let c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (at(px + dx, py + dy) === 2) c++;
+          if (c >= 7 && rough(px, py) >= 5) kind = J.arid ? (r0 < 0.5 ? 'arbusto' : null) : 'mata'; // lavoura (lisa) não vira mata
+        }
+      }
+      if (!kind) continue;
+      const he = this.heightAt(wx, wz), h = he.ok ? he.h : n.heightUV(u, v); if (h < 1) continue; // altura exata do relevo (a grade do tile é grossa: em morro a árvore flutuava)
+      const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
+      if (Math.hypot(hx, hz) / (J.sizeL * 0.04) > 1.4) continue; // paredão
+      if (this.treeFilter && !this.treeFilter(wx, wz)) continue; // não nasce em rua, calçada, água nem dentro de casa
+      const t = tm.pick(J.lat, J.lon, h, kind, R), b = 0.82 + R() * 0.36; // (a neve nas copas é feita na hora, pela linha de neve)
+      t.x = u * J.sizeL; t.y = h - 0.15; t.z = v * J.sizeL; t.yaw = R() * 6.283; t.rnd = R(); t.tint = [b, b, b];
+      J.list.push(t); J.items.push(tm.trunk(t, `tree:${n.wx}/${n.y}:${gi}`));
+    }
+    // pronto: o conjunto novo entra e o antigo sai no mesmo quadro (sem piscar)
+    this.dropTrees(n, true);
+    n.treeSet = tm.addSet(n.minX, n.maxY, J.k, J.list);
+    if (n.treeSet) { n.treeSet.on = true; this.treeOn.push(n.treeSet); }
+    if (this.physics && J.items.length) n.treePg = this.physics.addGroup(n.minX, n.maxY, J.k, J.sizeL, J.items);
+    n.tJob = null; n.treesDone = true;
+  }
+  get loading() { return this.schedE.pending + this.schedI.pending; }
+}
