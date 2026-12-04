@@ -96,6 +96,7 @@ const G = {
   uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uSouth: { value: 0 }, // lua no céu (posição real; a fase sai da luz do sol)
   uCirrus: { value: 0 }, uCloudOff: { value: new THREE.Vector2() }, // cirros (véus altos) e quanto o vento levou as nuvens (m)
   uWindS: { value: 3 }, uWet: { value: 0 }, // vento do lugar (m/s) e chão molhado de chuva (0–1)
+  uFrozen: { value: 0 }, // lagos e rios congelados (0–1): a água do mapa e o chão-água do relevo
 };
 const nightLights = new NightLights(G);
 const NIGHT = { moon: [0.030, 0.042, 0.080] }; // luar (luz ambiente da noite)

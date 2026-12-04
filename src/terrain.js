@@ -147,8 +147,8 @@ ${ATMO_GLSL}
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
 uniform float uFlat; uniform vec2 uFlatD;
-uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS;
-varying vec2 vOcn; // mapa de ruas: x = é mar, y = é areia de praia (0 onde o mapa não chegou)
+uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen;
+varying vec2 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou)
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 // Etapa 2 — chão de perto com cores lisas por tipo. O tipo sai da cor da foto de satélite (suavizada):
@@ -236,7 +236,8 @@ void main(){
   // onde o mapa de ruas diz o que é, ele manda: água turva da baía (verde-marrom na foto) continua sendo mar
   // (a cor da foto confundia com areia ou asfalto e, molhada de chuva, ficava preta) e a areia da praia é chão.
   // Só no miolo (os vértices em volta todos de acordo); na beira, entre um vértice e outro, decide como antes
-  if (vOcn.x > 0.98) water = true; else if (vOcn.y > 0.98) water = false;
+  // lago e rio: a margem fica no meio do caminho (0,5), senão ela sai em degraus de 19 m (os pixels do relevo)
+  if (vOcn.x > 0.98) water = true; else if (vOcn.y > 0.98) water = false; else if (vOcn.y < -0.5) water = true;
   if (water && uHasTex > 0.5) {
     // cor da água = média da foto em volta (~8 pixels) com teto de brilho: barcos, espuma e reflexo do sol na foto
     // viravam manchas brancas e quadradas no mar; a cor geral (baía turva, mar limpo, rio barrento) continua
@@ -319,6 +320,8 @@ void main(){
     vec3 R = reflect(-V, wn);
     float sd = max(dot(R, uSunDir), 0.0);
     col = mix(body, uAmbient * 1.3 + ts * 0.05, fres * 0.8) + ts * SUNK * (pow(sd, 300.0) * 50.0 + pow(sd, 22.0) * 0.5) * (1.0 - uOvercast);
+    // lago e rio congelados: gelo, como a água desenhada pelo mapa por cima (o mar não congela)
+    col = mix(col, vec3(0.55, 0.6, 0.66) * light + uAmbient * 0.2, uFrozen * smoothstep(-0.3, -0.7, vOcn.y));
   }
   col = col * vT + vAerial + uMoon * 0.7 * (vec3(1.0) - vT); // à noite a distância some no céu de luar, não no preto
   gl_FragColor = vec4(col, uFade);
@@ -389,7 +392,27 @@ function scanFill(E, c0, cs, k, b, i0, i1, j0, j1, span) {
     }
   }
 }
-const OM = new Uint8Array(65536), OD = new Float32Array(65536), OO = new Float32Array(65536); // rascunho (sem lixo para o GC)
+const OM = new Uint8Array(65536), OD = new Float32Array(65536), OO = new Float32Array(65536), OW = new Float32Array(65536); // rascunho (sem lixo para o GC)
+// lagos e rios (água doce): os triângulos da superfície da água desenhada pelo mundo (world.js), em metros Mercator
+// com a altura de cada vértice. Marca 8 em m e, em OW, a altura que o fundo não pode passar (0,5 m abaixo da água)
+function waterMask(W, mx0, my0, px, m) {
+  const t = W.tris, ox = W.bx - mx0, oy = my0 - W.by; // tris: Float32 relativo ao canto do tile (bx, by)
+  for (let q = 0; q < t.length; q += 9) {
+    const ax = (ox + t[q]) / px - 0.5, ay = (oy - t[q + 1]) / px - 0.5, bx = (ox + t[q + 3]) / px - 0.5, by = (oy - t[q + 4]) / px - 0.5, cx = (ox + t[q + 6]) / px - 0.5, cy = (oy - t[q + 7]) / px - 0.5;
+    const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), i1 = Math.min(255, Math.floor(Math.max(ax, bx, cx)));
+    const j0 = Math.max(0, Math.ceil(Math.min(ay, by, cy))), j1 = Math.min(255, Math.floor(Math.max(ay, by, cy)));
+    if (i0 > i1 || j0 > j1) continue;
+    const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Math.abs(det) < 1e-9) continue;
+    const ha = t[q + 2], hb = t[q + 5], hc = t[q + 8];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const wb = ((i - ax) * (cy - ay) - (cx - ax) * (j - ay)) / det, wc = ((bx - ax) * (j - ay) - (i - ax) * (by - ay)) / det, wa = 1 - wb - wc;
+      if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
+      const k = j * 256 + i, h = wa * ha + wb * hb + wc * hc - 0.5;
+      if (m[k] !== 2) m[k] = 8;
+      if (h < OW[k]) OW[k] = h;
+    }
+  }
+}
 const edgesOf = (polys) => {
   const E = [];
   for (const rings of polys) for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) if (r[a][1] !== r[b][1]) E.push(r[a][0], r[a][1], r[b][0], r[b][1]);
@@ -597,7 +620,7 @@ class Node {
       const k = j * (N + 1) + i, fx = clamp(ox + (i / N) * sub - 0.5, 0, 255), fy = clamp(oy + (j / N) * sub - 0.5, 0, 255);
       const i0 = Math.min(Math.floor(fx), 254), j0 = Math.min(Math.floor(fy), 254), tx = fx - i0, ty = fy - j0, o = j0 * 256 + i0;
       const w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], q = [SM[o], SM[o + 1], SM[o + 256], SM[o + 257]];
-      for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 2] += w[a]; else if (q[a] === 2) ocn[k * 2 + 1] += w[a]; }
+      for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 2] += w[a]; else if (q[a] === 2) ocn[k * 2 + 1] += w[a]; else if (q[a] === 3) { ocn[k * 2] += w[a]; ocn[k * 2 + 1] -= w[a]; } }
     }
     const skirt = Math.max(this.size * tm.frame.k * 0.02, 5, mx - mn); // a borda desce o desnível inteiro do pedaço: fecha as frestas nos paredões
     const edges = [(k) => [k, 0], (k) => [k, N], (k) => [0, k], (k) => [N, k]];
@@ -700,7 +723,7 @@ export class Terrain {
     this.frameNo = 0; this.built = 0; this.rendered = [];
     this.roots = [];
     // mar falso: polígonos de oceano do mapa de ruas por tile vetorial, tiles de altitude a refazer e malhas a refazer
-    this.oceans = new Map(); this.oceanQ = new Set(); this.oceanDirty = new Map();
+    this.oceans = new Map(); this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map();
     this.elev.after = (e) => { this.oceanFix(e); };
     this.reset();
   }
@@ -725,17 +748,44 @@ export class Terrain {
       if (z >= 13 && e.z === ELEV_MAX_Z) this.oceanFix(e); else this.oceanQ.add(e);
     }
   }
+  // lagos e rios de um tile do mapa de ruas (key): tris = superfície da água [mx - bx, my - by, altura]×3 por triângulo
+  // (metros Mercator a partir do canto bx, by); info = o que o mundo quer de volta ao remontar o tile (waterOf). Onde o relevo de satélite é irregular, o
+  // chão ficava por cima da água do lago e aparecia a foto escura do lago como se fosse chão (Pampulha preta, Rio Negro
+  // com manchas): o fundo desce até 0,5 m abaixo da água e o terreno ali é desenhado como água.
+  addWater(key, bx, by, tris, info) {
+    const W0 = this.waters.get(key);
+    if (W0) { this.waters.delete(key); this.waters.set(key, W0); if (W0.info?.good || !info?.good) return; this.waters.delete(key); }
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let q = 0; q < tris.length; q += 3) { const x = bx + tris[q], y = by + tris[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (!(x1 >= x0)) return;
+    const W = { tris, bx, by, info, x0, x1, y0, y1 };
+    this.waters.set(key, W);
+    for (const [k, Q] of this.waters) { if (this.waters.size <= 200) break; this.waters.delete(k); this.waterTiles(Q, false); } // os mais antigos saem (e o fundo volta)
+    this.waterTiles(W, true);
+  }
+  waterOf(key) { return this.waters.get(key)?.info || null; }
+  // tiles de altitude carregados sob a água W: o de detalhe (zoom 13) é refeito já, os outros entram na fila
+  waterTiles(W, now) {
+    for (const e of this.elev.map.values()) {
+      if (!e.data || e.z < OCEAN_MIN_Z) continue;
+      const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT;
+      if (W.x0 > mx0 + tsT || W.x1 < mx0 || W.y0 > my0 || W.y1 < my0 - tsT) continue;
+      if (now && e.z === ELEV_MAX_Z) this.oceanFix(e); else this.oceanQ.add(e);
+    }
+  }
   // aplica no tile de altitude todos os polígonos de oceano (e praias) que o cobrem; guarda os valores originais para
   // poder refazer quando chega um polígono melhor. Marca as malhas que precisam ser refeitas.
   oceanFix(e) {
-    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !e.oIdx && !e.sea)) return;
+    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !e.oIdx && !e.sea)) return;
     const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT, px = tsT / 256;
-    const list = [];
+    const list = [], wlist = [];
     for (const P of this.oceans.values()) if (P.mx0 < mx0 + tsT && mx0 < P.mx0 + P.ts && P.my1 - P.ts < my0 && my0 - tsT < P.my1) list.push(P);
-    if (!list.length && !e.oIdx && !e.sea) return;
+    for (const W of this.waters.values()) if (W.x0 <= mx0 + tsT && W.x1 >= mx0 && W.y0 <= my0 && W.y1 >= my0 - tsT) wlist.push(W);
+    if (!list.length && !wlist.length && !e.oIdx && !e.sea) return;
     list.sort((a, b) => a.z - b.z); // visão geral primeiro; o detalhe sobrescreve
     const m = OM; m.fill(0);
     for (const P of list) oceanMask(P, mx0, my0, px, m);
+    if (wlist.length) { OW.fill(Infinity); for (const W of wlist) waterMask(W, mx0, my0, px, m); }
     const d = e.data, old = OO; old.set(d);
     if (e.oIdx) for (let q = 0; q < e.oIdx.length; q++) d[e.oIdx[q]] = e.oVal[q]; // volta ao original
     // praia: rampa suave a partir da água (~3,5%), só a até 300 m do mar (praia de lago e deserto ficam como estão).
@@ -771,18 +821,27 @@ export class Terrain {
     }
     const idx = [], val = [];
     for (let k = 0; k < 65536; k++) {
-      const mk = m[k]; if (mk !== 2 && mk !== 4) continue;
+      const mk = m[k]; if (mk !== 2 && mk !== 4 && mk !== 8) continue;
       const v = d[k];
       let nv = v;
       if (mk === 2) { if (v > -1) nv = -1; }
+      else if (mk === 8) {
+        // só o miolo (os 8 vizinhos também água): a beira não muda, e a rua ou casa da margem continua no chão
+        const i = k & 255, j = k >> 8; let inner = true;
+        for (let dj = -1; dj <= 1 && inner; dj++) for (let di = -1; di <= 1; di++) {
+          const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii > 255 || jj > 255) continue;
+          const q = m[jj * 256 + ii]; if (q !== 8 && q !== 2) { inner = false; break; }
+        }
+        if (inner && OW[k] < v) nv = Math.max(OW[k], v - 8); // no máximo 8 m: se a água calculada errar feio, o chão fica e é desenhado como água
+      }
       else { const dm = D[k] * pm; if (dm <= 300) nv = Math.min(v, 0.6 + 0.035 * dm); }
       if (nv !== v) { idx.push(k); val.push(v); d[k] = nv; }
     }
     e.oIdx = idx.length ? Int32Array.from(idx) : null; e.oVal = idx.length ? Float32Array.from(val) : null;
-    // mapa de mar (1) e areia (2) para o desenho: a malha põe tudo abaixo de zero em 0, então a altura sozinha não
+    // mapa de mar (1), areia (2) e lago ou rio (3) para o desenho: a malha põe tudo abaixo de zero em 0, então a altura sozinha não
     // separa mar de baixada, e a cor da foto erra na água turva
     const prevS = e.sea; let S = null;
-    for (let k = 0; k < 65536; k++) { const mk = m[k]; if (mk === 2 || mk === 4) { if (!S) S = new Uint8Array(65536); S[k] = mk === 2 ? 1 : 2; } }
+    for (let k = 0; k < 65536; k++) { const mk = m[k]; if (mk === 2 || mk === 4 || mk === 8) { if (!S) S = new Uint8Array(65536); S[k] = mk === 4 ? 2 : mk === 8 ? 3 : 1; } }
     e.sea = S;
     let bx0 = 256, by0 = 256, bx1 = -1, by1 = -1;
     for (let k = 0; k < 65536; k++) if (d[k] !== old[k] || (S ? S[k] : 0) !== (prevS ? prevS[k] : 0)) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }

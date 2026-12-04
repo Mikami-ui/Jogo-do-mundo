@@ -31,12 +31,16 @@ const WEIGHT = { landmark: 6, city: 7, town: 4.5, peak: 3.2, village: 3, suburb:
 const WATER_VERT = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_vertex>
-varying vec3 vRel; varying vec2 vP;
+${ATMO_GLSL}
+varying vec3 vRel; varying vec2 vP; varying vec3 vAerial; varying vec3 vT;
 uniform float uCamAltW;
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vRel = wp.xyz - vec3(0.0, uCamAltW, 0.0);
   vP = position.xz;
+  // névoa da distância (chuva, neblina, fim de tarde) igual à do chão em volta: sem ela o lago ficava um buraco escuro
+  float L = max(length(vRel), 0.01); vec3 T;
+  vAerial = aerial(uCamAltW, wp.y, L, dot(vRel / L, uSunDir), uSunDir.y, T); vT = T;
   gl_Position = projectionMatrix * viewMatrix * wp;
   #include <logdepthbuf_vertex>
 }`;
@@ -45,7 +49,7 @@ const WATER_FRAG = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
 uniform float uTime; uniform vec3 uMoon; uniform float uFrozen; uniform float uWindS;
-varying vec3 vRel; varying vec2 vP;
+varying vec3 vRel; varying vec2 vP; varying vec3 vAerial; varying vec3 vT;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -64,6 +68,7 @@ void main(){
   vec3 R = reflect(-V, n);
   float sd = max(dot(R, uSunDir), 0.0);
   vec3 col = mix(deep, skyc, fres*(1.0 - 0.7*uFrozen)) + ts*SUNK*(pow(sd, 400.0)*40.0 + pow(sd, 30.0)*0.35)*(1.0 - uOvercast)*(1.0 - 0.8*uFrozen);
+  col = col * vT + vAerial + uMoon * 0.7 * (vec3(1.0) - vT);
   gl_FragColor = vec4(col, mix(0.78, 0.96, fres));
 }`;
 
@@ -117,7 +122,7 @@ export class World {
     this.exclude = []; this.sites = []; this.extraLabels = [];
     this.wMat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
-      uniforms: { ...G, uCamAltW: G.uCamAlt, uFrozen: { value: 0 } } });
+      uniforms: { ...G, uCamAltW: G.uCamAlt, uFrozen: G.uFrozen || { value: 0 } } });
     // rótulos em DOM
     this.labelEl = document.getElementById('labels');
     this.pool = [];
@@ -246,11 +251,12 @@ export class World {
     // as ruas da beira do tile passam um pouco para o vizinho: o relevo detalhado de lá também tem que ter chegado,
     // senão esse pedaço de rua pega a altura grosseira (até ~20 m errada nos morros) e fica de pé como um paredão.
     // Se demorar demais (servidor fora), monta assim mesmo
+    let elevOk = true;
     if (T.elevReady) {
-      const mg = sizeL * 0.06; let ok = true;
-      for (const [px, pz] of [[-mg, -mg], [sizeL + mg, -mg], [-mg, sizeL + mg], [sizeL + mg, sizeL + mg]]) if (!T.elevReady(ax + px, az + pz)) ok = false;
+      const mg = sizeL * 0.06;
+      for (const [px, pz] of [[-mg, -mg], [sizeL + mg, -mg], [-mg, sizeL + mg], [sizeL + mg, sizeL + mg]]) if (!T.elevReady(ax + px, az + pz)) elevOk = false;
       const now = performance.now();
-      if (!ok && now - (c.elevT ||= now) < 20000) return false;
+      if (!elevOk && now - (c.elevT ||= now) < 20000) return false;
     }
     c.k = k;
     const H = (x, z) => T.heightAt(ax + x, az + z).h;
@@ -297,6 +303,10 @@ export class World {
     // ---- água: lagos, rios, canais ----
     const wpos = [];
     const W = c.layers.water;
+    // a altura da água deste tile é calculada uma vez só e guardada com o relevo (terrain.addWater): o fundo do lago
+    // desce para baixo dela, e recalcular depois em cima do fundo rebaixado afundaria o lago a cada volta ao lugar
+    const wkey = c.z + '/' + c.x + '/' + c.y, wold = T.waterOf?.(wkey), wlv = [], wys = [];
+    const reuse = !!(wold && (wold.good || !elevOk));
     if (W) {
       const s = sizeL / W.extent;
       for (const ft of W.features) {
@@ -309,7 +319,27 @@ export class World {
           if (!ocean) try { tris = THREE.ShapeUtils.triangulateShape(rings[0].map((p) => new THREE.Vector2(p[0], p[1])), rings.slice(1).map((r) => r.map((p) => new THREE.Vector2(p[0], p[1])))); } catch (e) { /* ignora */ }
           const lake = ft.props.class !== 'river' && !ocean;
           let lvl = Infinity;
-          if (lake) for (const p of rings[0]) lvl = Math.min(lvl, H(p[0], p[1]));
+          if (lake) {
+            if (reuse && wlv.length < wold.lv.length) lvl = wold.lv[wlv.length];
+            else {
+              for (const p of rings[0]) lvl = Math.min(lvl, H(p[0], p[1]));
+              // represa: o ponto mais baixo da margem pode ser o pé da barragem (20–90 m abaixo da água em Pampulha e
+              // Itaipu). O relevo de satélite é plano sobre lago grande: o nível não fica muito abaixo do miolo dele
+              const inner = [];
+              let A = 0; const cum = [];
+              for (const tr of tris) { const a = flat[tr[0]], b = flat[tr[1]], d = flat[tr[2]]; if (a && b && d) A += Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1])) / 2; cum.push(A); }
+              const ns = A > 0 ? Math.min(160, Math.max(8, Math.ceil(A / 900))) : 0;
+              for (let i = 0; i < ns; i++) {
+                const t = ((i + 0.5) / ns) * A; let lo = 0, hi = cum.length - 1;
+                while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < t) lo = mid + 1; else hi = mid; }
+                const tr = tris[lo], a = flat[tr[0]], b = flat[tr[1]], d = flat[tr[2]]; if (!a || !b || !d) continue;
+                let u = (i * 0.618034 + 0.31) % 1, v = (i * 0.414214 + 0.17) % 1; if (u + v > 1) { u = 1 - u; v = 1 - v; }
+                inner.push(H(a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v, a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * v));
+              }
+              if (inner.length >= 8) { inner.sort((p, q) => p - q); lvl = Math.max(lvl, inner[Math.floor(inner.length * 0.1)] - 1); }
+            }
+            wlv.push(lvl);
+          }
           let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
           for (const p of rings[0]) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
           (c.waterPolys ||= []).push({ x0, x1, z0, z1, rings, level: lake ? lvl + 0.7 : null, ocean });
@@ -319,13 +349,19 @@ export class World {
           const wl = (p) => { let v = lvlAt.get(p); if (v == null) { v = H(p[0], p[1]); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; for (const d of [15, 35, 60]) v = Math.min(v, H(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d)); } lvlAt.set(p, v); } return v; };
           for (const tr of tris) {
             const q = tr.map((ii) => flat[ii]); if (q.some((p) => !p)) continue;
-            let ys = lake ? q.map(() => lvl + 0.7) : q.map((p) => wl(p) + 0.3);
-            if (Math.max(...ys) - Math.min(...ys) > 6) { const m = Math.min(...ys); ys = ys.map(() => m); }
+            let ys;
+            if (reuse && wys.length + 3 <= wold.ys.length) ys = [wold.ys[wys.length], wold.ys[wys.length + 1], wold.ys[wys.length + 2]];
+            else {
+              ys = lake ? q.map(() => lvl + 0.7) : q.map((p) => wl(p) + 0.3);
+              if (Math.max(...ys) - Math.min(...ys) > 6) { const m = Math.min(...ys); ys = ys.map(() => m); }
+            }
+            wys.push(ys[0], ys[1], ys[2]);
             q.forEach((p, i) => wpos.push(p[0], ys[i], p[1]));
           }
         }
       }
     }
+    const wpolyN = wpos.length; // até aqui: lagos e rios largos (polígonos); depois, os rios e córregos em linha
     const WW = c.layers.waterway, wline = [];
     if (WW) {
       const s = sizeL / WW.extent;
@@ -546,6 +582,12 @@ export class World {
       }
     }
     if (items.length && this.physics) c.pgroups.push(this.physics.addGroup(c.amx, c.amy, k, sizeL, items));
+    // lagos e rios largos entram no relevo (depois das ruas: elas continuam assentadas como sempre foram)
+    if (T.addWater && wpolyN) {
+      const n = 2 ** c.z, mxb = -MERC_MAX + (((c.x % n) + n) % n) * ts, myb = MERC_MAX - c.y * ts, tri = new Float32Array(wpolyN);
+      for (let i = 0; i < wpolyN; i += 3) { tri[i] = wpos[i] / k; tri[i + 1] = -wpos[i + 2] / k; tri[i + 2] = wpos[i + 1]; }
+      T.addWater(wkey, mxb, myb, tri, { good: elevOk, lv: wlv, ys: Float32Array.from(wys) });
+    }
     // água (rios e canais) não é desenhada sobre rua nem calçada: em mapas, o canal às vezes invade a pista
     const onRoad = (x, z) => c.roadGrid && c.roadGrid.size && this.roadDist(c, x, z) < SW + 0.3;
     const clip = (arr, strict) => {
