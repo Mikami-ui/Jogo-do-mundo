@@ -94,6 +94,7 @@ const VERT = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 ${ATMO_GLSL}
 uniform vec2 uTileRel; uniform float uTileSize; uniform vec3 uMerc; uniform vec2 uCamLL; uniform vec2 uNoiseOff; uniform vec2 uDetOff; uniform mat4 uShadowMatrix;
+attribute vec2 aOcn; varying vec2 vOcn;
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 void main(){
@@ -125,7 +126,7 @@ void main(){
   vUp = vec3(dir.x*s, c, dir.y*s);
   vSunMu = dot(vUp, uSunDir);
   vSlope = normal.y;
-  vH = h; vUv = position.xz; vNoise = uNoiseOff + position.xz*uTileSize;
+  vH = h; vUv = position.xz; vNoise = uNoiseOff + position.xz*uTileSize; vOcn = aOcn;
   vShadow = uShadowMatrix * vec4(wp, 1.0);
   vDet = uDetOff + position.xz*uTileSize; // coordenada pequena (0–64 m + tile), presa ao mundo: não perde precisão
   vec3 rel = wp - vec3(0.0, uCamAlt, 0.0);
@@ -147,6 +148,7 @@ uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap;
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
 uniform float uFlat; uniform vec2 uFlatD;
 uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS;
+varying vec2 vOcn; // mapa de ruas: x = é mar, y = é areia de praia (0 onde o mapa não chegou)
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 // Etapa 2 — chão de perto com cores lisas por tipo. O tipo sai da cor da foto de satélite (suavizada):
@@ -231,7 +233,16 @@ void main(){
   if (water && uHasTex > 0.5 && raw.r > raw.b * 1.12 && rlum > 0.16) water = false;
   // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água
   else if (!water && uHasTex > 0.5 && vH < 12.0 && raw.b > raw.r * 2.2 && raw.b > raw.g * 0.85 && rlum < 0.22) water = true;
-  if (water && uHasTex > 0.5) { alb = raw; lum = rlum; }
+  // onde o mapa de ruas diz o que é, ele manda: água turva da baía (verde-marrom na foto) continua sendo mar
+  // (a cor da foto confundia com areia ou asfalto e, molhada de chuva, ficava preta) e a areia da praia é chão.
+  // Só no miolo (os vértices em volta todos de acordo); na beira, entre um vértice e outro, decide como antes
+  if (vOcn.x > 0.98) water = true; else if (vOcn.y > 0.98) water = false;
+  if (water && uHasTex > 0.5) {
+    // cor da água = média da foto em volta (~8 pixels) com teto de brilho: barcos, espuma e reflexo do sol na foto
+    // viravam manchas brancas e quadradas no mar; a cor geral (baía turva, mar limpo, rio barrento) continua
+    alb = textureLod(uTex, tuv, max(tlod, 3.0)).rgb; lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+    if (lum > 0.13) { alb *= 0.13 / lum; lum = 0.13; }
+  } else if (water) { alb = vec3(0.02, 0.05, 0.065); lum = 0.045; } // sem foto (ainda carregando ou o servidor não tem): cor de mar, não de pedra
   if (!water) {
     float green = clamp((alb.g - max(alb.r, alb.b)) * 12.0, 0.0, 1.0);
     // outono: folhas mudam de cor
@@ -503,6 +514,7 @@ class Node {
     this.children = null; this.mesh = null; this.ready = false; this.lastUsed = 0;
     this.imgZ = Math.min(z, tm.imgMaxZ);
     this.tex = null; this.treeSet = null; this.treePg = null; this.oldSet = null; this.oldPg = null; this.tJob = null; this.treesDone = false; this.heights = null;
+    this.btex = null; this.bz = 0; this.waitT = 0; // foto emprestada de um ancestral enquanto a própria não chega
   }
   get ez() { return Math.min(Math.max(this.z - 2, 0), ELEV_MAX_Z); }
   elevTile() { const ez = this.ez, s = 2 ** (this.z - ez); return { z: ez, x: Math.floor(this.wx / s), y: Math.floor(this.y / s), s }; }
@@ -522,6 +534,38 @@ class Node {
       tm.texs.release(this.tex); this.imgZ--; this.tex = null; return;
     }
     if (ee.state === 'ok' && (this.tex.state === 'ok' || this.tex.state === 'fail')) this.build(ee.data, et);
+    else if (ee.state === 'ok') {
+      // a foto deste pedaço ainda não chegou (internet lenta, servidor de fotos ocupado): o relevo fino não espera por ela.
+      // Monta já com a foto de um pedaço maior (mais borrada) e troca quando a certa chegar — senão aparece o relevo
+      // grosseiro do pai, mais baixo nos morros, e as ruas (assentadas no relevo fino) ficam no ar como paredes
+      const now = performance.now();
+      if (!this.waitT) this.waitT = now;
+      else if (now - this.waitT > 400 && (this.btex || this.borrowTex())) this.build(ee.data, et);
+    }
+  }
+  // foto de um ancestral já carregada (a dele ou a que ele mesmo pegou emprestada)
+  borrowTex() {
+    for (let p = this.parent; p; p = p.parent) {
+      const e = p.tex && p.tex.state === 'ok' ? p.tex : p.btex, z = p.tex && p.tex.state === 'ok' ? p.imgZ : p.bz;
+      if (e && e.tex) { this.btex = e; this.bz = z; this.tm.texs.acquire(e); return true; }
+    }
+    return false;
+  }
+  // nó já montado com foto emprestada: continua pedindo a própria e troca quando chega (sem refazer a malha)
+  upgradeTex(prio) {
+    const tm = this.tm;
+    if (!this.tex || this.tex.state === 'idle') {
+      const it = this.imgTile();
+      const e = tm.texs.request(tm.imgSrc, it.z, it.x, it.y, prio + 0.5, this.z === TREE_Z);
+      if (!this.tex) { this.tex = e; tm.texs.acquire(e); }
+    }
+    if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) { tm.texs.release(this.tex); this.imgZ--; this.tex = null; return; }
+    if (this.tex.state !== 'ok' || !this.mesh) return;
+    const it = this.imgTile(), ss = 1 / it.s, u = this.mesh.material.uniforms;
+    u.uTex.value = this.tex.tex; u.uHasTex.value = 1;
+    u.uUvX.value.set((this.wx - it.x * it.s) * ss, (this.y - it.y * it.s) * ss, ss, ss);
+    tm.texs.release(this.btex); this.btex = null;
+    if (this.treesDone && !this.treeSet) { this.treesDone = false; this.tJob = null; } // agora tem foto: as árvores podem nascer
   }
   build(data, et) {
     const tm = this.tm;
@@ -548,27 +592,39 @@ class Node {
       nor[k * 3] = -dx * il; nor[k * 3 + 1] = il; nor[k * 3 + 2] = -dz * il;
     }
     const base = (N + 1) * (N + 1);
+    const ocn = new Float32Array(VERTS * 2), SM = tm.elev.map.get(tm.elev.key(et.z, et.x, et.y))?.sea;
+    if (SM) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const k = j * (N + 1) + i, fx = clamp(ox + (i / N) * sub - 0.5, 0, 255), fy = clamp(oy + (j / N) * sub - 0.5, 0, 255);
+      const i0 = Math.min(Math.floor(fx), 254), j0 = Math.min(Math.floor(fy), 254), tx = fx - i0, ty = fy - j0, o = j0 * 256 + i0;
+      const w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], q = [SM[o], SM[o + 1], SM[o + 256], SM[o + 257]];
+      for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 2] += w[a]; else if (q[a] === 2) ocn[k * 2 + 1] += w[a]; }
+    }
     const skirt = Math.max(this.size * tm.frame.k * 0.02, 5, mx - mn); // a borda desce o desnível inteiro do pedaço: fecha as frestas nos paredões
     const edges = [(k) => [k, 0], (k) => [k, N], (k) => [0, k], (k) => [N, k]];
     edges.forEach((e, s) => {
       for (let k = 0; k <= N; k++) {
         const [i, j] = e(k), src = j * (N + 1) + i, dst = base + s * (N + 1) + k;
         pos[dst * 3] = i / N; pos[dst * 3 + 1] = H[src] - skirt; pos[dst * 3 + 2] = j / N;
+        ocn[dst * 2] = ocn[src * 2]; ocn[dst * 2 + 1] = ocn[src * 2 + 1];
         nor[dst * 3] = nor[src * 3]; nor[dst * 3 + 1] = nor[src * 3 + 1]; nor[dst * 3 + 2] = nor[src * 3 + 2];
       }
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 2));
     geo.setIndex(tm.indices[Math.min(8, (this.z <= 16 ? 1 : this.z === 17 ? 2 : this.z === 18 ? 4 : 8) * (this.z <= tm.coarseZ ? 2 : 1))]);
-    const it = this.imgTile();
+    const own = this.tex.state === 'ok', te = own ? this.tex : this.btex;
+    const iz = own ? this.imgZ : this.btex ? this.bz : this.imgZ, is = 2 ** (this.z - iz);
+    const it = { x: Math.floor(this.wx / is), y: Math.floor(this.y / is), s: is };
     const ss = 1 / it.s;
-    const has = this.tex.state === 'ok';
+    const has = !!(te && te.state === 'ok' && te.tex);
+    if (own && this.btex) { tm.texs.release(this.btex); this.btex = null; }
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
         ...tm.G,
-        uTex: { value: has ? this.tex.tex : null }, uHasTex: { value: has ? 1 : 0 },
+        uTex: { value: has ? te.tex : null }, uHasTex: { value: has ? 1 : 0 },
         uUvX: { value: new THREE.Vector4((this.wx - it.x * it.s) * ss, (this.y - it.y * it.s) * ss, ss, ss) },
         uTileRel: { value: new THREE.Vector2() }, uTileSize: { value: 1 },
         uMerc: { value: new THREE.Vector3(this.minX, this.maxY, this.size) },
@@ -615,6 +671,7 @@ class Node {
     if (this.mesh) { this.tm.group.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; }
     this.tm.dropTrees(this);
     this.tm.texs.release(this.tex); this.tex = null; this.ready = false;
+    if (this.btex) { this.tm.texs.release(this.btex); this.btex = null; }
   }
 }
 
@@ -671,11 +728,11 @@ export class Terrain {
   // aplica no tile de altitude todos os polígonos de oceano (e praias) que o cobrem; guarda os valores originais para
   // poder refazer quando chega um polígono melhor. Marca as malhas que precisam ser refeitas.
   oceanFix(e) {
-    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !e.oIdx)) return;
+    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !e.oIdx && !e.sea)) return;
     const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT, px = tsT / 256;
     const list = [];
     for (const P of this.oceans.values()) if (P.mx0 < mx0 + tsT && mx0 < P.mx0 + P.ts && P.my1 - P.ts < my0 && my0 - tsT < P.my1) list.push(P);
-    if (!list.length && !e.oIdx) return;
+    if (!list.length && !e.oIdx && !e.sea) return;
     list.sort((a, b) => a.z - b.z); // visão geral primeiro; o detalhe sobrescreve
     const m = OM; m.fill(0);
     for (const P of list) oceanMask(P, mx0, my0, px, m);
@@ -722,8 +779,13 @@ export class Terrain {
       if (nv !== v) { idx.push(k); val.push(v); d[k] = nv; }
     }
     e.oIdx = idx.length ? Int32Array.from(idx) : null; e.oVal = idx.length ? Float32Array.from(val) : null;
+    // mapa de mar (1) e areia (2) para o desenho: a malha põe tudo abaixo de zero em 0, então a altura sozinha não
+    // separa mar de baixada, e a cor da foto erra na água turva
+    const prevS = e.sea; let S = null;
+    for (let k = 0; k < 65536; k++) { const mk = m[k]; if (mk === 2 || mk === 4) { if (!S) S = new Uint8Array(65536); S[k] = mk === 2 ? 1 : 2; } }
+    e.sea = S;
     let bx0 = 256, by0 = 256, bx1 = -1, by1 = -1;
-    for (let k = 0; k < 65536; k++) if (d[k] !== old[k]) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }
+    for (let k = 0; k < 65536; k++) if (d[k] !== old[k] || (S ? S[k] : 0) !== (prevS ? prevS[k] : 0)) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }
     if (bx1 < 0) return;
     const key = this.elev.key(e.z, e.x, e.y), bb = this.oceanDirty.get(key);
     if (bb) { bb[0] = Math.min(bb[0], bx0); bb[1] = Math.min(bb[1], by0); bb[2] = Math.max(bb[2], bx1); bb[3] = Math.max(bb[3], by1); }
@@ -794,6 +856,17 @@ export class Terrain {
     mx = ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
     const ts = tileSize(ELEV_MAX_Z);
     this.elev.request(ELEV_MAX_Z, Math.floor((mx + MERC_MAX) / ts), Math.floor((MERC_MAX - my) / ts), 1);
+  }
+  // o relevo detalhado (zoom 13) do ponto já chegou (ou o servidor não tem)? Se não, pede e responde falso
+  elevReady(x, z) {
+    const f = this.frame; let mx = f.localToMx(x); const my = f.localToMy(z);
+    mx = ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
+    const ts = tileSize(ELEV_MAX_Z), tx = Math.floor((mx + MERC_MAX) / ts), ty = Math.floor((MERC_MAX - my) / ts);
+    if (ty < 0 || ty >= 2 ** ELEV_MAX_Z) return true;
+    const e = this.elev.map.get(this.elev.key(ELEV_MAX_Z, tx, ty));
+    if (e && (e.data || e.state === 'fail')) return true;
+    this.elev.request(ELEV_MAX_Z, tx, ty, 1);
+    return false;
   }
   // copa na foto de satélite no ponto (2 copa, 1 verde claro, 0 outra coisa) ou -1 se a foto do lugar não carregou
   canopyAt(x, z) { const c = this.colorAt(x, z); return c ? canopy(c[0], c[1], c[2]) : -1; }
@@ -866,6 +939,7 @@ export class Terrain {
     const vis = this.visible(n);
     const prio = this.prio(n, vis);
     if (!n.ready) { n.request(prio); return; }
+    if (n.btex) n.upgradeTex(prio);
     const want = n.z < this.maxZ && d < n._s * this.splitF && (vis || d < n._s * 0.9) && n.z < 20;
     if (want) {
       const ch = n.ensureChildren();

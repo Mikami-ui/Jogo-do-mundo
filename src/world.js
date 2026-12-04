@@ -108,7 +108,7 @@ function landcoverGrid(LC, LU) {
 export class World {
   constructor(scene, frame, terrain, G, camera) {
     this.scene = scene; this.frame = frame; this.terrain = terrain; this.G = G; this.camera = camera;
-    this.cells = new Map(); this.inflight = 0; this.template = null; this.failed = false; this.on = true; this.labelsOn = true;
+    this.cells = new Map(); this.inflight = 0; this.inflightO = 0; this.template = null; this.failed = false; this.on = true; this.labelsOn = true;
     this.radius = 1; this.snowRoof = false; this.night = { value: 0 }; this.pm = null; this.bDist = 900; this.pDist = 300;
     this.group = new THREE.Group(); scene.add(this.group);
     this.time = { value: 0 };
@@ -162,7 +162,8 @@ export class World {
     const key = z + '/' + x + '/' + y;
     let c = this.cells.get(key);
     if (!c) {
-      if (this.inflight >= 3) return null;
+      // os tiles só de mar têm fila própria: antes esperavam atrás dos de detalhe e o mar ficava escuro/torto por muito tempo
+      if (kind === 'ocean' ? this.inflightO >= 2 : this.inflight >= 3) return null;
       c = { z, x, y, key, detail, kind, state: 'loading', meshes: [], labels: [], amx: tileMinX(z, x), amy: tileMaxY(z, y) };
       this.cells.set(key, c); this.load(c);
     }
@@ -170,7 +171,8 @@ export class World {
     return c;
   }
   async load(c) {
-    this.inflight++;
+    const O = c.kind === 'ocean';
+    if (O) this.inflightO++; else this.inflight++;
     try {
       const n = 2 ** c.z, wx = ((c.x % n) + n) % n;
       const r = await fetch(this.template.replace('{z}', c.z).replace('{x}', wx).replace('{y}', c.y));
@@ -178,20 +180,21 @@ export class World {
       if (!r.ok) throw new Error('mvt ' + r.status);
       const buf = new Uint8Array(await r.arrayBuffer());
       if (c.kind === 'ocean') { c.layers = decodeMVT(buf, ['water']); this.oceanOf(c); c.layers = null; c.state = 'built'; return; }
-      let ov = null;
+      c.layers = decodeMVT(buf, c.detail ? ['water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name', ...(c.z === 9 ? ['water'] : [])]);
+      if (c.z === 9) c.coastal = !!c.layers.water?.features.some((f) => f.props.class === 'ocean');
+      this.oceanOf(c); // o mar entra no relevo já, sem esperar os prédios
       if (c.detail) {
+        let ov = null;
         const pm = await Promise.race([this.pmReady, new Promise((res) => setTimeout(() => res(null), 7000))]);
         if (pm) try { const t = await pm.getZxy(c.z, wx, c.y); if (t && t.data) ov = decodeMVT(new Uint8Array(t.data), ['building', 'building_part'], OV_KEYS); } catch (e) { ov = null; }
+        if (ov) c.layers.ov = ov;
+        else { const b = decodeMVT(buf, ['building']).building; if (b) c.layers.building = b; }
       }
-      c.layers = decodeMVT(buf, c.detail ? [ov ? '-' : 'building', 'water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name', ...(c.z === 9 ? ['water'] : [])]);
-      if (ov) c.layers.ov = ov;
-      if (c.z === 9) c.coastal = !!c.layers.water?.features.some((f) => f.props.class === 'ocean');
-      this.oceanOf(c);
       this.readLabels(c);
       c.state = c.detail ? 'data' : 'built';
       if (!c.detail) c.layers = null;
     } catch (e) { c.state = 'fail'; c.retry = performance.now() + 8000; }
-    finally { this.inflight--; }
+    finally { if (O) this.inflightO--; else this.inflight--; }
   }
   coastal(mx, my) {
     const ts = tileSize(9), cx = Math.floor((mx + MERC_MAX) / ts), cy = Math.floor((MERC_MAX - my) / ts);
@@ -240,6 +243,15 @@ export class World {
     // senão ficariam enterradas ou flutuando quando o relevo detalhado chegasse
     const probe = T.heightAt(ax + sizeL * 0.5, az + sizeL * 0.5);
     if (!probe.ok || probe.z < 13) { T.needElev(ax + sizeL * 0.5, az + sizeL * 0.5); return false; }
+    // as ruas da beira do tile passam um pouco para o vizinho: o relevo detalhado de lá também tem que ter chegado,
+    // senão esse pedaço de rua pega a altura grosseira (até ~20 m errada nos morros) e fica de pé como um paredão.
+    // Se demorar demais (servidor fora), monta assim mesmo
+    if (T.elevReady) {
+      const mg = sizeL * 0.06; let ok = true;
+      for (const [px, pz] of [[-mg, -mg], [sizeL + mg, -mg], [-mg, sizeL + mg], [sizeL + mg, sizeL + mg]]) if (!T.elevReady(ax + px, az + pz)) ok = false;
+      const now = performance.now();
+      if (!ok && now - (c.elevT ||= now) < 20000) return false;
+    }
     c.k = k;
     const H = (x, z) => T.heightAt(ax + x, az + z).h;
     const rnd = mulberry(c.x * 31 + c.y * 17);
