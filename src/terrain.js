@@ -147,7 +147,7 @@ ${ATMO_GLSL}
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
 uniform float uFlat; uniform vec2 uFlatD;
-uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen;
+uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen; uniform vec3 uSeaCol; uniform vec3 uFreshCol;
 varying vec2 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou)
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
@@ -315,13 +315,15 @@ void main(){
     vec3 wn = normalize(vUp + vec3(vn(q)-0.5 + (vn(q*4.3+3.0)-0.5)*0.5, 0.0, vn(q+17.3)-0.5 + (vn(q*4.3+9.0)-0.5)*0.5)*amp);
     float fres = 0.02 + 0.98*pow(1.0 - max(dot(V, wn), 0.0), 5.0);
     // de perto a foto de satélite do mar é só um borrão: puxa para a cor de água
-    float tint = 0.25 + 0.45*(1.0 - smoothstep(60.0, 4000.0, wd));
-    vec3 body = mix(alb, vec3(0.012, 0.075, 0.1), tint) * light;
+    // cor da água: azul do mar ou verde de lagoa na água doce (lago, rio); a foto só dá uma leve variação
+    float fresh = smoothstep(-0.3, -0.7, vOcn.y);
+    float tint = 0.75 + 0.15*(1.0 - smoothstep(60.0, 4000.0, wd));
+    vec3 body = mix(alb, mix(uSeaCol, uFreshCol, fresh), tint) * light;
     vec3 R = reflect(-V, wn);
     float sd = max(dot(R, uSunDir), 0.0);
     col = mix(body, uAmbient * 1.3 + ts * 0.05, fres * 0.8) + ts * SUNK * (pow(sd, 300.0) * 50.0 + pow(sd, 22.0) * 0.5) * (1.0 - uOvercast);
     // lago e rio congelados: gelo, como a água desenhada pelo mapa por cima (o mar não congela)
-    col = mix(col, vec3(0.55, 0.6, 0.66) * light + uAmbient * 0.2, uFrozen * smoothstep(-0.3, -0.7, vOcn.y));
+    col = mix(col, vec3(0.55, 0.6, 0.66) * light + uAmbient * 0.2, uFrozen * fresh);
   }
   col = col * vT + vAerial + uMoon * 0.7 * (vec3(1.0) - vT); // à noite a distância some no céu de luar, não no preto
   gl_FragColor = vec4(col, uFade);

@@ -97,6 +97,8 @@ const G = {
   uCirrus: { value: 0 }, uCloudOff: { value: new THREE.Vector2() }, // cirros (véus altos) e quanto o vento levou as nuvens (m)
   uWindS: { value: 3 }, uWet: { value: 0 }, // vento do lugar (m/s) e chão molhado de chuva (0–1)
   uFrozen: { value: 0 }, // lagos e rios congelados (0–1): a água do mapa e o chão-água do relevo
+  // cor da água (linear): mar azul claro; água doce (lago, lagoa, rio) verde de lagoa
+  uSeaCol: { value: new THREE.Vector3(0.035, 0.14, 0.27) }, uFreshCol: { value: new THREE.Vector3(0.06, 0.12, 0.075) },
 };
 const nightLights = new NightLights(G);
 const NIGHT = { moon: [0.030, 0.042, 0.080] }; // luar (luz ambiente da noite)

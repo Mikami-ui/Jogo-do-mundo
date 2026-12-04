@@ -48,7 +48,7 @@ const WATER_FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
-uniform float uTime; uniform vec3 uMoon; uniform float uFrozen; uniform float uWindS;
+uniform float uTime; uniform vec3 uMoon; uniform float uFrozen; uniform float uWindS; uniform vec3 uFreshCol;
 varying vec3 vRel; varying vec2 vP; varying vec3 vAerial; varying vec3 vT;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -63,7 +63,7 @@ void main(){
   vec3 n = normalize(vec3((vn(q) - 0.5)*amp + (vn(q*3.1 + 7.0) - 0.5)*amp*0.6, 1.0, (vn(q + 31.7) - 0.5)*amp + (vn(q*3.1 + 19.0) - 0.5)*amp*0.6));
   float fres = 0.03 + 0.97*pow(1.0 - max(dot(V, n), 0.0), 5.0);
   vec3 ts = sunTransmit(uCamAlt, uSunDir.y) * (1.0 - 0.78*uOvercast);
-  vec3 deep = mix(vec3(0.015, 0.06, 0.075), vec3(0.55, 0.6, 0.66), uFrozen) * (ts*SUNK*(0.3 + 0.7*max(uSunDir.y, 0.0)) + uAmbient + uMoon);
+  vec3 deep = mix(uFreshCol, vec3(0.55, 0.6, 0.66), uFrozen) * (ts*SUNK*(0.3 + 0.7*max(uSunDir.y, 0.0)) + uAmbient + uMoon);
   vec3 skyc = uAmbient*1.5 + ts*0.15 + uMoon;
   vec3 R = reflect(-V, n);
   float sd = max(dot(R, uSunDir), 0.0);
