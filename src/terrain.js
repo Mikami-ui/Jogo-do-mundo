@@ -1119,7 +1119,9 @@ export class Terrain {
       for (let y = 0; y < S0; y++) for (let x = 0; x < S0; x++) { const o = (Math.min(255, oy + y) * 256 + Math.min(255, ox + x)) * 4, c = canopy(P[o], P[o + 1], P[o + 2]); mask[y * S0 + x] = c; if (c) veg++; lum += P[o] * 0.3 + P[o + 1] * 0.55 + P[o + 2] * 0.15; }
       // lugar seco (pouco verde e chão claro: deserto, semiárido): as manchas verdes viram arbustos baixos, não mata
       const arid = veg / (S0 * S0) < 0.06 && lum / (S0 * S0) > 100;
-      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, R: mulberry(n.wx * 7919 + n.y * 104729), list: [], items: [] };
+      // savana, caatinga, cerrado...: além da mata do mapa, árvores soltas no capim onde a foto mostra uma copa escura
+      const dry = tm.dry ? tm.dry(ll.lat, ll.lon, (n.minH + n.maxH) / 2) : 0;
+      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, dry, R: mulberry(n.wx * 7919 + n.y * 104729), list: [], items: [] };
     }
     const sc = f.k / J.k, ox0 = f.mercToLocalX(n.minX), oz0 = f.mercToLocalZ(n.maxY), N = J.nx * J.nx, R = J.R, M = J.mask, S0 = J.S0;
     const at = (x, y) => M[Math.min(S0 - 1, Math.max(0, y)) * S0 + Math.min(S0 - 1, Math.max(0, x))];
@@ -1134,11 +1136,12 @@ export class Terrain {
       if ((J.i & 15) === 0 && performance.now() - t0 > this.treeMs) return;
       const gi = J.i++, u = ((gi % J.nx) + R()) / J.nx, v = (Math.floor(gi / J.nx) + R()) / J.nx, r0 = R();
       const px = Math.min(S0 - 1, Math.floor(u * S0)), py = Math.min(S0 - 1, Math.floor(v * S0)), pc = M[py * S0 + px];
-      if (!pc) continue;
+      if (!pc && !J.dry) continue;
       const wx = ox0 + u * J.sizeL * sc, wz = oz0 + v * J.sizeL * sc;
       const cls = this.treeClass ? this.treeClass(wx, wz) : -1;
       let kind = null;
-      if (cls === 1) { if (pc === 2 || r0 < 0.45) kind = 'mata'; }                        // mata do mapa: copa (ou verde) vira árvore
+      if (!pc) { /* sem verde na foto: só a regra da savana, abaixo */ }
+      else if (cls === 1) { if (pc === 2 || r0 < 0.45) kind = 'mata'; }                   // mata do mapa: copa (ou verde) vira árvore
       else if (cls === 2) { if (pc === 2 && r0 < 0.9 && rough(px, py) >= 4) kind = 'parque'; } // parque/praça/jardim: só onde a foto mostra copa
       else if (cls === 3) { if (r0 < 0.5) kind = 'arbusto'; }                              // capoeira, cerrado ralo: arbustos e arvoretas
       else if (cls === 5 || cls === -1) {                                                  // fora de cidade e sem tipo no mapa: mancha de mata fechada na foto
@@ -1147,6 +1150,7 @@ export class Terrain {
           if (c >= 7 && rough(px, py) >= 5) kind = J.arid ? (r0 < 0.5 ? 'arbusto' : null) : 'mata'; // lavoura (lisa) não vira mata
         }
       }
+      if (!kind && J.dry && cls !== 2 && cls !== 6) kind = this.dryTree(J, P, px, py, cls, r0);
       if (!kind) continue;
       const he = this.heightAt(wx, wz), h = he.ok ? he.h : n.heightUV(u, v); if (h < 1) continue; // altura exata do relevo (a grade do tile é grossa: em morro a árvore flutuava)
       const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
@@ -1162,6 +1166,17 @@ export class Terrain {
     if (n.treeSet) { n.treeSet.on = true; this.treeOn.push(n.treeSet); }
     if (this.physics && J.items.length) n.treePg = this.physics.addGroup(n.minX, n.maxY, J.k, J.sizeL, J.items);
     n.tJob = null; n.treesDone = true;
+  }
+  // savana/caatinga/cerrado: árvore solta onde a foto mostra uma mancha mais escura que o capim em volta (a copa e a
+  // sombra dela) e, mais rala, no capim liso; nunca em lavoura/pasto do mapa, em água (azulada) nem em areia clara.
+  dryTree(J, T, px, py, cls, r0) {
+    const o = (Math.min(255, J.oy + py) * 256 + Math.min(255, J.ox + px)) * 4, r = T[o], g = T[o + 1], b = T[o + 2], l = r * 0.3 + g * 0.55 + b * 0.15;
+    if (l < 14 || l > 190 || (b > g && b > r)) return null;
+    let s = 0; const cx = J.ox + px, cy = J.oy + py;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const q = (Math.min(255, Math.max(0, cy + dy)) * 256 + Math.min(255, Math.max(0, cx + dx))) * 4; s += T[q] * 0.3 + T[q + 1] * 0.55 + T[q + 2] * 0.15; }
+    const dark = l < (s / 25) * 0.88 - 2;
+    const p = J.dry * (cls === 1 ? 2.2 : cls === 3 ? 1.5 : 1) * (dark ? 1 : cls === 4 ? 0 : cls === 1 || cls === 3 ? 0.35 : 0.25);
+    return (r0 * 9973.13) % 1 < p ? 'savana' : null;
   }
   get loading() { return this.schedE.pending + this.schedI.pending; }
 }

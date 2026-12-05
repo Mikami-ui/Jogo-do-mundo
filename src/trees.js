@@ -5,12 +5,16 @@
 //   cada árvore distante vira um único cartão virado para a câmera com a foto do ângulo certo, iluminada pelo
 //   sol, pela neblina e pela noite como todo o resto do mundo.
 // • A troca entre o modelo e o cartão é pontilhada (sem "pulo"); no limite da distância o cartão some aos poucos.
-// • Espécies: folhosa de copa redonda, folhosa de copa larga (tropical), pinheiro e araucária (serra do Sul).
+// • Espécies: folhosa de copa redonda, folhosa de copa larga (tropical), pinheiro, araucária (serra do Sul),
+//   acácia de copa chata e baobá (savana), palmeira (litoral tropical, oásis), cacto (deserto da América, caatinga),
+//   conífera fina (taiga, montanha), árvore alta da mata tropical e arbusto seco — cada bioma tem a sua mistura.
 import * as THREE from 'three';
 import { getTextures } from './textures.js';
 
-export const FOLHOSA = 0, LARGA = 1, PINHEIRO = 2, ARAUCARIA = 3;
-const NV = 4, NF = 9, GRID = 6, EL1 = 0.6981317; // 4 espécies × 9 fotos (4 de lado, 4 do alto a 40°, 1 de cima)
+export const FOLHOSA = 0, LARGA = 1, PINHEIRO = 2, ARAUCARIA = 3, ACACIA = 4, BAOBA = 5, PALMEIRA = 6, CACTO = 7, CONIFERA = 8, TROPICAL = 9, ARBUSTO = 10;
+const NV = 11, NF = 9, GRID = 10, EL1 = 0.6981317; // 11 espécies × 9 fotos (4 de lado, 4 do alto a 40°, 1 de cima)
+// células da textura das folhas (grade 3×3): as 4 primeiras continuam onde sempre estiveram
+const CELL = [[0, 0], [1, 0], [0, 1], [1, 1], [2, 0], [2, 1], [0, 2], [1, 2], [2, 2]], NCELL = 3;
 const UP = new THREE.Vector3(0, 1, 0);
 const s2l = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const lin = (r, g, b) => [s2l(r), s2l(g), s2l(b)];
@@ -18,11 +22,12 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-// ---------------- textura das folhas (4 células: folhas largas, folhinhas miúdas, agulhas, tufo de araucária) ----------------
+// ---------------- textura das folhas (9 células: folhas largas, folhinhas miúdas, agulhas, tufo de araucária,
+// folha de palmeira, folhinhas de acácia, ramo de conífera da taiga, folhas grandes da mata tropical, arbusto seco) ----------------
 function drawLeaves(S) {
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d', { willReadFrequently: true });
-  const C = S / 2, R = rng(1234);
+  const C = S / NCELL, R = rng(1234);
   const hsl = (h, s, l, a = 1) => `hsla(${h.toFixed(1)},${s.toFixed(1)}%,${l.toFixed(1)}%,${a})`;
   g.lineCap = 'round';
   const leaf = (x, y, ang, len, wid, h, s, l) => {
@@ -92,6 +97,64 @@ function drawLeaves(S) {
       for (const [x, y, pa] of br) for (let k = 0; k < 4; k++) needle(x, y, pa + (R() - 0.5) * 2.2, C * (0.035 + R() * 0.035), C * 0.012, 112 + R() * 24, 28 + R() * 16, 17 + R() * 14);
     }
   }
+  // célula 4 — folha de palmeira: ráquis no meio e folíolos compridos dos dois lados, apontando para a ponta
+  clip(2, 0);
+  {
+    const n = 40, main = twig(C * 2.5, C * 0.985, -Math.PI / 2, C * 0.95, n, 0.02, C * 0.013, '#6e6a3c');
+    main.forEach(([x, y, pa], i) => {
+      if (i < 2) return;
+      const t = i / n, len = C * (0.08 + 0.36 * Math.sin(Math.PI * (0.12 + 0.88 * t)));
+      for (const sd of [-1, 1]) leaf(x, y, pa + sd * (0.72 + R() * 0.2), len * (0.85 + R() * 0.25), len * 0.045, 80 + R() * 18, 40 + R() * 18, 27 + R() * 14);
+    });
+    const e = main[main.length - 1]; leaf(e[0], e[1], e[2], C * 0.08, C * 0.012, 86, 48, 30);
+  }
+  // célula 5 — acácia: raminhos com pinas cheias de folíolos miúdos (verde-oliva acinzentado)
+  clip(2, 1);
+  for (let t = 0; t < 6; t++) {
+    const pts = twig(C * 2.5, C * 1.985, -Math.PI / 2 + (t - 2.5) * 0.3 + (R() - 0.5) * 0.15, C * (0.62 + R() * 0.2), 10, 0.18, C * 0.009, '#4a3c2e');
+    pts.forEach(([x, y, pa], i) => {
+      if (i < 2) return;
+      for (const sd of [-1, 1]) {
+        if (R() < 0.2) continue;
+        const pin = twig(x, y, pa + sd * (0.9 + R() * 0.4), C * (0.07 + R() * 0.05), 5, 0.1, C * 0.004, '#5a5530');
+        for (const [qx, qy, qa] of pin) for (const s2 of [-1, 1]) needle(qx, qy, qa + s2 * 1.15, C * (0.02 + R() * 0.012), C * 0.012, 70 + R() * 20, 26 + R() * 16, 25 + R() * 12);
+      }
+    });
+  }
+  // célula 6 — ramo de conífera da taiga (abeto): agulhas curtas e escuras em volta de cada raminho
+  clip(0, 2);
+  {
+    const brush = (pts, len, w) => { for (const [x, y, pa] of pts) for (let k = 0; k < 4; k++) needle(x, y, pa + (R() < 0.5 ? -1 : 1) * (0.45 + R() * 0.9), len * (0.7 + R() * 0.5), w, 138 + R() * 26, 20 + R() * 16, 12 + R() * 12); };
+    const main = twig(C * 0.5, C * 2.985, -Math.PI / 2, C * 0.92, 40, 0.04, C * 0.012, '#3a2c20');
+    brush(main.slice(2), C * 0.05, C * 0.009);
+    for (let i = 3; i < 38; i += 2) {
+      const [x, y, pa] = main[i];
+      for (const sd of [-1, 1]) brush(twig(x, y, pa + sd * (0.75 + R() * 0.2), C * (0.07 + 0.3 * (1 - i / 40)), 8, 0.06, C * 0.006, '#3a2c20'), C * 0.042, C * 0.008);
+    }
+  }
+  // célula 7 — folhas grandes e escuras da mata tropical
+  clip(1, 2);
+  for (let t = 0; t < 4; t++) {
+    const pts = twig(C * 1.5, C * 2.985, -Math.PI / 2 + (t - 1.5) * 0.4 + (R() - 0.5) * 0.1, C * (0.55 + R() * 0.15), 7, 0.12, C * 0.016, '#4b3b2a');
+    pts.forEach(([x, y, pa], i) => {
+      if (i < 2) return;
+      for (const sd of [-1, 1]) { if (R() < 0.15) continue; const len = C * (0.2 + R() * 0.08); leaf(x, y, pa + sd * (0.6 + R() * 0.5), len, len * 0.42, 100 + R() * 25, 45 + R() * 20, 18 + R() * 12); }
+    });
+    const e = pts[pts.length - 1]; leaf(e[0], e[1], e[2], C * 0.24, C * 0.1, 110, 52, 24);
+  }
+  // célula 8 — arbusto seco: gravetos tortos e poucas folhinhas cinza-oliva
+  clip(2, 2);
+  {
+    const lf = (x, y, a) => leaf(x, y, a, C * (0.05 + R() * 0.03), C * 0.028, 60 + R() * 24, 16 + R() * 14, 30 + R() * 12);
+    for (let t = 0; t < 6; t++) {
+      const pts = twig(C * 2.5, C * 2.985, -Math.PI / 2 + (t - 2.5) * 0.32 + (R() - 0.5) * 0.2, C * (0.55 + R() * 0.25), 10, 0.45, C * 0.011, '#5d5248');
+      pts.forEach(([x, y, pa], i) => {
+        if (i < 2) return;
+        if (R() < 0.5) for (const [qx, qy, qa] of twig(x, y, pa + (R() < 0.5 ? -1 : 1) * (0.7 + R() * 0.5), C * (0.06 + R() * 0.08), 4, 0.5, C * 0.006, '#5d5248')) if (R() < 0.7) lf(qx, qy, qa + (R() - 0.5) * 1.6);
+        for (const sd of [-1, 1]) if (R() < 0.6) lf(x, y, pa + sd * (0.8 + R() * 0.6));
+      });
+    }
+  }
   g.restore();
   return new Uint8Array(g.getImageData(0, 0, S, S).data.buffer);
 }
@@ -144,7 +207,7 @@ function mipChain(d0, S, cells) {
 }
 let leafLevels = null;
 function leafTexture(S, drop) {
-  if (!leafLevels) { const d = drawLeaves(S); bleed(d, S); leafLevels = mipChain(d, S, 2); }
+  if (!leafLevels) { const d = drawLeaves(S); bleed(d, S); leafLevels = mipChain(d, S, NCELL); }
   const L = leafLevels.slice(drop ? 1 : 0);
   const t = new THREE.DataTexture(L[0].data, L[0].width, L[0].height, THREE.RGBAFormat);
   t.mipmaps = L; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
@@ -183,9 +246,9 @@ function path(R, p0, d0, len, n, pull, jit) {
 const taper = (n, r0, r1, flare = 1) => Array.from({ length: n }, (_, i) => (r0 + (r1 - r0) * (i / (n - 1))) * (i === 0 ? flare : 1));
 // cartão de folhas: a base do raminho (meio de baixo da célula) fica no ponto de apoio e ele cresce para "out"
 function quad(L, at, b, n, size, cell, aspect, bright) {
-  const t = V().crossVectors(b, n).normalize(), w = size * aspect, cx = cell % 2, cy = cell >> 1;
+  const t = V().crossVectors(b, n).normalize(), w = size * aspect, [cx, cy] = CELL[cell];
   const base = at.clone().addScaledVector(b, -size * 0.06), k = L.count;
-  for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) L.vert(base.clone().addScaledVector(t, x * w).addScaledVector(b, y * size), n, (cx + x + 0.5) / 2, (cy + 1 - y) / 2, [1, 1, 1], bright);
+  for (const [x, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) L.vert(base.clone().addScaledVector(t, x * w).addScaledVector(b, y * size), n, (cx + x + 0.5) / NCELL, (cy + 1 - y) / NCELL, [1, 1, 1], bright);
   L.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
 }
 function card(L, R, at, out, size, cell, aspect = 1, cross = false) {
@@ -282,6 +345,158 @@ function sAraucaria(R) { // candelabro: tronco alto e reto, galhos no alto curva
   for (let j = 0; j < 4; j++) card(L, R, V(0, 0.87, 0), V(R() - 0.5, 1, R() - 0.5), 0.17, 3, 1, true);
   return { B, L, trunkR: 0.017, crownY: 0.54 };
 }
+const BARK_C = lin(0.34, 0.29, 0.25), BARK_B = lin(0.6, 0.53, 0.47), BARK_PM = lin(0.52, 0.46, 0.38), BARK_T = lin(0.56, 0.53, 0.47), BARK_S = lin(0.44, 0.39, 0.35), CACT = lin(0.42, 0.62, 0.36);
+// cartão "deitado" (copa chata): cresce na horizontal para "out" e fica virado para cima, com um pouco de inclinação
+function flat(L, R, at, out, size, cell, tilt) {
+  const b = V(out.x, 0, out.z).normalize(), n = UP.clone().add(V(R() - 0.5, 0, R() - 0.5).multiplyScalar(tilt));
+  n.addScaledVector(b, -n.dot(b)).normalize();
+  quad(L, at, b, n, size, cell, 1, 0.86 + R() * 0.26);
+}
+// folha de palmeira: tira curva (ráquis no meio, bordas um pouco caídas) com a célula inteira esticada ao longo dela
+function frond(L, R, at, d0, len, droop, cell) {
+  const n = 6, dir = d0.clone().normalize(), p = at.clone(), pts = [p.clone()], [cx, cy] = CELL[cell];
+  for (let k = 1; k <= n; k++) { dir.addScaledVector(UP, -droop * (0.4 + k / n) / n).normalize(); p.addScaledVector(dir, len / n); pts.push(p.clone()); }
+  const side = V().crossVectors(d0, UP); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize();
+  const hw = len * 0.46, br = 0.86 + R() * 0.26, k0 = L.count;
+  pts.forEach((q, k) => {
+    const tg = pts[Math.min(k + 1, n)].clone().sub(pts[Math.max(k - 1, 0)]).normalize(), nm = V().crossVectors(side, tg).normalize();
+    if (nm.y < 0) nm.negate();
+    const v = (cy + 1 - k / n) / NCELL, w = hw * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, 0.2 + k / n)));
+    L.vert(q.clone().addScaledVector(side, w).addScaledVector(nm, -w * 0.3), nm, cx / NCELL, v, [1, 1, 1], br);
+    L.vert(q, nm, (cx + 0.5) / NCELL, v, [1, 1, 1], br);
+    L.vert(q.clone().addScaledVector(side, -w).addScaledVector(nm, -w * 0.3), nm, (cx + 1) / NCELL, v, [1, 1, 1], br);
+  });
+  for (let k = 0; k < n; k++) for (let j = 0; j < 2; j++) { const a = k0 + k * 3 + j, b = a + 3; L.i.push(a, a + 1, b, a + 1, b + 1, b); }
+}
+function sAcacia(R) { // acácia da savana: tronco curto, pernadas abertas em leque e copa chata como um guarda-sol
+  const B = new GB(), L = new GB(), ends = [];
+  const tp = path(R, V(), V((R() - 0.5) * 0.25, 1, (R() - 0.5) * 0.25), 0.3 + R() * 0.06, 4, 0.03, 0.1);
+  tube(B, tp, taper(5, 0.026, 0.019, 1.4), 7, BARK_C, 6);
+  const top = tp[tp.length - 1];
+  for (let i = 0; i < 4; i++) {
+    const az = i * 1.5708 + R() * 0.7, tl = 0.6 + R() * 0.3, d = V(Math.sin(tl) * Math.cos(az), Math.cos(tl), Math.sin(tl) * Math.sin(az));
+    const lp = path(R, top, d, 0.42 + R() * 0.12, 4, 0.02, 0.18);
+    tube(B, lp, taper(5, 0.014, 0.005), 5, BARK_C, 6);
+    for (const k of [3, 4]) for (let j = 0; j < 2; j++) {
+      const d2 = V(d.x + (R() - 0.5) * 1.2, 0.12 + R() * 0.15, d.z + (R() - 0.5) * 1.2).normalize();
+      const bp = path(R, lp[k], d2, 0.16 + R() * 0.1, 2, 0.0, 0.2);
+      tube(B, bp, taper(3, 0.005, 0.0015), 4, BARK_C, 6); ends.push(bp[2]);
+    }
+    ends.push(lp[4]);
+  }
+  let yT = 0, cx = 0, cz = 0; for (const e of ends) { yT = Math.max(yT, e.y); cx += e.x / ends.length; cz += e.z / ends.length; }
+  let rc = 0; for (const e of ends) rc = Math.max(rc, Math.hypot(e.x - cx, e.z - cz));
+  rc = Math.max(rc, 0.45) + 0.06;
+  for (let i = 0; i < 190; i++) { // camadas de folhagem chatas: a de cima cobre tudo, a de baixo só a borda
+    const lower = i >= 140, a = R() * Math.PI * 2, rr = rc * (lower ? 0.5 + R() * 0.45 : Math.sqrt(R()) * 0.97), q = rr / rc;
+    const p = V(cx + Math.cos(a) * rr, yT + 0.02 - 0.05 * q * q - R() * 0.04 - (lower ? 0.06 : 0), cz + Math.sin(a) * rr);
+    flat(L, R, p, V(Math.cos(a + (R() - 0.5)), 0, Math.sin(a + (R() - 0.5))), 0.24 + R() * 0.08, 5, 0.45);
+  }
+  for (let i = 0; i < 36; i++) { // borda: cartões em pé dão espessura à copa vista de lado
+    const a = R() * Math.PI * 2, rr = rc * (0.8 + R() * 0.2), p = V(cx + Math.cos(a) * rr, yT - 0.1 - R() * 0.04, cz + Math.sin(a) * rr);
+    card(L, R, p, V(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5), 0.16 + R() * 0.05, 5, 1.3, false);
+  }
+  return { B, L, trunkR: 0.026, crownY: 0.3 };
+}
+function sBaoba(R) { // baobá: tronco enorme em forma de garrafa e galhos curtos e tortos no alto (parecem raízes), poucas folhas
+  const B = new GB(), L = new GB();
+  const tp = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.58, 0.64].map((y) => V((R() - 0.5) * 0.01, y, (R() - 0.5) * 0.01));
+  tube(B, tp, [0.15, 0.14, 0.138, 0.135, 0.125, 0.105, 0.08, 0.055], 12, BARK_B, 3);
+  for (let i = 0; i < 8; i++) {
+    const az = i * 0.785 + R() * 0.5, d = V(Math.cos(az), 0.55 + R() * 0.7, Math.sin(az)).normalize();
+    const p0 = V(0, 0.55 + R() * 0.07, 0).addScaledVector(V(Math.cos(az), 0, Math.sin(az)), 0.04);
+    const lp = path(R, p0, d, 0.2 + R() * 0.12, 4, 0.06, 0.55);
+    tube(B, lp, taper(5, 0.03, 0.008), 6, BARK_B, 3);
+    for (const k of [2, 3, 4]) {
+      const d2 = d.clone().add(V(R() - 0.5, R() * 0.6, R() - 0.5)).normalize(), bp = path(R, lp[k], d2, 0.08 + R() * 0.06, 2, 0.1, 0.6);
+      tube(B, bp, taper(3, 0.008, 0.002), 4, BARK_B, 3);
+      for (let j = 0; j < 2; j++) card(L, R, bp[2], d2.clone().add(V(R() - 0.5, 0.3, R() - 0.5)), 0.12 + R() * 0.05, 8, 1, R() < 0.3);
+    }
+  }
+  return { B, L, trunkR: 0.13, crownY: 0.55 };
+}
+function sPalmeira(R) { // palmeira (coqueiro / tamareira): estipe fino um pouco curvo e coroa de folhas compridas arqueadas
+  const B = new GB(), L = new GB();
+  const lean = R() * Math.PI * 2, tp = path(R, V(), V(Math.cos(lean) * 0.22, 1, Math.sin(lean) * 0.22), 0.8, 9, 0.035, 0.01);
+  tube(B, tp, taper(10, 0.019, 0.014, 1.5), 7, BARK_PM, 12);
+  const top = tp[tp.length - 1];
+  tube(B, [top.clone().add(V(0, -0.02, 0)), top.clone().add(V(0, 0.03, 0))], [0.02, 0.012], 6, lin(0.45, 0.42, 0.25), 6);
+  for (let i = 0; i < 22; i++) {
+    const az = i * 2.39996 + R() * 0.3, el = i < 6 ? 1.0 - R() * 0.3 : i < 14 ? 0.45 - R() * 0.25 : -0.05 - R() * 0.3;
+    frond(L, R, top.clone().add(V(0, 0.015, 0)), V(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)), 0.36 + R() * 0.1, i < 6 ? 0.35 : 0.8, 4);
+  }
+  return { B, L, trunkR: 0.019, crownY: 0.78, up: 1.0 };
+}
+function sCacto(R) { // cacto em candelabro (mandacaru, saguaro): coluna grossa e braços que sobem
+  const B = new GB(), L = new GB();
+  const col = (pts, r) => { const n = pts.length, a = pts[n - 1], d = a.clone().sub(pts[n - 2]).normalize(); pts.push(a.clone().addScaledVector(d, r * 0.6), a.clone().addScaledVector(d, r * 0.95)); tube(B, pts, [...Array(n).fill(r), r * 0.75, r * 0.15], 9, CACT, 4); };
+  col(path(R, V(), UP, 0.9, 7, 0, 0.015), 0.042);
+  const na = 2 + Math.floor(R() * 3);
+  for (let i = 0; i < na; i++) {
+    const az = (i / na) * Math.PI * 2 + R() * 0.8, d = V(Math.cos(az), 0, Math.sin(az)), y0 = 0.28 + R() * 0.25, top = y0 + 0.2 + R() * 0.25, p0 = V(0, y0, 0);
+    col([p0.clone().addScaledVector(d, 0.02), p0.clone().addScaledVector(d, 0.08).add(V(0, 0.012, 0)), p0.clone().addScaledVector(d, 0.12).add(V(0, 0.06, 0)), p0.clone().addScaledVector(d, 0.13).add(V(0, 0.14, 0)), V(d.x * 0.13, top, d.z * 0.13)], 0.03);
+  }
+  return { B, L, trunkR: 0.042, crownY: 0.9 };
+}
+function sConifera(R) { // conífera da taiga (abeto): fina e alta, ramos até perto do chão, caídos e curtos
+  const B = new GB(), L = new GB();
+  const tp = path(R, V(), UP, 1.0, 9, 0, 0.012);
+  tube(B, tp, taper(10, 0.017, 0.002, 1.3), 7, BARK_P, 7);
+  for (let w = 0; w < 28; w++) {
+    const y = 0.07 + w * 0.032 + (R() - 0.5) * 0.008; if (y > 0.95) break;
+    const t = (y - 0.07) / 0.88, len = 0.035 + 0.16 * Math.pow(1 - t, 0.95), nb = 6;
+    for (let i = 0; i < nb; i++) {
+      const az = w * 0.9 + (i * 2 * Math.PI) / nb + (R() - 0.5) * 0.4, droop = -0.32 - 0.18 * (1 - t) + (R() - 0.5) * 0.08;
+      const d = V(Math.cos(az), droop, Math.sin(az)).normalize(), at = V(0, y, 0).addScaledVector(d, 0.008);
+      const n0 = UP.clone().addScaledVector(d, -d.y).normalize(), br = 0.86 + R() * 0.26;
+      for (const roll of [0.5, -0.5]) quad(L, at, d, n0.clone().applyAxisAngle(d, roll + (R() - 0.5) * 0.3), len * 1.1, 6, 0.75, br);
+    }
+  }
+  card(L, R, V(0, 0.9, 0), UP.clone(), 0.1, 6, 0.6, true);
+  return { B, L, trunkR: 0.017, crownY: 0.12 };
+}
+function sTropical(R) { // árvore emergente da mata tropical: tronco alto e reto com sapopemas e copa larga lá em cima
+  const B = new GB(), L = new GB(), anchors = [];
+  const tp = path(R, V(), V((R() - 0.5) * 0.06, 1, (R() - 0.5) * 0.06), 0.6 + R() * 0.05, 7, 0.02, 0.03);
+  tube(B, tp, taper(8, 0.02, 0.013, 1.25), 8, BARK_T, 8);
+  for (let i = 0; i < 5; i++) { // sapopemas (raízes em aba na base)
+    const az = i * 1.2566 + R() * 0.5, d = V(Math.cos(az), 0, Math.sin(az));
+    tube(B, [V(0, 0.1, 0).addScaledVector(d, 0.012), V(0, 0.045, 0).addScaledVector(d, 0.035), V(0, -0.005, 0).addScaledVector(d, 0.075)], [0.011, 0.009, 0.004], 4, BARK_T, 8);
+  }
+  const top = tp[tp.length - 1];
+  for (let i = 0; i < 6; i++) {
+    const az = i * 1.0472 + R() * 0.5, tl = 0.75 + R() * 0.35, d = V(Math.sin(tl) * Math.cos(az), Math.cos(tl), Math.sin(tl) * Math.sin(az));
+    const lp = path(R, top, d, 0.26 + R() * 0.08, 3, 0.16, 0.2);
+    tube(B, lp, taper(4, 0.01, 0.0035), 5, BARK_T, 8);
+    for (const k of [2, 3]) for (let j = 0; j < 2; j++) {
+      const d2 = d.clone().add(V(R() - 0.5, R() * 0.7, R() - 0.5).normalize().multiplyScalar(0.8)).normalize();
+      const bp = path(R, lp[k], d2, 0.1 + R() * 0.06, 2, 0.12, 0.3);
+      tube(B, bp, taper(3, 0.004, 0.0015), 4, BARK_T, 8);
+      anchors.push([bp[1], d2], [bp[2], d2]);
+    }
+    anchors.push([lp[3], d]);
+  }
+  for (const [p, d] of anchors) for (let j = 0; j < 3; j++) card(L, R, p, d.clone().add(V(R() - 0.5, R() * 0.5, R() - 0.5).multiplyScalar(1.1)), 0.15 + R() * 0.06, 7, 1, R() < 0.3);
+  shell(L, R, 44, 0.15, 0.05, 7, -0.25);
+  return { B, L, trunkR: 0.02, crownY: 0.6 };
+}
+function sArbusto(R) { // arbusto seco (caatinga, cerrado, deserto): vários caules tortos saindo do chão, folhagem rala
+  const B = new GB(), L = new GB(), anchors = [];
+  for (let i = 0; i < 6; i++) {
+    const az = i * 2.39996 + R() * 0.6, tl = 0.3 + R() * 0.5, d = V(Math.sin(tl) * Math.cos(az), Math.cos(tl), Math.sin(tl) * Math.sin(az));
+    const lp = path(R, V((R() - 0.5) * 0.05, 0, (R() - 0.5) * 0.05), d, 0.62 + R() * 0.32, 4, 0.06, 0.55);
+    tube(B, lp, taper(5, 0.026, 0.007), 5, BARK_S, 5);
+    for (const k of [2, 3, 4]) for (let j = 0; j < 2; j++) {
+      const d2 = d.clone().add(V(R() - 0.5, R() * 0.4, R() - 0.5)).normalize(), bp = path(R, lp[k], d2, 0.18 + R() * 0.12, 2, 0.05, 0.6);
+      tube(B, bp, taper(3, 0.009, 0.003), 4, BARK_S, 5);
+      anchors.push([bp[1], d2], [bp[2], d2]);
+    }
+    anchors.push([lp[4], d]);
+  }
+  for (const [p, d] of anchors) for (let j = 0; j < 2; j++) card(L, R, p, d.clone().add(V(R() - 0.5, R() * 0.4, R() - 0.5)), 0.26 + R() * 0.08, 8, 1, R() < 0.3);
+  shell(L, R, 22, 0.24, 0.08, 8, -0.15);
+  return { B, L, trunkR: 0.026, crownY: 0.25 };
+}
 // cartões extras na superfície da copa (fecham os buracos da silhueta)
 function shell(L, R, n, size, sj, cell, minY) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -293,7 +508,8 @@ function shell(L, R, n, size, sj, cell, minY) {
   }
 }
 // copa: normal "esférica" (luz macia, como uma copa de verdade) e sombra interna (o miolo é mais escuro)
-function finish(B, L) {
+function finish(B, L, up = 0.35) {
+  if (!L.p.length) return; // cacto: sem folhas
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < L.p.length; i += 3) { x0 = Math.min(x0, L.p[i]); x1 = Math.max(x1, L.p[i]); y0 = Math.min(y0, L.p[i + 1]); y1 = Math.max(y1, L.p[i + 1]); z0 = Math.min(z0, L.p[i + 2]); z1 = Math.max(z1, L.p[i + 2]); }
   const c = V((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), r = V(Math.max((x1 - x0) / 2, 0.01), Math.max((y1 - y0) / 2, 0.01), Math.max((z1 - z0) / 2, 0.01));
@@ -303,7 +519,7 @@ function finish(B, L) {
     const d = q.length();
     ns.set(q.x / r.x, q.y / r.y, q.z / r.z).normalize(); nf.set(L.n[i], L.n[i + 1], L.n[i + 2]);
     if (nf.dot(ns) < 0) nf.negate();
-    ns.multiplyScalar(0.78).addScaledVector(nf, 0.22).addScaledVector(UP, 0.35).normalize(); // um pouco para cima: a copa recebe a luz do céu
+    ns.multiplyScalar(0.78).addScaledVector(nf, 0.22).addScaledVector(UP, up).normalize(); // um pouco para cima: a copa recebe a luz do céu
     L.n[i] = ns.x; L.n[i + 1] = ns.y; L.n[i + 2] = ns.z;
     const ao = (0.58 + 0.42 * smooth(0.2, 1.0, d)) * (0.84 + 0.16 * Math.min(1, Math.max(0, q.y * 0.5 + 0.5))) * L.k[vi];
     L.c[i] = L.c[i + 1] = L.c[i + 2] = ao;
@@ -316,11 +532,11 @@ function finish(B, L) {
 }
 function makeModels() {
   const out = [];
-  [sFolhosa, sLarga, sPinheiro, sAraucaria].forEach((fn, v) => {
-    const R = rng(101 + v * 77), { B, L, trunkR, crownY } = fn(R);
-    finish(B, L);
+  [sFolhosa, sLarga, sPinheiro, sAraucaria, sAcacia, sBaoba, sPalmeira, sCacto, sConifera, sTropical, sArbusto].forEach((fn, v) => {
+    const R = rng(101 + v * 77), { B, L, trunkR, crownY, up } = fn(R);
+    finish(B, L, up);
     let top = 0; for (let i = 1; i < B.p.length; i += 3) top = Math.max(top, B.p[i]); for (let i = 1; i < L.p.length; i += 3) top = Math.max(top, L.p[i]);
-    const s = 1 / top, nb = B.count, sw = [0.8, 1, 1, 1][v]; // a folhosa fica um pouco mais estreita: copa redonda
+    const s = 1 / top, nb = B.count, sw = [0.8, 1, 1, 1, 1, 1, 1, 1, 1, 1.1, 1][v]; // a folhosa fica um pouco mais estreita: copa redonda
     for (const A of [B.p, L.p]) for (let i = 0; i < A.length; i += 3) { A[i] *= sw; A[i + 2] *= sw; }
     const g = new THREE.BufferGeometry(), cat = (a, b, m = 1) => { const r = new Float32Array(a.length + b.length); for (let i = 0; i < a.length; i++) r[i] = a[i] * m; for (let i = 0; i < b.length; i++) r[a.length + i] = b[i] * m; return r; };
     g.setAttribute('position', new THREE.BufferAttribute(cat(B.p, L.p, s), 3));
@@ -379,15 +595,16 @@ function nearMaterials(q, U, leafTex) {
 function impostorMaterial(U, I) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, { uImpC: { value: I.rtC.texture }, uImpN: { value: I.rtN.texture }, uHS: { value: I.hs }, uCY: { value: I.cy } });
+    Object.assign(sh.uniforms, U, { uImpC: { value: I.rtC.texture }, uImpN: { value: I.rtN.texture }, uHC: { value: I.hc } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute float aV; uniform float uHS[${NV * 3}]; uniform float uCY[${NV}]; uniform float uNearR; uniform float uBand; uniform float uFarR; uniform float uSnowLine;
+attribute float aV; uniform vec4 uHC[${NV}]; uniform float uNearR; uniform float uBand; uniform float uFarR; uniform float uSnowLine;
 varying vec2 vQ; varying vec4 vFr; varying float vT; varying vec2 vCS; varying float vFade; varying float vRn; varying float vDec; varying float vSnow;`)
       .replace('#include <project_vertex>', `
   vec3 ib = instanceMatrix[3].xyz; float iw = length(instanceMatrix[0].xyz), ih = length(instanceMatrix[1].xyz);
   float co = instanceMatrix[0].x / iw, si = -instanceMatrix[0].z / iw;
   int vi = int(aV); vRn = fract(aV); vDec = vi < 2 ? 1.0 : 0.0; vSnow = smoothstep(uSnowLine - 250.0, uSnowLine + 150.0, ib.y);
-  vec4 wc = modelMatrix * vec4(ib + vec3(0.0, uCY[vi] * ih, 0.0), 1.0);
+  vec4 hc = uHC[vi]; // tamanho da foto de lado, do alto e de cima; altura do centro
+  vec4 wc = modelMatrix * vec4(ib + vec3(0.0, hc.w * ih, 0.0), 1.0);
   vec3 tc = cameraPosition - wc.xyz; float dist = length(tc);
   wc.y -= min(dist * 0.0025, 4.0); // de longe o terreno é desenhado mais grosso: afunda um pouco para não flutuar
   tc = cameraPosition - wc.xyz; vec3 dw = tc / max(dist, 0.001);
@@ -398,7 +615,7 @@ varying vec2 vQ; varying vec4 vFr; varying float vT; varying vec2 vCS; varying f
   vT = el < ${EL1} ? el / ${EL1} : (el - ${EL1}) / ${(Math.PI / 2 - EL1).toFixed(7)};
   float fv = float(vi) * ${NF}.0;
   float f0 = fv + r0 * 4.0 + ai, f1 = r0 < 0.5 ? fv + 4.0 + ai : fv + 8.0;
-  float h0 = uHS[vi * 3 + int(r0)], h1 = uHS[vi * 3 + int(r0) + 1], hq = max(h0, h1);
+  float h0 = r0 < 0.5 ? hc.x : hc.y, h1 = r0 < 0.5 ? hc.y : hc.z, hq = max(h0, h1);
   float sy = mix(ih, iw, smoothstep(0.75, 1.45, el));
   vec4 mvPosition = viewMatrix * wc + vec4(position.x * hq * iw, position.y * hq * sy, 0.0, 0.0);
   gl_Position = projectionMatrix * mvPosition;
@@ -444,6 +661,54 @@ void main(){ vec4 t = texture2D(uMap, vU); ${isLeaf ? 'if (t.a < 0.5) discard;' 
   });
 }
 
+// ---------------- biomas ----------------
+// quanto (0..1) o ponto está dentro de uma caixa de latitude/longitude — a borda é gradual (e graus), sem linha reta no mapa
+const box = (la, lo, a0, a1, o0, o1, e = 1.5) => Math.min(1, Math.max(0, Math.min(la - a0, a1 - la, lo - o0, o1 - lo) / e + 0.5));
+const lerpT = (T, x) => { if (x >= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x >= T[i][0]) { const [a, va] = T[i - 1], [b, vb] = T[i]; return va + (vb - va) * (x - a) / (b - a); } return T[T.length - 1][1]; };
+const CAA_L = [[-3, -35.5], [-4, -35.5], [-5.5, -35.6], [-7, -35.9], [-8, -36.2], [-9, -36.9], [-10, -37.5], [-11, -38.1], [-12, -38.9], [-13, -39.6], [-14, -40.3], [-15, -41], [-16, -41.8], [-17, -42.6]];
+const CAA_O = [[-3, -41.5], [-7, -43.5], [-10, -44.8], [-13, -44.2], [-17, -44.8]];
+const caatinga = (la, lo) => (la > -2 || la < -18 ? 0 : Math.min(1, Math.max(0, Math.min(-2.8 - la, la + 17, lo - lerpT(CAA_O, la), lerpT(CAA_L, la) - lo) + 0.5)));
+// peso de cada bioma no lugar (a ordem é a prioridade quando duas caixas se encostam); guarda o último resultado:
+// as árvores de um mesmo pedaço do mapa pedem o mesmo lugar (só a altitude muda, e ela só conta de 100 em 100 m)
+let bK0 = NaN, bK1 = NaN, bK2 = NaN, bV = null;
+function biomas(la, lo, alt) {
+  const ak = Math.floor(alt / 100);
+  if (la === bK0 && lo === bK1 && ak === bK2) return bV;
+  bK0 = la; bK1 = lo; bK2 = ak; bV = biomas0(la, lo, alt); return bV;
+}
+function biomas0(la, lo, alt) {
+  if (alt > 2600) return []; // montanha alta: fica como sempre foi
+  return [
+    ['tropical', alt < 1400 ? Math.max(box(la, lo, -11, 5, -79, -47), box(la, lo, -5.5, 5, 9, 30), box(la, lo, 4, 7.5, -13.5, 9, 1), box(la, lo, -10, 7, 94, 155), box(la, lo, 7, 17, -89, -76.5)) : 0],
+    ['deserto', alt < 1600 ? Math.max(box(la, lo, 16.5, 31.5, -17, 33.5), box(la, lo, 12.5, 30.5, 35.5, 59.5)) : 0],
+    ['secoAm', alt < 1700 ? Math.max(box(la, lo, 25, 37, -117.5, -103), box(la, lo, -18, -5, -81.5, -75.5, 1), box(la, lo, -30, -17, -72.5, -69.5, 1)) : 0],
+    ['caatinga', caatinga(la, lo)],
+    ['sahel', alt < 1800 ? Math.max(box(la, lo, 12, 16.5, -17.5, 40), box(la, lo, 2, 12, 40.5, 51.5)) : 0],
+    ['madagascar', box(la, lo, -25.5, -12, 43, 46.5, 1)],
+    ['savana', alt < 2200 ? Math.max(box(la, lo, -25, 12, -17.5, 41), box(la, lo, -33, -22, 17.5, 33)) : 0],
+    ['outback', box(la, lo, -31, -19, 116, 145)],
+    ['cerrado', Math.max(box(la, lo, -21.5, -3, -60, -42), box(la, lo, -23, -17, -58, -52, 1))],
+    ['estepe', box(la, lo, -50, -38, -71, -64, 1)],
+  ];
+}
+// árvores soltas por "mancha escura" da foto em lugar seco (capim com árvores espalhadas): força por bioma
+const DRY = { savana: 0.45, sahel: 0.25, caatinga: 0.5, cerrado: 0.4, madagascar: 0.3, outback: 0.2, secoAm: 0.12, estepe: 0.1 };
+const SECO = new Set(['deserto', 'secoAm', 'caatinga', 'sahel', 'madagascar', 'savana', 'outback', 'cerrado', 'estepe']);
+// mistura de espécies (fração de cada uma) por bioma e tipo de lugar; o que sobra fica com a escolha comum (pelo clima)
+// 'savana' = árvore solta no capim; 'mata' vale também para o que não está na lista
+const MIX = {
+  tropical: { mata: [[TROPICAL, 0.38], [PALMEIRA, 0.08]], parque: [[TROPICAL, 0.12], [PALMEIRA, 0.15]], rua: [[PALMEIRA, 0.12]], arbusto: [[PALMEIRA, 0.1]] },
+  deserto: { mata: [[PALMEIRA, 0.6], [ACACIA, 0.25], [ARBUSTO, 0.15]], parque: [[PALMEIRA, 0.55], [ACACIA, 0.1]], rua: [[PALMEIRA, 0.5]], arbusto: [[ARBUSTO, 0.55], [ACACIA, 0.3], [PALMEIRA, 0.15]] },
+  secoAm: { mata: [[ARBUSTO, 0.5], [CACTO, 0.3], [LARGA, 0.2]], parque: [[PALMEIRA, 0.35]], rua: [[PALMEIRA, 0.35]], arbusto: [[ARBUSTO, 0.6], [CACTO, 0.3], [LARGA, 0.1]], savana: [[ARBUSTO, 0.55], [CACTO, 0.4], [LARGA, 0.05]] },
+  caatinga: { mata: [[ARBUSTO, 0.35], [ACACIA, 0.15], [CACTO, 0.1], [PALMEIRA, 0.05], [LARGA, 0.35]], parque: [[PALMEIRA, 0.2], [ACACIA, 0.1]], rua: [[PALMEIRA, 0.18]], arbusto: [[ARBUSTO, 0.6], [CACTO, 0.15], [ACACIA, 0.15], [LARGA, 0.1]], savana: [[ARBUSTO, 0.45], [ACACIA, 0.15], [CACTO, 0.12], [PALMEIRA, 0.04], [LARGA, 0.24]] },
+  sahel: { mata: [[ACACIA, 0.55], [BAOBA, 0.06], [ARBUSTO, 0.15], [LARGA, 0.24]], parque: [[ACACIA, 0.3], [PALMEIRA, 0.1]], rua: [[ACACIA, 0.2], [PALMEIRA, 0.1]], arbusto: [[ARBUSTO, 0.55], [ACACIA, 0.45]], savana: [[ACACIA, 0.6], [BAOBA, 0.06], [ARBUSTO, 0.2], [LARGA, 0.14]] },
+  madagascar: { mata: [[BAOBA, 0.25], [ACACIA, 0.2], [LARGA, 0.55]], parque: [[BAOBA, 0.1], [PALMEIRA, 0.1]], rua: [[PALMEIRA, 0.12]], arbusto: [[ARBUSTO, 0.6], [ACACIA, 0.4]], savana: [[BAOBA, 0.25], [ACACIA, 0.35], [ARBUSTO, 0.15], [LARGA, 0.25]] },
+  savana: { mata: [[ACACIA, 0.35], [BAOBA, 0.04], [LARGA, 0.61]], parque: [[ACACIA, 0.25]], rua: [[ACACIA, 0.12]], arbusto: [[ARBUSTO, 0.45], [ACACIA, 0.4], [LARGA, 0.15]], savana: [[ACACIA, 0.6], [BAOBA, 0.06], [ARBUSTO, 0.12], [LARGA, 0.22]] },
+  outback: { mata: [[ACACIA, 0.3], [ARBUSTO, 0.2]], parque: [[ACACIA, 0.15]], rua: [], arbusto: [[ARBUSTO, 0.55], [ACACIA, 0.35]], savana: [[ACACIA, 0.4], [ARBUSTO, 0.4], [LARGA, 0.2]] },
+  cerrado: { mata: [], parque: [], rua: [], arbusto: [[ARBUSTO, 0.45], [LARGA, 0.55]], savana: [[ARBUSTO, 0.4], [LARGA, 0.5], [PALMEIRA, 0.1]] },
+  estepe: { mata: [], parque: [], rua: [], arbusto: [[ARBUSTO, 0.8]], savana: [[ARBUSTO, 0.9], [LARGA, 0.1]] },
+};
+
 // ---------------- sistema ----------------
 const QUAL = {
   //        cartão(px)  distância  perto: raio, máx. por espécie   espaçamento   textura das folhas sem o nível 0
@@ -466,7 +731,7 @@ export class Trees {
     this.farR = P.far; this.spacingQ = P.sp; this.nearR = P.nearR; this.cap = P.cap;
     this.U.uFarR.value = P.far; this.U.uBand.value = q === 'baixa' ? 6 : 8;
     if (this.q !== q) {
-      this.leafTex?.dispose(); this.leafTex = leafTexture(1024, P.drop);
+      this.leafTex?.dispose(); this.leafTex = leafTexture(512 * NCELL, P.drop);
       this.bake(P.fr);
       for (const m of [this.mats?.bark, this.mats?.leaf, this.impMat]) m?.dispose();
       this.mats = nearMaterials(q, this.U, this.leafTex);
@@ -493,14 +758,15 @@ export class Trees {
   bake(FR) {
     const r = this.renderer, A = FR * GRID;
     this.imp?.rtC.dispose(); this.imp?.rtN.dispose();
-    const opt = { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true };
-    const rtC = new THREE.WebGLRenderTarget(A, A, { ...opt, colorSpace: THREE.SRGBColorSpace }), rtN = new THREE.WebGLRenderTarget(A, A, opt);
+    // fotografa em alvos com profundidade e depois copia para texturas sem ela (menos memória no celular)
+    const tmp = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true };
+    const bC = new THREE.WebGLRenderTarget(A, A, { ...tmp, colorSpace: THREE.SRGBColorSpace }), bN = new THREE.WebGLRenderTarget(A, A, tmp);
     const T = getTextures(), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 20);
     const mC = [bakeMaterial(T.bark, false, 0), bakeMaterial(this.leafTex, true, 0)], mN = [bakeMaterial(T.bark, false, 1), bakeMaterial(this.leafTex, true, 1)];
     const mesh = new THREE.Mesh(this.models[0].geo, mC); mesh.frustumCulled = false; scene.add(mesh);
     const prevRT = r.getRenderTarget(), prevCC = r.getClearColor(new THREE.Color()), prevCA = r.getClearAlpha(), prevAuto = r.autoClear;
     r.setClearColor(0x000000, 0); r.autoClear = false;
-    const hs = new Float32Array(NV * 3), cy = new Float32Array(NV), P = new THREE.Vector3();
+    const hc = [], P = new THREE.Vector3();
     const setCam = (c, row, az) => {
       const el = [0, EL1, Math.PI / 2][row];
       cam.position.set(c.x + Math.sin(az) * Math.cos(el) * 5, c.y + Math.sin(el) * 5, c.z + Math.cos(az) * Math.cos(el) * 5);
@@ -515,29 +781,42 @@ export class Trees {
         let e = 0; for (let i = 0; i < pos.count; i++) { P.fromBufferAttribute(pos, i).applyMatrix4(cam.matrixWorldInverse); e = Math.max(e, Math.abs(P.x), Math.abs(P.y)); }
         rowHS[row] = Math.max(rowHS[row], e * 1.04);
       }
-      for (let i = 0; i < 3; i++) hs[v * 3 + i] = rowHS[i];
-      cy[v] = M.cy;
+      hc.push(new THREE.Vector4(rowHS[0], rowHS[1], rowHS[2], M.cy));
       for (let f = 0; f < NF; f++) {
         const row = f < 4 ? 0 : f < 8 ? 1 : 2, h = rowHS[row]; setCam(c, row, (f % 4) * Math.PI / 2);
         cam.left = -h; cam.right = h; cam.top = h; cam.bottom = -h; cam.updateProjectionMatrix();
         const F = v * NF + f, x = (F % GRID) * FR, y = Math.floor(F / GRID) * FR;
-        for (const [rt, mats] of [[rtC, mC], [rtN, mN]]) {
+        for (const [rt, mats] of [[bC, mC], [bN, mN]]) {
           rt.viewport.set(x, y, FR, FR); rt.scissor.set(x, y, FR, FR); rt.scissorTest = true;
           r.setRenderTarget(rt); r.clear(true, true, false); mesh.material = mats; r.render(scene, cam);
         }
       }
     });
+    bC.scissorTest = false; bN.scissorTest = false;
+    const opt = { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false };
+    const rtC = new THREE.WebGLRenderTarget(A, A, { ...opt, colorSpace: THREE.SRGBColorSpace }), rtN = new THREE.WebGLRenderTarget(A, A, opt);
+    const cp = new THREE.ShaderMaterial({
+      uniforms: { uSrc: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+      vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D uSrc; void main(){ gl_FragColor = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }',
+    });
+    const cq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cp); cq.frustumCulled = false;
+    const cs = new THREE.Scene(); cs.add(cq);
+    for (const [src, dst] of [[bC, rtC], [bN, rtN]]) { cp.uniforms.uSrc.value = src.texture; r.setRenderTarget(dst); r.clear(true, false, false); r.render(cs, cam); }
     r.setRenderTarget(prevRT); r.setClearColor(prevCC, prevCA); r.autoClear = prevAuto;
-    for (const m of [...mC, ...mN]) m.dispose();
-    this.imp = { rtC, rtN, hs, cy, fr: FR };
+    for (const m of [...mC, ...mN, cp]) m.dispose();
+    cq.geometry.dispose(); bC.dispose(); bN.dispose();
+    this.imp = { rtC, rtN, hc, fr: FR };
     if (this.impMat) { this.impMat.dispose(); this.impMat = null; }
   }
-  // espécie e tamanho pelo clima do lugar (latitude, altitude) e pelo tipo de lugar: 'mata' | 'parque' | 'rua' | 'arbusto'
+  // espécie e tamanho pelo clima do lugar (latitude, altitude), pelo bioma e pelo tipo de lugar:
+  // 'mata' | 'parque' | 'rua' | 'arbusto' | 'savana' (árvore solta no capim de lugar seco)
+  // (usa sempre 4 sorteios, como antes: as árvores de um lugar não mudam de posição por causa da espécie)
   pick(lat, lon, alt, kind, R) {
     const a = Math.abs(lat);
     let con = a >= 55 ? 0.85 : a >= 45 ? 0.5 + (alt > 900 ? 0.3 : 0) : a >= 37 ? 0.25 + (alt > 1200 ? 0.5 : alt > 700 ? 0.2 : 0) : alt > 2200 ? 0.6 : alt > 1500 ? 0.25 : 0;
-    if (kind === 'rua') con *= 0.15; else if (kind === 'arbusto') con *= 0.5;
-    const arauc = kind !== 'rua' && kind !== 'arbusto' && lat < -22 && lat > -30.8 && lon > -56.5 && lon < -47.5 && alt > 450;
+    if (kind === 'rua') con *= 0.15; else if (kind === 'arbusto' || kind === 'savana') con *= 0.5;
+    const arauc = kind !== 'rua' && kind !== 'arbusto' && kind !== 'savana' && lat < -22 && lat > -30.8 && lon > -56.5 && lon < -47.5 && alt > 450;
     const r1 = R(), r2 = R(), r3 = R();
     let v;
     if (arauc && r1 < (kind === 'mata' ? 0.3 : 0.15)) v = ARAUCARIA;
@@ -548,11 +827,48 @@ export class Trees {
     if (kind === 'rua') h = rr(6, 12) * (v === LARGA ? 1.08 : 1);
     else if (kind === 'parque') h = rr(7, 16);
     else if (kind === 'arbusto') h = rr(2.5, 5);
+    else if (kind === 'savana') h = rr(5, 12);
     else h = a < 23.5 ? rr(15, 28) : a < 37 ? rr(11, 22) : a < 55 ? rr(13, 24) : rr(9, 18);
     if (v === PINHEIRO && kind !== 'arbusto') h *= 1.2;
     if (v === ARAUCARIA) h = kind === 'mata' ? rr(20, 31) : rr(14, 22); // araucária adulta sobressai acima da mata
+    // bioma: números novos tirados dos mesmos sorteios
+    const u = (r1 * 7919.37 + r2 * 104.73) % 1, ub = (r2 * 5113.7 + r1 * 71.3) % 1;
+    let zona = null;
+    for (const [n, w] of biomas(lat, lon, alt)) if (w > ub) { zona = n; break; }
+    const k = kind === 'rua' || kind === 'parque' || kind === 'arbusto' || kind === 'savana' ? kind : 'mata';
+    let nv = -1;
+    if (v === PINHEIRO) { // conífera fina (abeto) na taiga e nas montanhas do hemisfério norte
+      const sp = lat >= 50 ? 0.7 : lat >= 40 && alt > 1000 ? 0.55 : lat >= 28 && alt > 1600 ? 0.4 : 0;
+      if (u < sp) nv = CONIFERA;
+    }
+    if (zona && (v === FOLHOSA || v === LARGA || (v === PINHEIRO && SECO.has(zona)))) {
+      const M = MIX[zona], L = M[k] || M.mata; let acc = 0;
+      for (const [sp, p] of L) { acc += p; if (u < acc) { nv = sp; break; } }
+    } else if (!zona && a < 27 && alt < 1400 && (v === FOLHOSA || v === LARGA)) { // resto dos trópicos (Mata Atlântica, Índia, Caribe, Flórida...)
+      const pal = (k === 'rua' ? 0.1 + (alt < 30 ? 0.12 : 0) : k === 'parque' ? 0.1 + (alt < 30 ? 0.1 : 0) : alt < 30 ? 0.15 : 0.03) * (a < 24 ? 1 : 0.8);
+      const tro = k === 'mata' && a < 23.5 ? 0.2 : 0;
+      if (u < pal) nv = PALMEIRA; else if (u < pal + tro) nv = TROPICAL;
+    }
+    if (zona === 'tropical' && nv === -1 && k === 'rua' && alt < 30 && u > 0.88) nv = PALMEIRA; // litoral: mais coqueiros
+    if (nv === BAOBA && alt > 1300) nv = ACACIA; // baobá é de terra baixa e quente (planalto alto fica com acácia)
+    if (nv >= 0 && nv !== v) {
+      v = nv;
+      if (v === ACACIA) h = k === 'rua' ? rr(5, 9) : rr(5, 12);
+      else if (v === BAOBA) h = rr(12, 22);
+      else if (v === PALMEIRA) h = k === 'rua' ? rr(7, 14) : rr(9, 20);
+      else if (v === CACTO) h = rr(3, 8);
+      else if (v === ARBUSTO) h = rr(1.8, 4.5);
+      else if (v === TROPICAL) h = zona === 'tropical' ? rr(30, 45) : rr(24, 36);
+      else if (v === LARGA && k !== 'rua') h = zona === 'caatinga' ? rr(4, 9) : rr(5, 12); // árvore de lugar seco: baixa e esparramada
+    } else if (zona && SECO.has(zona) && zona !== 'cerrado' && (k === 'mata' || k === 'savana') && (v === FOLHOSA || v === LARGA)) h = zona === 'caatinga' ? rr(4, 9) : rr(5, 12);
     if (alt > 2500 && kind !== 'rua') h *= 0.6; // perto do limite das árvores na montanha ficam baixas
     return { v, h, w: h * (0.92 + R() * 0.16) };
+  }
+  // força das árvores soltas no capim (savana, caatinga, cerrado...) no lugar; 0 = lugar comum (nada muda)
+  dry(lat, lon, alt) {
+    let d = 0, tro = 0;
+    for (const [n, w] of biomas(lat, lon, alt)) { if (n === 'tropical') tro = w; else if (DRY[n]) d = Math.max(d, w * DRY[n]); }
+    return d * (1 - tro);
   }
   // espaçamento típico (m) entre árvores de mata no lugar, para a quantidade de cartões
   spacing(lat, alt) {
@@ -614,12 +930,12 @@ export class Trees {
     }
     cand.sort((a, b) => a.d - b.d);
     this.nearMx = f.localToMx(C.x); this.nearMy = f.localToMy(C.z);
-    const cnt = [0, 0, 0, 0], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Cc = new THREE.Color();
-    let limit = this.nearR;
+    const cnt = new Array(NV).fill(0), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Cc = new THREE.Color();
+    let limit = this.nearR, tot = 0; const totMax = this.cap * 3; // teto total: lugar com muitas espécies não pesa mais
     for (const c of cand) {
       const D = c.s.data, o = c.i * 10, av = D[o + 6], v = Math.floor(av), im = this.near[v];
-      if (cnt[v] >= this.cap) { limit = Math.min(limit, Math.sqrt(c.d) - 3); continue; }
-      const sc = f.k / c.s.k0, k = cnt[v]++;
+      if (cnt[v] >= this.cap || tot >= totMax) { limit = Math.min(limit, Math.sqrt(c.d) - 3); continue; }
+      const sc = f.k / c.s.k0, k = cnt[v]++; tot++;
       Q.setFromAxisAngle(UP, D[o + 5]);
       im.setMatrixAt(k, M4.compose(P.set(c.dx, D[o + 1], c.dz), Q, S.set(D[o + 4] * sc, D[o + 3], D[o + 4] * sc)));
       im.setColorAt(k, Cc.setRGB(D[o + 7], D[o + 8], D[o + 9]));
