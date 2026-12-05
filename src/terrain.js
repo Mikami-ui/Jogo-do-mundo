@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat } from './geo.js';
 import { decodePNG, canDecodePNG } from './png.js';
+import { fetchBytes, netFail as fail } from './net.js';
 
 const N = 32;                 // segmentos por tile
 const ELEV_MAX_Z = 13;
@@ -56,12 +57,11 @@ function getPixels(bmp) {
   c.drawImage(bmp, 0, 0, 256, 256);
   return c.getImageData(0, 0, 256, 256).data;
 }
-async function fetchBitmap(url, signal, minBytes = 0) {
-  const r = await fetch(url, { mode: 'cors', signal });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const blob = await r.blob();
-  if (blob.size < minBytes) throw new Error('sem dados'); // tile "Map data not yet available"
-  return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+async function fetchBitmap(url, minBytes = 0) {
+  const { bytes, type } = await fetchBytes(url);
+  if (bytes.length < minBytes) throw fail('sem dados', true); // tile "Map data not yet available"
+  try { return await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }
+  catch (er) { throw fail('imagem inválida', true); }
 }
 
 // ---------------- índice compartilhado (grade + saias) ----------------
@@ -444,15 +444,14 @@ class ElevCache {
         let done = false;
         if (canDecodePNG) {
           // leitura exata dos bytes do arquivo (não passa pela gestão de cor do aparelho)
+          const { bytes } = await fetchBytes(ELEV_URL(z, x, y)); // erro de rede ou HTTP vai direto para a nova tentativa
           try {
-            const r = await fetch(ELEV_URL(z, x, y), { mode: 'cors' });
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            const img = await decodePNG(new Uint8Array(await r.arrayBuffer()));
+            const img = await decodePNG(bytes);
             if (img.w !== 256 || img.h !== 256) throw new Error('tamanho');
             const px = img.rgb;
             for (let i = 0, j = 0; i < 65536; i++, j += 3) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
             done = true;
-          } catch (er) { if (String(er.message).startsWith('HTTP')) throw er; }
+          } catch (er) { /* decodificador não deu conta: caminho antigo abaixo */ }
         }
         if (!done) { // navegador sem DecompressionStream: caminho antigo
           const bmp = await fetchBitmap(ELEV_URL(z, x, y));
@@ -463,7 +462,10 @@ class ElevCache {
         e.data = d; e.state = 'ok';
         this.after?.(e); // mar falso (ver oceanMask)
         this.evict();
-      } catch (err) { e.state = 'fail'; e.retry = performance.now() + 5000; }
+      } catch (err) {
+        // nova tentativa: 3 s, 6 s, 12 s… até 30 s (sem internet não fica martelando o servidor)
+        e.state = 'fail'; e.tries = (e.tries || 0) + 1; e.retry = performance.now() + Math.min(30000, 3000 * 2 ** Math.min(e.tries - 1, 4));
+      }
     });
     return e;
   }
@@ -483,14 +485,14 @@ class TexCache {
   request(src, z, x, y, prio, needPixels) {
     const k = src + z + '/' + x + '/' + y;
     let e = this.map.get(k);
-    if (!e) { e = { k, tex: null, pixels: null, state: 'idle', refs: 0, needPixels: false, last: 0 }; this.map.set(k, e); }
+    if (!e) { e = { k, tex: null, pixels: null, state: 'idle', refs: 0, needPixels: false, last: 0, tries: 0, retry: 0 }; this.map.set(k, e); }
     e.needPixels ||= needPixels;
-    if (e.state === 'idle') {
+    if (e.state === 'idle' && performance.now() >= e.retry) {
       this.sched.want('i' + k, prio, async () => {
         if (e.state !== 'idle') return;
         e.state = 'loading';
         try {
-          const bmp = await fetchBitmap(IMAGERY[src].url(z, x, y), undefined, z >= 18 ? IMAGERY[src].placeholder || 0 : 0);
+          const bmp = await fetchBitmap(IMAGERY[src].url(z, x, y), z >= 18 ? IMAGERY[src].placeholder || 0 : 0);
           if (e.needPixels) e.pixels = new Uint8ClampedArray(getPixels(bmp));
           const t = new THREE.Texture(bmp);
           t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
@@ -500,7 +502,14 @@ class TexCache {
           t.needsUpdate = true;
           t.onUpdate = () => { bmp.close?.(); };
           e.tex = t; e.state = 'ok'; this.okCount++;
-        } catch (err) { e.state = 'fail'; this.failCount++; }
+        } catch (err) {
+          this.failCount++;
+          // o servidor não tem a foto (ou ela veio estragada): o tile usa a de um zoom menor. Antes qualquer falha era
+          // para sempre — um soluço da internet deixava o chão com a foto borrada de longe (uma cor só) até reiniciar.
+          // Falha de rede, travada ou servidor ocupado agora tenta de novo: 2 s, 4 s, 8 s… até 30 s
+          if (err.permanent) e.state = 'fail';
+          else { e.state = 'idle'; e.tries++; e.retry = performance.now() + Math.min(30000, 2000 * 2 ** Math.min(e.tries - 1, 4)); }
+        }
       });
     }
     return e;
@@ -566,6 +575,9 @@ class Node {
       const now = performance.now();
       if (!this.waitT) this.waitT = now;
       else if (now - this.waitT > 400 && (this.btex || this.borrowTex())) this.build(ee.data, et);
+      // nem a foto de um ancestral existe e a internet está falhando: monta sem foto (relevo certo, cor de reserva)
+      // e continua pedindo — antes, sem relevo montado, o jogador ficava num chão invisível sobre o planeta lá embaixo
+      else if (now - this.waitT > 8000 && this.tex.tries >= 2) this.build(ee.data, et);
     }
   }
   // foto de um ancestral já carregada (a dele ou a que ele mesmo pegou emprestada)
@@ -589,7 +601,7 @@ class Node {
     const it = this.imgTile(), ss = 1 / it.s, u = this.mesh.material.uniforms;
     u.uTex.value = this.tex.tex; u.uHasTex.value = 1;
     u.uUvX.value.set((this.wx - it.x * it.s) * ss, (this.y - it.y * it.s) * ss, ss, ss);
-    tm.texs.release(this.btex); this.btex = null;
+    tm.texs.release(this.btex); this.btex = null; this.texWait = false;
     if (this.treesDone && !this.treeSet) { this.treesDone = false; this.tJob = null; } // agora tem foto: as árvores podem nascer
   }
   build(data, et) {
@@ -645,6 +657,7 @@ class Node {
     const ss = 1 / it.s;
     const has = !!(te && te.state === 'ok' && te.tex);
     if (own && this.btex) { tm.texs.release(this.btex); this.btex = null; }
+    this.texWait = !own && this.tex.state !== 'fail'; // montado sem a própria foto: continua pedindo (upgradeTex)
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
@@ -1000,7 +1013,7 @@ export class Terrain {
     const vis = this.visible(n);
     const prio = this.prio(n, vis);
     if (!n.ready) { n.request(prio); return; }
-    if (n.btex) n.upgradeTex(prio);
+    if (n.btex || n.texWait) n.upgradeTex(prio);
     const want = n.z < this.maxZ && d < n._s * this.splitF && (vis || d < n._s * 0.9) && n.z < 20;
     if (want) {
       const ch = n.ensureChildren();
@@ -1139,15 +1152,24 @@ export class Terrain {
       if (!pc && !J.dry) continue;
       const wx = ox0 + u * J.sizeL * sc, wz = oz0 + v * J.sizeL * sc;
       const cls = this.treeClass ? this.treeClass(wx, wz) : -1;
-      let kind = null;
+      let kind = null, gap = 0;
       if (!pc) { /* sem verde na foto: só a regra da savana, abaixo */ }
       else if (cls === 1) { if (pc === 2 || r0 < 0.45) kind = 'mata'; }                   // mata do mapa: copa (ou verde) vira árvore
       else if (cls === 2) { if (pc === 2 && r0 < 0.9 && rough(px, py) >= 4) kind = 'parque'; } // parque/praça/jardim: só onde a foto mostra copa
       else if (cls === 3) { if (r0 < 0.5) kind = 'arbusto'; }                              // capoeira, cerrado ralo: arbustos e arvoretas
-      else if (cls === 5 || cls === -1) {                                                  // fora de cidade e sem tipo no mapa: mancha de mata fechada na foto
-        if (pc === 2) {
+      else if (cls === 5 || cls === -1 || cls === 4) {                                     // fora de cidade, pasto/campo do mapa e sem tipo: mancha de mata fechada na foto
+        if (pc === 2) {                                                                    // (capão e árvore solta no pasto também: a copa aparece na foto)
           let c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (at(px + dx, py + dy) === 2) c++;
           if (c >= 7 && rough(px, py) >= 5) kind = J.arid ? (r0 < 0.5 ? 'arbusto' : null) : 'mata'; // lavoura (lisa) não vira mata
+        }
+      }
+      else if (cls === 6) {                                                                // perto de casas: quintal, chácara, sítio
+        // antes nunca nascia árvore aqui (só a de calçada): em bairro de casas com terreno grande e em sítio, onde a foto
+        // mostra copas enormes nos quintais, ficava tudo pelado. Agora: copa fechada e irregular na foto vira árvore —
+        // longe da rua o bastante para não dobrar a árvore de calçada, e nunca dentro de casa (treeFilter)
+        if (pc === 2 && r0 < 0.85) {
+          let c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (at(px + dx, py + dy) === 2) c++;
+          if (c >= 6 && rough(px, py) >= 4) { kind = 'parque'; gap = 3; }
         }
       }
       if (!kind && J.dry && cls !== 2 && cls !== 6) kind = this.dryTree(J, P, px, py, cls, r0);
@@ -1155,7 +1177,7 @@ export class Terrain {
       const he = this.heightAt(wx, wz), h = he.ok ? he.h : n.heightUV(u, v); if (h < 1) continue; // altura exata do relevo (a grade do tile é grossa: em morro a árvore flutuava)
       const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
       if (Math.hypot(hx, hz) / (J.sizeL * 0.04) > 1.4) continue; // paredão
-      if (this.treeFilter && !this.treeFilter(wx, wz)) continue; // não nasce em rua, calçada, água nem dentro de casa
+      if (this.treeFilter && !this.treeFilter(wx, wz, gap)) continue; // não nasce em rua, calçada, água nem dentro de casa
       const t = tm.pick(J.lat, J.lon, h, kind, R), b = 0.82 + R() * 0.36; // (a neve nas copas é feita na hora, pela linha de neve)
       t.x = u * J.sizeL; t.y = h - 0.15; t.z = v * J.sizeL; t.yaw = R() * 6.283; t.rnd = R(); t.tint = [b, b, b];
       J.list.push(t); J.items.push(tm.trunk(t, `tree:${n.wx}/${n.y}:${gi}`));

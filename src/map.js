@@ -2,14 +2,20 @@
 import { DEG, clamp } from './geo.js';
 
 const TOPO = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`;
-const tiles = new Map();
+const tiles = new Map(), retry = new Map();
 function tile(z, x, y, onload) {
   const n = 2 ** z; x = ((x % n) + n) % n;
   if (y < 0 || y >= n) return null;
   const k = z + '/' + x + '/' + y;
   let t = tiles.get(k);
+  // falhou ou travou (internet do celular): esquece e pede de novo — antes o pedaço ficava preto até reiniciar
+  // (o endereço da nova tentativa muda um pouco: o navegador juntaria o pedido novo ao travado)
+  if (t && !t.ok && (t.bad ? performance.now() > t.bad : performance.now() - t.t0 > 15000)) { t.onload = t.onerror = null; t.src = ''; tiles.delete(k); if (retry.size > 500) retry.clear(); retry.set(k, (retry.get(k) || 0) + 1); t = null; }
   if (!t) {
-    t = new Image(); t.ok = false; t.onload = () => { t.ok = true; onload?.(); }; t.src = TOPO(z, x, y);
+    t = new Image(); t.ok = false; t.t0 = performance.now(); t.bad = 0;
+    t.onload = () => { t.ok = true; retry.delete(k); onload?.(); }; t.onerror = () => { t.bad = performance.now() + 4000; };
+    const r = retry.get(k);
+    t.src = TOPO(z, x, y) + (r ? '?r=' + r : '');
     tiles.set(k, t);
     if (tiles.size > 260) tiles.delete(tiles.keys().next().value);
   }

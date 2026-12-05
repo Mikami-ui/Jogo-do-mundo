@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { decodeMVT, toPolygons } from './mvt.js';
+import { fetchBytes } from './net.js';
 import { PMTiles, FetchSource } from './vendor/pmtiles.js';
 import { makeMaterials, propGeometries, lin } from './scenery.js';
 import { tileSize, tileMinX, tileMaxY, MERC_MAX, RE, mulberry, clamp } from './geo.js';
@@ -180,10 +181,11 @@ export class World {
     if (O) this.inflightO++; else this.inflight++;
     try {
       const n = 2 ** c.z, wx = ((c.x % n) + n) % n;
-      const r = await fetch(this.template.replace('{z}', c.z).replace('{x}', wx).replace('{y}', c.y));
-      if (r.status === 204 || r.status === 404) { c.state = 'built'; return; }
-      if (!r.ok) throw new Error('mvt ' + r.status);
-      const buf = new Uint8Array(await r.arrayBuffer());
+      // com vigia (net.js): conexão travada do celular não prende mais uma das 3 vagas para sempre
+      let buf;
+      try { buf = (await fetchBytes(this.template.replace('{z}', c.z).replace('{x}', wx).replace('{y}', c.y), 15000)).bytes; }
+      catch (er) { if (er.permanent && /404/.test(er.message)) { c.state = 'built'; return; } throw er; }
+      if (!buf.length) { c.state = 'built'; return; } // 204: tile vazio
       if (c.kind === 'ocean') { c.layers = decodeMVT(buf, ['water']); this.oceanOf(c); c.layers = null; c.state = 'built'; return; }
       c.layers = decodeMVT(buf, c.detail ? ['water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name', ...(c.z === 9 ? ['water'] : [])]);
       if (c.z === 9) c.coastal = !!c.layers.water?.features.some((f) => f.props.class === 'ocean');
@@ -191,7 +193,7 @@ export class World {
       if (c.detail) {
         let ov = null;
         const pm = await Promise.race([this.pmReady, new Promise((res) => setTimeout(() => res(null), 7000))]);
-        if (pm) try { const t = await pm.getZxy(c.z, wx, c.y); if (t && t.data) ov = decodeMVT(new Uint8Array(t.data), ['building', 'building_part'], OV_KEYS); } catch (e) { ov = null; }
+        if (pm) try { const t = await Promise.race([pm.getZxy(c.z, wx, c.y), new Promise((res) => setTimeout(() => res(null), 20000))]); if (t && t.data) ov = decodeMVT(new Uint8Array(t.data), ['building', 'building_part'], OV_KEYS); } catch (e) { ov = null; }
         if (ov) c.layers.ov = ov;
         else { const b = decodeMVT(buf, ['building']).building; if (b) c.layers.building = b; }
       }
@@ -770,7 +772,7 @@ export class World {
     if (this.physics) { ch.tpg = this.physics.addGroup(c.amx, c.amy, c.k, tileSize(c.z) * c.k, items); c.pgroups.push(ch.tpg); }
   }
   // árvore pode nascer aqui? não em rua, calçada nem dentro (ou colada) de construção
-  treeOk(x, z) {
+  treeOk(x, z, gap = 0) { // gap: folga extra da rua (m)
     const c = this.cellAt(x, z); if (!c) return true;
     const lx = this._lx, lz = this._lz;
     if (this.waterAt(x, z)) return false;
@@ -779,7 +781,7 @@ export class World {
       const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez, t = l2 > 0 ? Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / l2)) : 0;
       if (Math.hypot(lx - ax - ex * t, lz - az - ez * t) < hw + 2.5) return false;
     }
-    if (this.roadDist(c, lx, lz) < SW + 0.8) return false;
+    if (this.roadDist(c, lx, lz) < SW + 0.8 + gap) return false;
     const a = c.recGrid && c.recGrid.get(Math.floor(lx / 32) * 4096 + Math.floor(lz / 32));
     if (a) for (const r of a) { const R = r.rings[0]; if (inRing(R, lx, lz) || inRing(R, lx + 1.2, lz) || inRing(R, lx - 1.2, lz) || inRing(R, lx, lz + 1.2) || inRing(R, lx, lz - 1.2)) return false; }
     return true;

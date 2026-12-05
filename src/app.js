@@ -128,7 +128,7 @@ const SHADOW = { baixa: null, media: { size: 1024, range: 55, type: THREE.PCFSha
 Object.assign(G, { uShadowMap: { value: null }, uShadowMatrix: { value: sunLight.shadow.matrix }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 1024 } });
 const physics = new Physics(frame);
 world.physics = physics; terrain.physics = physics; player.phys = physics; rig.phys = physics;
-terrain.treeFilter = (x, z) => world.treeOk(x, z);
+terrain.treeFilter = (x, z, gap) => world.treeOk(x, z, gap);
 terrain.treeClass = (x, z) => world.treeClass(x, z); // mata, parque, lavoura… pelo mapa
 world.onCellBuilt = (c, ax, az, size) => terrain.refreshTrees(ax, az, size); // refaz as árvores dali já sabendo onde há rua e casa
 function applyQuality() {
