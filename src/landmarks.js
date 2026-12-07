@@ -4,6 +4,7 @@ import { RE, lonToMx, latToMy } from './geo.js';
 import { getTextures } from './textures.js';
 import { LAYER } from './collision.js';
 import { MUTIANYU, MUTIANYU_TOWERS, MUTIANYU_PAV, wallPath, buildWall } from './greatwall.js';
+import { RANO, pointSet, tongarikiPts, buildTongariki, buildRano } from './moai.js';
 
 const mats = new Map();
 const FLOOD = 0.16; // força dos holofotes dos monumentos à noite
@@ -507,7 +508,10 @@ export const LANDMARKS = [
   { id: 'arch', foot: 90, name: 'Gateway Arch', lat: 38.62469, lon: -90.18478, r: 110, rot: 80, vb: 80, build: arch, onde: 'St. Louis, EUA', alt: ['Arco Gateway', 'Arco de St. Louis'] }, // arco de frente, do lado do rio
   { id: 'esfinge', foot: 18, name: 'Grande Esfinge', lat: 29.97528, lon: 31.13764, r: 45, rot: 0, vb: 130, vd: 85, build: sphinx, onde: 'Gizé, Egito', alt: ['Esfinge', 'Esfinge de Gizé', 'Grande Esfinge de Gizé', 'Great Sphinx'] }, // olha para o leste: chega pelo sudeste, vendo o rosto e o corpo de lado
   // muralha: trecho real seguindo o relevo (greatwall.js); âncora nas torres de Zhengguantai; chega pelo leste, com o muro subindo a crista
-  { id: 'muralha', wall: MUTIANYU, towers: MUTIANYU_TOWERS, pav: MUTIANYU_PAV, name: 'Muralha da China', lat: 40.42907, lon: 116.56818, r: 0, foot: 1, vb: 110, vd: 330, vh: 90, va: 5, onde: 'Mutianyu, Pequim, China', alt: ['Grande Muralha', 'Grande Muralha da China', 'Great Wall', 'Great Wall of China', 'Mutianyu', 'Muralha de Mutianyu'] },
+  { id: 'muralha', tb: buildWall, wall: MUTIANYU, towers: MUTIANYU_TOWERS, pav: MUTIANYU_PAV, name: 'Muralha da China', lat: 40.42907, lon: 116.56818, r: 0, foot: 1, vb: 110, vd: 330, vh: 90, va: 5, onde: 'Mutianyu, Pequim, China', alt: ['Grande Muralha', 'Grande Muralha da China', 'Great Wall', 'Great Wall of China', 'Mutianyu', 'Muralha de Mutianyu'] },
+  // moais de Rapa Nui: os 15 de Ahu Tongariki (de costas para o mar; chega pela frente deles) e as cabeças de Rano Raraku
+  { id: 'tongariki', tb: buildTongariki, pts: tongarikiPts(), nr: 16, name: 'Moais de Ahu Tongariki', lat: -27.12582, lon: -109.2768, r: 0, foot: 1, vb: 298, vd: 85, vh: 14, va: 4, onde: 'Rapa Nui (Ilha de Páscoa), Chile', alt: ['Moai', 'Moais', 'Ahu Tongariki', 'Tongariki', 'Ilha de Páscoa', 'Rapa Nui', 'Easter Island', 'Moais da Ilha de Páscoa'] },
+  { id: 'rano', tb: buildRano, pts: RANO, nr: 6, name: 'Moais de Rano Raraku', lat: -27.12545, lon: -109.28811, r: 0, foot: 1, vb: 200, vd: 130, vh: 25, va: 8, onde: 'Rapa Nui (Ilha de Páscoa), Chile', alt: ['Rano Raraku', 'Pedreira dos Moais'] },
   // pirâmides das rainhas (posição e tamanho pelos contornos do OpenStreetMap): sem nome no céu nem na lista de descobertas
   { id: 'g1a', minor: true, foot: 22, name: 'Pirâmide de Hetepheres I', lat: 29.97887, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(44, 30) },
   { id: 'g1b', minor: true, foot: 23, name: 'Pirâmide de Meritites I', lat: 29.97834, lon: 31.13621, r: 30, rot: 0, build: () => pyramid(46, 30) },
@@ -601,8 +605,9 @@ export class Landmarks {
     this.group = new THREE.Group(); scene.add(this.group);
     this.items = LANDMARKS.map((L) => ({ ...L, mx: lonToMx(L.lon), my: latToMy(L.lat), obj: null, h: null, hz: -1, dist: Infinity }));
     this.major = this.items.filter((i) => !i.minor); // os que contam como descoberta e aparecem no mapa
-    this.walls = this.items.filter((i) => i.wall);
-    for (const it of this.walls) it.wp = wallPath(it);
+    // montados sobre o relevo detalhado (muralha, moais): cada peça no chão do seu ponto
+    this.tbs = this.items.filter((i) => i.tb);
+    for (const it of this.tbs) it.wp = it.wall ? wallPath(it) : pointSet(it, it.pts, it.nr);
     // em volta do monumento não nasce árvore nem casa do mapa; no muro, só numa faixa ao longo dele
     world.exclude = this.items.map((i) => (i.wp ? { mx: i.mx, my: i.my, r: i.wp.R * 1.5 + 100, fn: i.wp.near } : { mx: i.mx, my: i.my, r: i.r }));
     world.extraSurface = (x, z) => this.surfaceAt(x, z);
@@ -642,7 +647,7 @@ export class Landmarks {
   // um pouco abaixo do meio — ele aparece inteiro no meio da tela (antes a câmera ficava a 1,5 km de altura e ele
   // saía na borda de baixo, ou ficava bem embaixo da câmera, fora da tela)
   view(it) {
-    if (it.wall) return { dist: it.vd, h: it.vh, aim: it.va, bearing: it.vb };
+    if (it.tb) return { dist: it.vd, h: it.vh, aim: it.va, bearing: it.vb };
     if (it.hm == null) {
       if (!it.obj) { it.obj = it.build(); it.obj.rotation.y = -(it.rot || 0) * Math.PI / 180; it.obj.visible = false; this.group.add(it.obj); }
       const b = new THREE.Box3().setFromObject(it.obj); it.hm = b.max.y - it.obj.position.y; it.wm = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); // altura acima do chão e largura
@@ -669,7 +674,7 @@ export class Landmarks {
   // (Cristo branco, Torre Eiffel dourada, Estátua verde-clara); as pirâmides, enormes, um pouco menos
   floodlight(it) {
     this.mlist ||= new Set();
-    const k = /^(qué|miq|g[13]|esf|mur)/.test(it.id) ? 0.6 : 1;
+    const k = it.id === 'rano' ? 0.3 : /^(qué|miq|g[13]|esf|mur|ton)/.test(it.id) ? 0.6 : 1; // as cabeças da encosta, só um pouco (não viram fantasmas no morro escuro)
     it.obj.traverse((m) => {
       if (!m.isMesh || !m.material || this.mlist.has(m.material)) return;
       const mt = m.material; this.mlist.add(mt);
@@ -681,10 +686,10 @@ export class Landmarks {
     });
     this.lastNight = -1;
   }
-  // Muralha: distância = até o ponto do muro mais perto; monta quando o relevo detalhado de todo o trecho chegou
-  updateWall(it, n, C, p) {
+  // Muralha e moais: distância = até o ponto mais perto; monta quando o relevo detalhado de todo o conjunto chegou
+  updateTB(it, n, C, p) {
     const W = it.wp, sc = this.frame.k / W.k, cx = (C.x - p.x) / sc, cz = (C.z - p.z) / sc;
-    let d = Infinity; for (let i = 0; i < W.n; i += 3) d = Math.min(d, Math.hypot(W.X[i] - cx, W.Z[i] - cz));
+    let d = Infinity; for (let i = 0; i < W.n; i += W.n > 60 ? 3 : 1) d = Math.min(d, Math.hypot(W.X[i] - cx, W.Z[i] - cz));
     d *= sc; it.dist = d;
     if (d > 60000) { if (it.obj) it.obj.visible = false; if (it.pg) { this.physics?.removeGroup(it.pg); it.pg = null; } return; }
     if (!it.obj) {
@@ -694,14 +699,14 @@ export class Landmarks {
       const g0 = T.heightAt(p.x, p.z);
       if (!ready || !g0.ok) return;
       it.h = g0.h;
-      it.wd = buildWall(it, W, (x, z) => T.heightAt(p.x + x * sc, p.z + z * sc).h, it.h);
+      it.wd = it.tb(it, W, (x, z) => T.heightAt(p.x + x * sc, p.z + z * sc).h, it.h);
       it.obj = it.wd.group; this.group.add(it.obj);
       this.labels[n].ele = it.h + 60; this.labels[n].h = null;
       this.floodlight(it);
     }
     if (!it.pg && this.physics) {
       const S = it.wd.ext * 2, k = W.k;
-      const items = it.wd.boxes.map((q, i) => ({ t: 'b', x: S / 2 + q.x, z: S / 2 + q.z, hx: q.hx, hz: q.hz, c: q.c, s: q.s, y0: q.y0, y1: q.y1, layer: LAYER.STATIC, id: `lm:${it.id}:${i}` }));
+      const items = it.wd.boxes.map((q, i) => ({ t: q.t || 'b', x: S / 2 + q.x, z: S / 2 + q.z, hx: q.hx, hz: q.hz, c: q.c, s: q.s, r: q.r, y0: q.y0, y1: q.y1, layer: LAYER.STATIC, id: `lm:${it.id}:${i}` }));
       it.pg = this.physics.addGroup(it.mx - S / 2 / k, it.my + S / 2 / k, k, S, items);
     }
     it.obj.visible = true;
@@ -711,8 +716,8 @@ export class Landmarks {
   // piso construído de monumento sob o ponto (alto da muralha, chão das torres) ou null
   surfaceAt(x, z) {
     const f = this.frame;
-    for (const it of this.walls) {
-      if (!it.wd || it.dist > 3000) continue;
+    for (const it of this.tbs) {
+      if (!it.wd || !it.wd.surface || it.dist > 3000) continue;
       const W = it.wp, wx = (f.localToMx(x) - it.mx) * W.k, wz = (it.my - f.localToMy(z)) * W.k;
       if (Math.abs(wx) > it.wd.ext || Math.abs(wz) > it.wd.ext) continue;
       const y = it.wd.surface(wx, wz); if (y != null) return { y, kind: 'wall' };
@@ -728,7 +733,7 @@ export class Landmarks {
     for (let n = 0; n < this.items.length; n++) {
       const it = this.items[n];
       const p = f.toLocal(it.lat, it.lon);
-      if (it.wall) { this.updateWall(it, n, C, p); continue; }
+      if (it.tb) { this.updateTB(it, n, C, p); continue; }
       const o = it.off || [0, 0], dx = p.x + o[0] - C.x, dz = p.z + o[1] - C.z, d = Math.hypot(dx, dz);
       it.dist = d;
       if (d > 60000) { if (it.obj) it.obj.visible = false; if (it.pg) { this.physics?.removeGroup(it.pg); it.pg = null; it.hz = -1; } continue; }
