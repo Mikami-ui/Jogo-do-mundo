@@ -284,7 +284,7 @@ export class World {
           cx /= outer.length; cz /= outer.length;
           if (cx < 0 || cz < 0 || cx >= sizeL || cz >= sizeL) continue; // fica com o tile vizinho
           const bmx = c.amx + cx / k, bmy = c.amy - cz / k;
-          if (this.exclude.some((e) => Math.hypot((bmx - e.mx) * k, (bmy - e.my) * k) < e.r)) continue;
+          if (this.exclude.some((e) => Math.hypot((bmx - e.mx) * k, (bmy - e.my) * k) < e.r && (!e.fn || e.fn(bmx, bmy, Math.sqrt(area) * 0.6)))) continue; // no muro: qualquer parte da casa encostando
           // área especial de monumento: some (ilha, alto do morro) ou vira bloco de pedra (sítio arqueológico)
           const site = this.siteAt(bmx, bmy, k);
           if (site && (site.mode === 'limpa' || (ov && pr['@geometry_source'] && pr['@geometry_source'] !== 'OpenStreetMap'))) continue;
@@ -777,7 +777,7 @@ export class World {
   nearLandmark(x, z) {
     if (!this.exclude.length) return false;
     const f = this.frame, mx = f.localToMx(x), my = f.localToMy(z);
-    for (const e of this.exclude) if (Math.hypot((mx - e.mx) * f.k, (my - e.my) * f.k) < e.r + 10) return true;
+    for (const e of this.exclude) if (Math.hypot((mx - e.mx) * f.k, (my - e.my) * f.k) < e.r + 10 && (!e.fn || e.fn(mx, my, 10))) return true;
     return false;
   }
   // árvore pode nascer aqui? não em rua, calçada nem dentro (ou colada) de construção
@@ -814,6 +814,7 @@ export class World {
   roadNear(c, lx, lz, exceptLi, margin) { return this.roadDist(c, lx, lz, exceptLi) < margin; }
   // piso construído sob o ponto: altura absoluta da pista ou da calçada (15 cm acima), ou null se é só terreno
   surfaceAt(x, z) {
+    const ex = this.extraSurface && this.extraSurface(x, z); if (ex) return ex; // alto da muralha
     const c = this.cellAt(x, z); if (!c || !c.roadGrid) return null;
     const lx = this._lx, lz = this._lz, a = c.roadGrid.get(Math.floor(lx / RC) * 4096 + Math.floor(lz / RC)); if (!a) return null;
     let walk = null;

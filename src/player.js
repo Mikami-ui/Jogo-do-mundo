@@ -177,7 +177,7 @@ export class Player {
   // piso sob os pés: terreno, pista/calçada/ponte e topo de objetos sólidos (telhado, pedra, banco, muro)
   floorOf(e, feet) {
     let floor = e.ground + 1;
-    if (e.surf && feet >= e.surf.y - 0.9) floor = Math.max(floor, e.surf.y + 1);
+    if (e.surf && feet >= e.surf.y - (e.surf.kind === 'wall' ? 1.6 : 0.9)) floor = Math.max(floor, e.surf.y + 1); // escada da muralha: sobe até 1,6 m num passo
     if (this.pfloor > -1e8 && feet >= this.pfloor - 0.5) floor = Math.max(floor, this.pfloor + 1);
     return floor;
   }
