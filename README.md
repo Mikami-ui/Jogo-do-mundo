@@ -38,7 +38,7 @@ O **analógico** (ou `WASD`) escolhe a direção do movimento, relativa à câme
 - **Imagens de satélite** (Esri World Imagery ou Sentinel-2 cloudless) até ~1 m/pixel.
 - **Mundo real do OpenStreetMap** (OpenFreeMap): **casas e prédios 3D** com telhados e janelas que acendem à noite, **lagos, rios e canais** com água refletindo o céu, e **nomes de bairros, cidades, picos e lagos** flutuando sobre o cenário.
 - **Ruas, estradas, pontes e trilhos em 3D**, com asfalto e faixas pintadas, acompanhando o relevo.
-- **Monumentos famosos** modelados nas coordenadas reais: Cristo Redentor, Torre Eiffel, Estátua da Liberdade, Big Ben, London Eye, Burj Khalifa, Pirâmides de Gizé, Taj Mahal, Empire State, CN Tower, Tokyo Skytree, Monumento a Washington e Gateway Arch.
+- **Monumentos famosos** modelados nas coordenadas reais: Cristo Redentor, Torre Eiffel (treliça vazada), Estátua da Liberdade, Big Ben (com o Palácio de Westminster em pedra), London Eye, Burj Khalifa, Pirâmides e Esfinge de Gizé, Taj Mahal, Empire State, CN Tower, Tokyo Skytree, Monumento a Washington e Gateway Arch. Sem árvores em cima, chão nivelado onde o mapa de relevo trazia o próprio monumento, e iluminados à noite.
 - **Desafios**: percurso de 12 anéis contra o relógio (`R`), corridas até as cidades reais ao redor, destino marcado no mapa com feixe de luz, recordes (velocidade, altitude, distância) e monumentos para descobrir.
 - **Minimapa e mapa-múndi**: toque no minimapa para abrir o mapa, arraste e aproxime, escolha um ponto e voe para lá ou marque como destino.
 - **Fotos** (`P` ou botão da câmera): salva a imagem do voo com a legenda do lugar.

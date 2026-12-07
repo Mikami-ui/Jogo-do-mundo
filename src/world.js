@@ -753,6 +753,7 @@ export class World {
     const list = [], items = [], R = mulberry(c.x * 977 + c.y * 131 + Math.round(ch.cx * 7 + ch.cz * 13));
     let miss = 0;
     for (const q of ch.tslots) {
+      if (this.nearLandmark(ox + q[0] * s, oz + q[2] * s)) continue;
       let veg = 0, nul = 0;
       let dark = 0;
       for (const o of [0, -2.4, 2.4]) { const v = T.canopyAt(ox + (q[0] + q[3] * o) * s, oz + (q[2] + q[4] * o) * s); if (v < 0) nul++; else if (v > 0) { veg++; if (v === 2) dark++; } }
@@ -771,8 +772,17 @@ export class World {
     ch.tset = this.trees.addSet(c.amx, c.amy, c.k, list);
     if (this.physics) { ch.tpg = this.physics.addGroup(c.amx, c.amy, c.k, tileSize(c.z) * c.k, items); c.pgroups.push(ch.tpg); }
   }
+  // perto de um monumento (dentro do raio dele e uma folga): sem árvore em cima da pirâmide, na frente da
+  // Torre Eiffel ou escondendo o Cristo
+  nearLandmark(x, z) {
+    if (!this.exclude.length) return false;
+    const f = this.frame, mx = f.localToMx(x), my = f.localToMy(z);
+    for (const e of this.exclude) if (Math.hypot((mx - e.mx) * f.k, (my - e.my) * f.k) < e.r + 10) return true;
+    return false;
+  }
   // árvore pode nascer aqui? não em rua, calçada nem dentro (ou colada) de construção
   treeOk(x, z, gap = 0) { // gap: folga extra da rua (m)
+    if (this.nearLandmark(x, z)) return false;
     const c = this.cellAt(x, z); if (!c) return true;
     const lx = this._lx, lz = this._lz;
     if (this.waterAt(x, z)) return false;
@@ -845,7 +855,9 @@ export class World {
       for (const p of outer) { const gh = H(p[0], p[1]); if (gh < gmin) gmin = gh; if (gh > gmax) gmax = gh; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
       if (r.stone) { // túmulo/ruína: bloco de pedra baixo, sem janelas, porta nem telhado
         const S = r.stone, sh2 = 0.88 + rnd() * 0.2, col = S.cor.map((v) => s2l(v) * sh2);
-        const hh = r.h > 0 ? Math.min(r.h, S.hmax) : S.h[0] + rnd() * (S.h[1] - S.h[0]);
+        // altura do mapa = topo acima do chão (como nas casas); a parte de prédio começa em minH (torre sobre o telhado)
+        const hh = r.h > 0 ? Math.min(r.h, S.hmax) - r.minH : S.h[0] + rnd() * (S.h[1] - S.h[0]);
+        if (!(hh > 0.3)) return;
         // o topo acompanha o chão (cada canto fica hh acima do chão ali): em declive não vira um paredão alto
         const tops = new Map(), topOf = (p) => { let t = tops.get(p); if (t == null) { t = H(p[0], p[1]) + hh + r.minH; tops.set(p, t); } return t; };
         const base = gmin - 1.5 + r.minH;

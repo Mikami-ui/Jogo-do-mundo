@@ -336,8 +336,29 @@ void main(){
 const DEM_FIXES = [
   { lat: -22.95192, lon: -43.21049, h: 706, flat: 16, slope: 1.3, r: 300 },
 ].map((f) => ({ ...f, mx: lonToMx(f.lon), my: latToMy(f.lat), c: Math.cos(f.lat * DEG) }));
+// Monumento que o próprio mapa de altitude já traz (pirâmide, mausoléu): o radar mediu o monumento, suavizou e
+// deslocou para o lado, e o modelo ficava com um morro de areia saindo pelas faces (a rampa na frente de Quéops).
+// Dentro do quadrado da base o chão fica no nível do terreno em volta (h) e volta ao normal em `blend` metros.
+const DEM_CUTS = [
+  { lat: 29.97923, lon: 31.13423, h: 58, half: 120, blend: 70 },  // Quéops (o morro do radar vai até 180 m a leste e ao sul)
+  { lat: 29.97611, lon: 31.13077, h: 70, half: 112, blend: 65 },  // Quéfren
+  { lat: 29.97252, lon: 31.12825, h: 72, half: 56, blend: 30 },   // Miquerinos
+  { lat: 27.17501, lon: 78.04209, h: 165, half: 55, blend: 60 },  // Taj Mahal (morro de 15 m a leste da plataforma)
+].map((f) => ({ ...f, mx: lonToMx(f.lon), my: latToMy(f.lat), c: Math.cos(f.lat * DEG) }));
 function fixDem(z, x, y, d) {
   const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
+  for (const f of DEM_CUTS) {
+    const R = f.half + f.blend, rm = R / f.c;
+    if (f.mx + rm < mx0 || f.mx - rm > mx0 + ts || f.my - rm > my0 || f.my + rm < my0 - ts) continue;
+    const i0 = Math.max(0, Math.floor((f.mx - rm - mx0) / px)), i1 = Math.min(255, Math.ceil((f.mx + rm - mx0) / px));
+    const j0 = Math.max(0, Math.floor((my0 - f.my - rm) / px)), j1 = Math.min(255, Math.ceil((my0 - f.my + rm) / px));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dist = Math.max(Math.abs(mx0 + (i + 0.5) * px - f.mx), Math.abs(my0 - (j + 0.5) * px - f.my)) * f.c; // quadrado
+      if (dist >= R) continue;
+      const k = j * 256 + i, t = Math.max(0, dist - f.half) / f.blend;
+      d[k] = f.h + (d[k] - f.h) * t * t * (3 - 2 * t); // nivela (buracos do radar sob a base também somem)
+    }
+  }
   for (const f of DEM_FIXES) {
     const rm = f.r / f.c; // raio em unidades de Mercator
     if (f.mx + rm < mx0 || f.mx - rm > mx0 + ts || f.my - rm > my0 || f.my + rm < my0 - ts) continue;
