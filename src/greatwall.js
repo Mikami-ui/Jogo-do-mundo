@@ -100,7 +100,7 @@ function textures() {
 }
 
 // ---------- montagem da geometria ----------
-class Geo {
+export class Geo {
   constructor() { this.P = []; this.U = []; this.C = []; }
   // quadrilátero a-b-c-d (cada um [x, y, z]) com uv por vértice e cor (uma só ou uma por vértice)
   quad(a, b, c, d, uv, col) {

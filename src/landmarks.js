@@ -5,6 +5,8 @@ import { getTextures } from './textures.js';
 import { LAYER } from './collision.js';
 import { MUTIANYU, MUTIANYU_TOWERS, MUTIANYU_PAV, wallPath, buildWall } from './greatwall.js';
 import { RANO, pointSet, tongarikiPts, buildTongariki, buildRano } from './moai.js';
+import { coliseu, pisa, opera } from './famous.js';
+import { GG, GG_PTS, ggRoad, buildGG } from './goldengate.js';
 
 const mats = new Map();
 const FLOOD = 0.16; // força dos holofotes dos monumentos à noite
@@ -509,6 +511,15 @@ export const LANDMARKS = [
   { id: 'esfinge', foot: 18, name: 'Grande Esfinge', lat: 29.97528, lon: 31.13764, r: 45, rot: 0, vb: 130, vd: 85, build: sphinx, onde: 'Gizé, Egito', alt: ['Esfinge', 'Esfinge de Gizé', 'Grande Esfinge de Gizé', 'Great Sphinx'] }, // olha para o leste: chega pelo sudeste, vendo o rosto e o corpo de lado
   // muralha: trecho real seguindo o relevo (greatwall.js); âncora nas torres de Zhengguantai; chega pelo leste, com o muro subindo a crista
   { id: 'muralha', tb: buildWall, wall: MUTIANYU, towers: MUTIANYU_TOWERS, pav: MUTIANYU_PAV, name: 'Muralha da China', lat: 40.42907, lon: 116.56818, r: 0, foot: 1, vb: 110, vd: 330, vh: 90, va: 5, onde: 'Mutianyu, Pequim, China', alt: ['Grande Muralha', 'Grande Muralha da China', 'Great Wall', 'Great Wall of China', 'Mutianyu', 'Muralha de Mutianyu'] },
+  // Coliseu: centro e eixo maior (rumo 111,5°) pelo contorno do OpenStreetMap; chega pelo noroeste, de onde se vê o anel
+  // externo de pé e a ponta quebrada com o contraforte
+  { id: 'coliseu', foot: 45, name: 'Coliseu', lat: 41.890267, lon: 12.492346, r: 112, rot: 21.5, vb: 325, vd: 290, build: coliseu, onde: 'Roma, Itália', alt: ['Colosseum', 'Colosseo', 'Coliseu de Roma', 'Anfiteatro Flávio', 'Coliseo'] },
+  // Torre de Pisa: pé pelo contorno do OpenStreetMap; chega pelo leste, de onde a inclinação (para o sul) aparece de lado
+  { id: 'pisa', foot: 8, name: 'Torre de Pisa', lat: 43.723003, lon: 10.396633, r: 12, rt: 40, rot: 0, vb: 95, build: pisa, onde: 'Pisa, Itália', alt: ['Torre Inclinada de Pisa', 'Leaning Tower of Pisa', 'Torre di Pisa', 'Torre Pendente de Pisa', 'Torre de Pisa'] },
+  // Ópera de Sydney: chega pelo noroeste, do lado do porto (das cascas com a boca de vidro)
+  { id: 'opera', foot: 5, name: 'Ópera de Sydney', lat: -33.85694, lon: 151.21512, r: 135, rot: 0, vb: 300, vd: 320, build: opera, onde: 'Sydney, Austrália', alt: ['Sydney Opera House', 'Opera House', 'Ópera House', 'Casa de Ópera de Sydney', 'Opera de Sydney'] },
+  // Golden Gate: chega pelo noroeste (Battery Spencer, do lado de Marin), com a cidade atrás da ponte
+  { id: 'goldengate', tb: buildGG, pts: GG_PTS, nr: 30, road: ggRoad, name: 'Golden Gate', lat: GG.lat, lon: GG.lon, r: 0, foot: 1, vb: 333, vd: 990, vh: 125, va: 110, onde: 'São Francisco, EUA', alt: ['Ponte Golden Gate', 'Golden Gate Bridge', 'Ponte Golden Gate de São Francisco'] },
   // moais de Rapa Nui: os 15 de Ahu Tongariki (de costas para o mar; chega pela frente deles) e as cabeças de Rano Raraku
   { id: 'tongariki', tb: buildTongariki, pts: tongarikiPts(), nr: 16, name: 'Moais de Ahu Tongariki', lat: -27.12582, lon: -109.2768, r: 0, foot: 1, vb: 298, vd: 85, vh: 14, va: 4, onde: 'Rapa Nui (Ilha de Páscoa), Chile', alt: ['Moai', 'Moais', 'Ahu Tongariki', 'Tongariki', 'Ilha de Páscoa', 'Rapa Nui', 'Easter Island', 'Moais da Ilha de Páscoa'] },
   { id: 'rano', tb: buildRano, pts: RANO, nr: 6, name: 'Moais de Rano Raraku', lat: -27.12545, lon: -109.28811, r: 0, foot: 1, vb: 200, vd: 130, vh: 25, va: 8, onde: 'Rapa Nui (Ilha de Páscoa), Chile', alt: ['Rano Raraku', 'Pedreira dos Moais'] },
@@ -531,6 +542,8 @@ export const SITES = [
   { id: 'machu-picchu', mode: 'pedra', cor: [0.6, 0.58, 0.54], h: [2.2, 3.2], hmax: 4, poly: [[-13.1603, -72.548], [-13.1603, -72.5428], [-13.165, -72.5425], [-13.1652, -72.548]] },
   { id: 'liberdade', mode: 'limpa', lat: 40.68925, lon: -74.0445, r: 360 },   // a ilha inteira (o prédio mais longe fica a 270 m)
   { id: 'corcovado', mode: 'limpa', lat: -22.95192, lon: -43.21049, r: 170 }, // o alto do morro (estação, lojas, elevadores)
+  // Piazza dei Miracoli (Pisa): Catedral, Batistério e Camposanto viravam prédios comuns com janelas; ficam de mármore branco
+  { id: 'miracoli', mode: 'pedra', cor: [0.93, 0.91, 0.86], h: [8, 14], hmax: 60, poly: [[43.7226, 10.3932], [43.7244, 10.3932], [43.7244, 10.3972], [43.7226, 10.3972]] },
   // Palácio de Westminster e Abadia ao lado do Big Ben: as torres (Victoria, 98 m) viravam prédios de vidro azul
   { id: 'westminster', mode: 'pedra', cor: [0.76, 0.67, 0.5], h: [14, 20], hmax: 100, poly: [[51.50095, -0.1235], [51.498, -0.124], [51.4977, -0.1255], [51.4977, -0.1265], [51.4982, -0.1265], [51.4982, -0.129], [51.5004, -0.129], [51.5004, -0.1265], [51.50095, -0.1265]] },
 ];
@@ -609,7 +622,7 @@ export class Landmarks {
     this.tbs = this.items.filter((i) => i.tb);
     for (const it of this.tbs) it.wp = it.wall ? wallPath(it) : pointSet(it, it.pts, it.nr);
     // em volta do monumento não nasce árvore nem casa do mapa; no muro, só numa faixa ao longo dele
-    world.exclude = this.items.map((i) => (i.wp ? { mx: i.mx, my: i.my, r: i.wp.R * 1.5 + 100, fn: i.wp.near } : { mx: i.mx, my: i.my, r: i.r }));
+    world.exclude = this.items.map((i) => (i.wp ? { mx: i.mx, my: i.my, r: i.wp.R * 1.5 + 100, fn: i.wp.near, road: i.road ? i.road(i) : undefined } : { mx: i.mx, my: i.my, r: i.r, rt: i.rt })); // rt: raio sem árvores (gramado em volta)
     world.extraSurface = (x, z) => this.surfaceAt(x, z);
     world.sites = SITES.map((s) => {
       const z = { ...s, poly: s.poly ? s.poly.map(([la, lo]) => [lonToMx(lo), latToMy(la)]) : null, mx: s.lon != null ? lonToMx(s.lon) : 0, my: s.lat != null ? latToMy(s.lat) : 0 };
@@ -660,11 +673,13 @@ export class Landmarks {
   collide(it) {
     if (!this.physics) return;
     this.physics.removeGroup(it.pg); it.pg = null;
-    it.shapes ||= buildColliderShapes(it.obj);
+    // caixas próprias do modelo (com giro "a" no sistema do modelo) + as automáticas das peças sem userData.nc
+    it.shapes ||= [...(it.obj.userData.shapes || []), ...buildColliderShapes(it.obj)];
     const f = this.frame, th = -(it.rot || 0) * Math.PI / 180, c = Math.cos(th), s = Math.sin(th);
     let ext = 10; for (const q of it.shapes) ext = Math.max(ext, Math.hypot(q.x, q.z) + Math.hypot(q.hx, q.hz) + 5);
     const S = ext * 2, items = it.shapes.map((q, i) => ({
-      t: 'b', x: S / 2 + q.x * c + q.z * s, z: S / 2 - q.x * s + q.z * c, hx: q.hx, hz: q.hz, c, s: -s,
+      t: 'b', x: S / 2 + q.x * c + q.z * s, z: S / 2 - q.x * s + q.z * c, hx: q.hx, hz: q.hz,
+      c: q.a ? Math.cos(q.a - th) : c, s: q.a ? Math.sin(q.a - th) : -s,
       y0: it.h + q.y0, y1: it.h + q.y1, layer: LAYER.STATIC, id: `lm:${it.id}:${i}`,
     }));
     const o = it.off || [0, 0];

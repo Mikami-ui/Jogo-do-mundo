@@ -172,7 +172,7 @@ export class Player {
       const c = terrain.colorAt(x, z);
       if (c) { const l = (v) => (v / 255) ** 2.2, r = l(c[0]), gg = l(c[1]), bb = l(c[2]); if (bb > r * 2.2 && bb > gg * 0.85 && 0.21 * r + 0.72 * gg + 0.07 * bb < 0.22) sea = true; }
     }
-    return { ground: g.h, ok: g.ok, water: sea || !!lake, level: lake ? (lake.ocean ? Math.max(g.h, 0) : Math.max(lake.level ?? -1e9, g.h + 0.45)) : g.water ? 0 : g.h, surf: world.surfaceAt(x, z) };
+    return { ground: g.h, ok: g.ok, water: sea || !!lake, level: lake ? (lake.ocean ? Math.max(g.h, 0) : Math.max(lake.level ?? -1e9, g.h + 0.45)) : g.water ? 0 : g.h, surf: world.surfaceAt(x, z, this.y - 1) };
   }
   // piso sob os pés: terreno, pista/calçada/ponte e topo de objetos sólidos (telhado, pedra, banco, muro)
   floorOf(e, feet) {

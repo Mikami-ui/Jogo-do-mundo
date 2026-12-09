@@ -404,7 +404,7 @@ export class World {
     if (TR) {
       const s = sizeL / TR.extent;
       const RW = { motorway: 6.5, trunk: 5.5, primary: 4.8, secondary: 4.2, tertiary: 3.6, minor: 2.9, service: 1.8, busway: 3, rail: 1.3 };
-      const lines = [];
+      const lines = [], roadZones = this.exclude.filter((e) => e.road);
       for (const ft of TR.features) {
         const p = ft.props, cl = p.class;
         const hw = RW[cl];
@@ -414,17 +414,33 @@ export class World {
         const mark = cl === 'rail' ? 0 : hw >= 5.5 ? 2 : hw >= 3.6 ? 1 : 0;
         const g0 = cl === 'rail' ? 0.05 : cl === 'service' ? 0.085 : 0.06 + (c.x * 7 + c.y) % 3 * 0.004;
         for (const line of ft.geom) {
-          const pts = []; // reamostra para acompanhar o relevo
+          const pts0 = []; // reamostra para acompanhar o relevo
           for (let i = 0; i < line.length; i++) {
             const a = [line[i][0] * s, line[i][1] * s];
-            if (i > 0) { const b = pts[pts.length - 1], l = Math.hypot(a[0] - b[0], a[1] - b[1]), n = Math.min(Math.ceil(l / 9), 120); for (let q = 1; q < n; q++) pts.push([b[0] + (a[0] - b[0]) * q / n, b[1] + (a[1] - b[1]) * q / n]); }
-            pts.push(a);
+            if (i > 0) { const b = pts0[pts0.length - 1], l = Math.hypot(a[0] - b[0], a[1] - b[1]), n = Math.min(Math.ceil(l / 9), 120); for (let q = 1; q < n; q++) pts0.push([b[0] + (a[0] - b[0]) * q / n, b[1] + (a[1] - b[1]) * q / n]); }
+            pts0.push(a);
           }
-          if (pts.length < 2) continue;
+          if (pts0.length < 2) continue;
+          // ponte que o jogo desenha como monumento (Golden Gate): a pista do mapa em cima dela sai, e o pedaço que
+          // continua em terra começa na altura do tabuleiro (sem degrau na cabeceira)
+          let pieces = [pts0], endY = null;
+          if (roadZones.length && (bridge || cl === 'motorway' || cl === 'trunk')) { // ruas de baixo (Fort Point) ficam
+            const zq = (p) => { const mx = c.amx + p[0] / c.k, my = c.amy - p[1] / c.k; for (const e of roadZones) { const r = e.road(mx, my); if (r) return r; } return null; };
+            const qs = pts0.map(zq);
+            if (qs.some(Boolean)) {
+              pieces = []; let cur = [];
+              for (let i = 0; i < pts0.length; i++) { if (qs[i] && qs[i].cut) { if (cur.length > 1) pieces.push(cur); cur = []; } else cur.push(pts0[i]); }
+              if (cur.length > 1) pieces.push(cur);
+              endY = (p) => { const r = zq(p); return r && r.y != null ? r.y : null; };
+            }
+          }
+          for (const pts of pieces) {
           const cum = [0];
           for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
           const tot = cum[cum.length - 1]; if (tot < 1) continue;
-          const h0 = H(pts[0][0], pts[0][1]), h1 = H(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+          let h0 = H(pts[0][0], pts[0][1]), h1 = H(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+          const e0 = endY && endY(pts[0]), e1 = endY && endY(pts[pts.length - 1]);
+          if (e0 != null) h0 = e0 - 1.2; if (e1 != null) h1 = e1 - 1.2;
           const ys = [], ns = [];
           for (let i = 0; i < pts.length; i++) {
             const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)];
@@ -439,6 +455,7 @@ export class World {
           const L = { pts, cum, ys, ns, hw, cl, mark, g0, bridge, li: lines.length, s0: c.segs.length };
           for (let i = 0; i < pts.length - 1; i++) { const sg = { ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ya: ys[i], yb: ys[i + 1], hw, li: L.li, rail: cl === 'rail' }; gridAdd(c.segs.push(sg) - 1, sg); }
           lines.push(L);
+          }
         }
       }
       // contorno detectado por satélite com o centro em cima da pista, dentro d'água ou na areia da praia é carro, ônibus,
@@ -777,7 +794,7 @@ export class World {
   nearLandmark(x, z) {
     if (!this.exclude.length) return false;
     const f = this.frame, mx = f.localToMx(x), my = f.localToMy(z);
-    for (const e of this.exclude) if (Math.hypot((mx - e.mx) * f.k, (my - e.my) * f.k) < e.r + 10 && (!e.fn || e.fn(mx, my, 10))) return true;
+    for (const e of this.exclude) if (Math.hypot((mx - e.mx) * f.k, (my - e.my) * f.k) < (e.rt ?? e.r) + 10 && (!e.fn || e.fn(mx, my, 10))) return true;
     return false;
   }
   // árvore pode nascer aqui? não em rua, calçada nem dentro (ou colada) de construção
@@ -813,20 +830,24 @@ export class World {
   }
   roadNear(c, lx, lz, exceptLi, margin) { return this.roadDist(c, lx, lz, exceptLi) < margin; }
   // piso construído sob o ponto: altura absoluta da pista ou da calçada (15 cm acima), ou null se é só terreno
-  surfaceAt(x, z) {
-    const ex = this.extraSurface && this.extraSurface(x, z); if (ex) return ex; // alto da muralha
-    const c = this.cellAt(x, z); if (!c || !c.roadGrid) return null;
-    const lx = this._lx, lz = this._lz, a = c.roadGrid.get(Math.floor(lx / RC) * 4096 + Math.floor(lz / RC)); if (!a) return null;
-    let walk = null;
+  // feet (opcional): altura dos pés; onde duas pistas se sobrepõem (viaduto sobre rua, as duas mãos de uma ponte
+  // com alturas diferentes) fica a mais alta que ainda está sob os pés, e não a primeira que aparecer
+  surfaceAt(x, z, feet) {
+    const ex = this.extraSurface && this.extraSurface(x, z); if (ex && (feet == null || ex.y <= feet + 1.6)) return ex; // alto da muralha
+    const c = this.cellAt(x, z); if (!c || !c.roadGrid) return ex || null;
+    const lx = this._lx, lz = this._lz, a = c.roadGrid.get(Math.floor(lx / RC) * 4096 + Math.floor(lz / RC)); if (!a) return ex || null;
+    let walk = null, road = null;
+    const pick = (cur, y) => cur == null || (y <= feet + 0.9 ? cur.y > feet + 0.9 || y > cur.y : cur.y > feet + 0.9 && y < cur.y);
     for (const i of a) {
       const sg = c.segs[i]; if (sg.rail) continue;
       const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez; if (l2 <= 0) continue;
       const t = Math.max(0, Math.min(1, ((lx - sg.ax) * ex + (lz - sg.az) * ez) / l2));
       const dx = lx - sg.ax - ex * t, dz = lz - sg.az - ez * t, d = Math.hypot(dx, dz), y = sg.ya + (sg.yb - sg.ya) * t;
-      if (d <= sg.hw) return { y, kind: 'road' };
-      if (d <= sg.hw + SW && t > 0 && t < 1) { const sw = -ez * dx + ex * dz > 0 ? sg.swR : sg.swL; if (sw && sw.some((r) => t >= r[0] && t <= r[1])) walk = { y: y + 0.15, kind: 'walk' }; }
+      if (d <= sg.hw) { if (feet == null) return { y, kind: 'road' }; if (pick(road, y)) road = { y, kind: 'road' }; continue; }
+      if (d <= sg.hw + SW && t > 0 && t < 1) { const sw = -ez * dx + ex * dz > 0 ? sg.swR : sg.swL; if (sw && sw.some((r) => t >= r[0] && t <= r[1]) && (feet == null || pick(walk, y + 0.15))) walk = { y: y + 0.15, kind: 'walk' }; }
     }
-    return walk;
+    if (road && walk) { const rOk = road.y <= feet + 0.9, wOk = walk.y <= feet + 0.9; if (wOk && (!rOk || walk.y > road.y + 0.5)) road = walk; } // pista ganha da calçada no mesmo nível
+    return road || walk || ex || null;
   }
   buildChunk(c, ch, fine = true) {
     const f = this.frame, T = this.terrain;

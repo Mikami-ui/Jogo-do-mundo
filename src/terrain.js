@@ -344,6 +344,9 @@ const DEM_CUTS = [
   { lat: 29.97611, lon: 31.13077, h: 70, half: 112, blend: 65 },  // Quéfren
   { lat: 29.97252, lon: 31.12825, h: 72, half: 56, blend: 30 },   // Miquerinos
   { lat: 27.17501, lon: 78.04209, h: 165, half: 55, blend: 60 },  // Taj Mahal (morro de 15 m a leste da plataforma)
+  // só abaixa (lower): o radar mediu o prédio como morro, mas o mar e o chão mais baixo em volta ficam como estão
+  { lat: 41.890267, lon: 12.492346, h: 28.5, half: 98, blend: 40, lower: true },  // Coliseu (arena dava 38–47 m)
+  { lat: -33.85694, lon: 151.21512, h: 3.5, half: 110, blend: 25, lower: true },  // Ópera de Sydney (as cascas davam 28 m)
 ].map((f) => ({ ...f, mx: lonToMx(f.lon), my: latToMy(f.lat), c: Math.cos(f.lat * DEG) }));
 function fixDem(z, x, y, d) {
   const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
@@ -356,7 +359,8 @@ function fixDem(z, x, y, d) {
       const dist = Math.max(Math.abs(mx0 + (i + 0.5) * px - f.mx), Math.abs(my0 - (j + 0.5) * px - f.my)) * f.c; // quadrado
       if (dist >= R) continue;
       const k = j * 256 + i, t = Math.max(0, dist - f.half) / f.blend;
-      d[k] = f.h + (d[k] - f.h) * t * t * (3 - 2 * t); // nivela (buracos do radar sob a base também somem)
+      const v = f.h + (d[k] - f.h) * t * t * (3 - 2 * t); // nivela (buracos do radar sob a base também somem)
+      d[k] = f.lower ? Math.min(d[k], v) : v;
     }
   }
   for (const f of DEM_FIXES) {
