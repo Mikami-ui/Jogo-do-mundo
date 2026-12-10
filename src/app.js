@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mountUI, reportError } from './ui.js';
 import { Frame, DEG, RE, clamp, lerp, smooth, sunPosition, moonPosition, sunDirLocal, speedOfSound, dayOfYear } from './geo.js';
 import { sunTransmitJS, skyRadianceJS } from './atmosphere.js';
-import { Terrain, IMAGERY } from './terrain.js';
+import { Terrain, IMAGERY, altOffset } from './terrain.js';
 import { Globe, Sky } from './globe.js';
 import { Clouds, Precip } from './clouds.js';
 import { Avatar, Player, CameraRig, BOOSTS } from './player.js';
@@ -580,7 +580,7 @@ function takePhoto() {
   x.fillStyle = '#fff'; x.textBaseline = 'alphabetic';
   x.font = `700 ${26 * s}px 'Barlow Condensed', sans-serif`; x.fillText((place.name || 'Terra').toUpperCase(), 22 * s, c2.height - 42 * s);
   x.font = `400 ${13 * s}px Inter, sans-serif`; x.globalAlpha = 0.85;
-  x.fillText(`${Math.abs(ll.lat).toFixed(3)}° ${ll.lat >= 0 ? 'N' : 'S'}  ${Math.abs(ll.lon).toFixed(3)}° ${ll.lon >= 0 ? 'L' : 'O'}  ·  ${Math.round(player.y).toLocaleString('pt-BR')} m  ·  ${Math.round(player.speed * 3.6).toLocaleString('pt-BR')} km/h  ·  ${fmtTime2()}  ·  ${weather.desc || ''} ${Math.round(weather.temp)} °C`, 22 * s, c2.height - 20 * s);
+  x.fillText(`${Math.abs(ll.lat).toFixed(3)}° ${ll.lat >= 0 ? 'N' : 'S'}  ${Math.abs(ll.lon).toFixed(3)}° ${ll.lon >= 0 ? 'L' : 'O'}  ·  ${Math.round(player.y - altOffset(ll.lat, ll.lon)).toLocaleString('pt-BR')} m  ·  ${Math.round(player.speed * 3.6).toLocaleString('pt-BR')} km/h  ·  ${fmtTime2()}  ·  ${weather.desc || ''} ${Math.round(weather.temp)} °C`, 22 * s, c2.height - 20 * s);
   x.textAlign = 'right'; x.font = `700 ${14 * s}px 'Barlow Condensed', sans-serif`; x.fillText('JOGO DO MUNDO', c2.width - 22 * s, c2.height - 20 * s);
   c2.toBlob((b) => {
     if (!b) return;
@@ -916,12 +916,12 @@ function updateHUD(ll, pll, camAlt, doy) {
   const mach = $('spd-mach');
   mach.textContent = m >= 0.3 && player.y < 100000 ? 'MACH ' + m.toFixed(2) : player.y >= 100000 ? 'ÓRBITA' : '';
   mach.classList.toggle('super', m >= 1);
-  const alt = player.y;
+  const aoff = altOffset(pll.lat, pll.lon), alt = player.y - aoff; // bacia do Cáspio: o relevo foi subido, a altitude mostrada não
   $('spd-alt').textContent = 'ALT ' + (alt > 10000 ? NUM.format(Math.round(alt / 100) / 10) + ' km' : NUM.format(Math.round(alt)) + ' m') + ' · ' + NUM.format(Math.round(Math.max(player.agl, 0))) + ' m do solo';
   $('loc-name').textContent = place.name || '—';
   $('loc-sub').textContent = place.sub || '';
   const ns = pll.lat >= 0 ? 'N' : 'S', ew = pll.lon >= 0 ? 'L' : 'O';
-  $('loc-coord').textContent = `${Math.abs(pll.lat).toFixed(3)}° ${ns} ${Math.abs(pll.lon).toFixed(3)}° ${ew} · solo ${NUM.format(Math.round(player.ground))} m`;
+  $('loc-coord').textContent = `${Math.abs(pll.lat).toFixed(3)}° ${ns} ${Math.abs(pll.lon).toFixed(3)}° ${ew} · solo ${NUM.format(Math.round(player.ground - aoff))} m`;
   const t = fmtTime(simUtc + hourOffsetMs);
   if (menuOpen) { // ajustes: o número ao lado da barra mostra a hora do jogo; com "Agora" ligado, a barra acompanha o relógio
     $('set-hour-v').textContent = t;

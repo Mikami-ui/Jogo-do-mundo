@@ -376,12 +376,23 @@ const DEPRESSOES = [ // [lat0, lat1, lon0, lon1, piso]: abaixo do piso é falha 
   [52.62, 52.77, 5.7, 5.95, -9],       //   Noordoostpolder (Emmeloord)
   [52.8, 52.9, 4.97, 5.04, -9],        //   Wieringermeer
   [52.49, 52.6, 4.85, 5.0, -9],        //   Beemster e Purmer
+  // caixas que encostam no mar: o mar do mapa de ruas (mapa de mar do tile) continua água dentro delas
+  [44.78, 45.12, 11.95, 12.42, -6],    // delta do Pó, Itália (Polesine: Porto Tolle, Adria, -4 m)
+  [55.7, 55.82, 11.35, 11.6, -8],      // Lammefjord, Dinamarca (fiorde drenado, -7 m)
+  [52.35, 52.65, -0.35, 0.35, -4],     // Fens, Inglaterra (Holme Fen -2,75 m)
 ].map(([a0, a1, o0, o1, f]) => ({ x0: lonToMx(o0), x1: lonToMx(o1), y0: latToMy(a0), y1: latToMy(a1), f }));
 // Bacia do Cáspio: o mar fica a -28 m e as cidades da beira (Baku, Atyrau, Astracã, Makhachkala) também abaixo de zero —
 // viravam mar falso, com prédios dentro d'água. Ali o relevo sobe 28,6 m (o mar vai para ~0 e continua água; a terra
 // fica acima dele), com rampa suave de 0,6° na volta para não fazer degrau.
 const BACIAS = [{ lat0: 36.3, lat1: 48.6, lon0: 45.6, lon1: 55.3, off: 28.6, fade: 0.6 }]
   .map((b) => ({ ...b, x0: lonToMx(b.lon0 - b.fade * 1.5), x1: lonToMx(b.lon1 + b.fade * 1.5), y0: latToMy(b.lat0 - b.fade), y1: latToMy(b.lat1 + b.fade) }));
+// quanto o relevo foi subido num ponto (para o altímetro mostrar a altitude de verdade: Baku a -28 m, não a 0)
+const basinAt = (b, lat, lon) => {
+  const dist = Math.hypot(Math.max(0, b.lat0 - lat, lat - b.lat1), Math.max(0, b.lon0 - lon, lon - b.lon1) * Math.cos(lat * DEG));
+  if (dist >= b.fade) return 0;
+  const t = dist / b.fade; return b.off * (1 - t * t * (3 - 2 * t));
+};
+export function altOffset(lat, lon) { let o = 0; for (const b of BACIAS) o += basinAt(b, lat, lon); return o; }
 function basinOffset(z, x, y, d) {
   const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
   for (const b of BACIAS) {
@@ -694,9 +705,11 @@ class Node {
     const H = new Float32Array((N + 1) * (N + 1));
     let mn = Infinity, mx = -Infinity;
     const dry = new Float32Array(VERTS), dep = deprTile(this.minX, this.maxY, this.size); // terra abaixo do nível do mar
+    const SM = tm.elev.map.get(tm.elev.key(et.z, et.x, et.y))?.sea; // mapa de mar do tile (mapa de ruas): 1 = mar
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       let h = sampleBilinear(data, ox + (i / N) * sub - 0.5, oy + (j / N) * sub - 0.5);
-      const dp = dep && deprAt(this.minX + (i / N) * this.size, this.maxY - (j / N) * this.size);
+      const dp = dep && !(SM && SM[clamp(Math.round(oy + (j / N) * sub - 0.5), 0, 255) * 256 + clamp(Math.round(ox + (i / N) * sub - 0.5), 0, 255)] === 1)
+        && deprAt(this.minX + (i / N) * this.size, this.maxY - (j / N) * this.size); // a caixa (com o piso) ou nada
       if (dp) { dry[j * (N + 1) + i] = 1; if (h < dp.f) h = dp.f; }
       else if (h < 0) h = 0;
       H[j * (N + 1) + i] = h;
@@ -714,7 +727,7 @@ class Node {
       nor[k * 3] = -dx * il; nor[k * 3 + 1] = il; nor[k * 3 + 2] = -dz * il;
     }
     const base = (N + 1) * (N + 1);
-    const ocn = new Float32Array(VERTS * 2), SM = tm.elev.map.get(tm.elev.key(et.z, et.x, et.y))?.sea;
+    const ocn = new Float32Array(VERTS * 2);
     if (SM) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const k = j * (N + 1) + i, fx = clamp(ox + (i / N) * sub - 0.5, 0, 255), fy = clamp(oy + (j / N) * sub - 0.5, 0, 255);
       const i0 = Math.min(Math.floor(fx), 254), j0 = Math.min(Math.floor(fy), 254), tx = fx - i0, ty = fy - j0, o = j0 * 256 + i0;
@@ -1014,7 +1027,7 @@ export class Terrain {
       const e = this.elev.get(ez, tx, ty);
       if (e && e.data) {
         const px = ((mx + MERC_MAX) / ts - tx) * 256 - 0.5, py = ((MERC_MAX - my) / ts - ty) * 256 - 0.5, v = sampleBilinear(e.data, px, py);
-        const dp = v < 0.3 && deprAt(mx, my);
+        const dp = v < 0.3 && !(e.sea && e.sea[clamp(Math.round(py), 0, 255) * 256 + clamp(Math.round(px), 0, 255)] === 1) && deprAt(mx, my);
         if (dp) return { h: Math.max(v, dp.f), ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
         return { h: Math.max(v, 0), ok: true, z: ez, water: v <= 0 };
       }
