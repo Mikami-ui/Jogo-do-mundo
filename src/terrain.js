@@ -2,7 +2,7 @@
 // projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
-import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat } from './geo.js';
+import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat, mxToLon, wrapLon } from './geo.js';
 import { decodePNG, canDecodePNG } from './png.js';
 import { fetchBytes, netFail as fail } from './net.js';
 
@@ -94,7 +94,7 @@ const VERT = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 ${ATMO_GLSL}
 uniform vec2 uTileRel; uniform float uTileSize; uniform vec3 uMerc; uniform vec2 uCamLL; uniform vec2 uNoiseOff; uniform vec2 uDetOff; uniform mat4 uShadowMatrix;
-attribute vec2 aOcn; varying vec2 vOcn;
+attribute vec2 aOcn; varying vec2 vOcn; attribute float aDry; varying float vDry;
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 void main(){
@@ -126,7 +126,7 @@ void main(){
   vUp = vec3(dir.x*s, c, dir.y*s);
   vSunMu = dot(vUp, uSunDir);
   vSlope = normal.y;
-  vH = h; vUv = position.xz; vNoise = uNoiseOff + position.xz*uTileSize; vOcn = aOcn;
+  vH = h; vUv = position.xz; vNoise = uNoiseOff + position.xz*uTileSize; vOcn = aOcn; vDry = aDry;
   vShadow = uShadowMatrix * vec4(wp, 1.0);
   vDet = uDetOff + position.xz*uTileSize; // coordenada pequena (0–64 m + tile), presa ao mundo: não perde precisão
   vec3 rel = wp - vec3(0.0, uCamAlt, 0.0);
@@ -146,8 +146,9 @@ const FRAG = /* glsl */`
 ${ATMO_GLSL}
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
-uniform float uFlat; uniform vec2 uFlatD;
+uniform float uFlat; uniform vec2 uFlatD; uniform float uArid;
 uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen; uniform vec3 uSeaCol; uniform vec3 uFreshCol;
+varying float vDry; // 1 = terra seca abaixo do nível do mar (DEPRESSOES)
 varying vec2 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou)
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
@@ -174,7 +175,8 @@ vec3 flatGround(vec3 cl, vec3 bigl, float h){
   vec3 c = pow(max(cl, vec3(0.0)), vec3(1.0/2.2)), big = pow(max(bigl, vec3(0.0)), vec3(1.0/2.2));
   float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), m = max(mx, 1e-3), v = mx, sat = (mx - mn) / m;
   float gr = (c.g - c.r) / m, gb = (c.g - c.b) / m, rb = (c.r - c.b) / m;
-  float veg = smoothstep(-0.03, 0.04, gr) * smoothstep(0.04, 0.12, gb) * smoothstep(0.12, 0.22, sat);
+  // no deserto (uArid) a pedra escura verde-oliva não é mata: lá só o verde saturado de oásis e lavoura
+  float veg = smoothstep(-0.03, 0.04, gr) * smoothstep(0.04, 0.12, gb) * smoothstep(0.12 + 0.23 * uArid, 0.22 + 0.23 * uArid, sat);
   float forest = veg * (1.0 - smoothstep(0.36, 0.5, v)), grass = veg - forest;
   float warm = smoothstep(0.1, 0.2, rb) * (1.0 - veg);
   float sand = warm * smoothstep(0.64, 0.8, v); // só o bem claro é areia; lavoura colhida (mais escura) vira capim seco
@@ -199,7 +201,7 @@ void main(){
   #include <logdepthbuf_fragment>
   if (vDist > uMaxDist) discard;
   vec3 n = normalize(vN);
-  bool water = vH < 0.3;
+  bool water = vH < 0.3 && vDry < 0.5;
   float nz = fbm(vNoise*0.004);
   vec3 alb, raw = vec3(0.0);
   // nível de mipmap que a foto usaria aqui (derivadas fora de qualquer if: ficam válidas em todos os pixels)
@@ -348,6 +350,25 @@ const DEM_CUTS = [
   { lat: 41.890267, lon: 12.492346, h: 28.5, half: 98, blend: 40, lower: true },  // Coliseu (arena dava 38–47 m)
   { lat: -33.85694, lon: 151.21512, h: 3.5, half: 110, blend: 25, lower: true },  // Ópera de Sydney (as cascas davam 28 m)
 ].map((f) => ({ ...f, mx: lonToMx(f.lon), my: latToMy(f.lat), c: Math.cos(f.lat * DEG) }));
+// Terra seca abaixo do nível do mar. Fora destas caixas, relevo abaixo de zero é fundo de mar: vira 0 e é desenhado
+// como água. Dentro delas a altura negativa é chão de verdade: o Vale da Morte (-86 m) e o Vale Imperial (El Centro
+// a -15 m, lavouras a -60 m) viravam um mar raso onde o jogador nadava. Lago no meio (Mar de Salton, -70 m) continua
+// água: quem desenha é o mapa (perto) e a foto azul (longe). Caixas só onde não há mar.
+const DEPRESSOES = [
+  [35.7, 36.8, -117.3, -116.5],   // Vale da Morte (Badwater -86 m)
+  [32.1, 33.85, -116.45, -115.0], // Vale Imperial, Coachella, Mar de Salton (-70 m), Mexicali e Laguna Salada
+  [30.9, 32.95, 35.35, 35.7],     // Vale do Jordão: Mar Morto (-430 m), Jericó, Mar da Galileia (-210 m)
+  [28.5, 30.4, 25.9, 29.6],       // Depressão de Qattara, Egito (-133 m)
+  [42.4, 43.2, 88.5, 90.0],       // Depressão de Turpan, China (-154 m)
+  [13.2, 14.6, 39.9, 40.6],       // Depressão de Danakil, Etiópia (Dallol, -125 m)
+  [52.32, 52.6, 5.42, 5.85],      // pôlderes da Holanda (-3 a -7 m): Flevoland leste (Lelystad, Dronten)
+  [52.32, 52.45, 5.12, 5.42],     //   Flevoland sul (Almere, Zeewolde)
+  [52.26, 52.36, 4.62, 4.78],     //   Haarlemmermeer (Schiphol)
+  [51.99, 52.05, 4.56, 4.66],     //   Zuidplaspolder (-6,7 m, o ponto mais baixo do país)
+].map(([a0, a1, o0, o1]) => ({ x0: lonToMx(o0), x1: lonToMx(o1), y0: latToMy(a0), y1: latToMy(a1) }));
+const wrapMx = (mx) => ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
+const deprAt = (mx, my) => { mx = wrapMx(mx); for (const d of DEPRESSOES) if (mx >= d.x0 && mx <= d.x1 && my >= d.y0 && my <= d.y1) return true; return false; };
+const deprTile = (mx0, my1, ts) => { mx0 = wrapMx(mx0); for (const d of DEPRESSOES) if (mx0 <= d.x1 && mx0 + ts >= d.x0 && my1 - ts <= d.y1 && my1 >= d.y0) return true; return false; };
 function fixDem(z, x, y, d) {
   const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
   for (const f of DEM_CUTS) {
@@ -560,6 +581,9 @@ function canopy(r, g, b) {
   if (gr < -0.03 || gb < 0.06 || sat < 0.12) return 0;
   return mx < 105 && gr > 0.05 ? 2 : mx < 150 ? 1 : 0;
 }
+// no deserto (d = 0..1) o verde da foto só é planta se for forte: palmeiral de oásis e lavoura têm saturação ~0,45;
+// pedra escura com verniz do deserto, ~0,27 (medido no Tassili, em Siwa, Tozeur, Luxor e no Hoggar)
+function oasis(r, g, b, d) { const mx = Math.max(r, g, b); return mx > 0 && (mx - Math.min(r, g, b)) / mx > 0.12 + 0.23 * d; }
 
 // ---------------- nó da quadtree ----------------
 class Node {
@@ -636,9 +660,11 @@ class Node {
     const ox = (this.wx - et.x * et.s) * sub, oy = (this.y - et.y * et.s) * sub;
     const H = new Float32Array((N + 1) * (N + 1));
     let mn = Infinity, mx = -Infinity;
+    const dry = new Float32Array(VERTS), dep = deprTile(this.minX, this.maxY, this.size); // terra abaixo do nível do mar
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       let h = sampleBilinear(data, ox + (i / N) * sub - 0.5, oy + (j / N) * sub - 0.5);
-      if (h < 0) h = 0;
+      if (dep && deprAt(this.minX + (i / N) * this.size, this.maxY - (j / N) * this.size)) dry[j * (N + 1) + i] = 1;
+      else if (h < 0) h = 0;
       H[j * (N + 1) + i] = h;
       if (h < mn) mn = h; if (h > mx) mx = h;
     }
@@ -667,7 +693,7 @@ class Node {
       for (let k = 0; k <= N; k++) {
         const [i, j] = e(k), src = j * (N + 1) + i, dst = base + s * (N + 1) + k;
         pos[dst * 3] = i / N; pos[dst * 3 + 1] = H[src] - skirt; pos[dst * 3 + 2] = j / N;
-        ocn[dst * 2] = ocn[src * 2]; ocn[dst * 2 + 1] = ocn[src * 2 + 1];
+        ocn[dst * 2] = ocn[src * 2]; ocn[dst * 2 + 1] = ocn[src * 2 + 1]; dry[dst] = dry[src];
         nor[dst * 3] = nor[src * 3]; nor[dst * 3 + 1] = nor[src * 3 + 1]; nor[dst * 3 + 2] = nor[src * 3 + 2];
       }
     });
@@ -675,6 +701,7 @@ class Node {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 2));
+    geo.setAttribute('aDry', new THREE.BufferAttribute(dry, 1));
     geo.setIndex(tm.indices[Math.min(8, (this.z <= 16 ? 1 : this.z === 17 ? 2 : this.z === 18 ? 4 : 8) * (this.z <= tm.coarseZ ? 2 : 1))]);
     const own = this.tex.state === 'ok', te = own ? this.tex : this.btex;
     const iz = own ? this.imgZ : this.btex ? this.bz : this.imgZ, is = 2 ** (this.z - iz);
@@ -694,6 +721,7 @@ class Node {
         uNoiseOff: { value: new THREE.Vector2(((this.minX * tm.frame.k) % 50000), ((-this.maxY * tm.frame.k) % 50000)) },
         uDetOff: { value: new THREE.Vector2() },
         uFade: { value: 1 },
+        uArid: { value: tm.trees?.desert ? tm.trees.desert(myToLat(this.maxY - this.size / 2), wrapLon(mxToLon(this.minX + this.size / 2)), (mn + mx) / 2) : 0 },
       },
     });
     const m = new THREE.Mesh(geo, mat);
@@ -943,8 +971,9 @@ export class Terrain {
       if (ty < 0 || ty >= n) return { h: 0, ok: false };
       const e = this.elev.get(ez, tx, ty);
       if (e && e.data) {
-        const px = ((mx + MERC_MAX) / ts - tx) * 256 - 0.5, py = ((MERC_MAX - my) / ts - ty) * 256 - 0.5;
-        return { h: Math.max(sampleBilinear(e.data, px, py), 0), ok: true, z: ez, water: sampleBilinear(e.data, px, py) <= 0 };
+        const px = ((mx + MERC_MAX) / ts - tx) * 256 - 0.5, py = ((MERC_MAX - my) / ts - ty) * 256 - 0.5, v = sampleBilinear(e.data, px, py);
+        if (v < 0.3 && deprAt(mx, my)) return { h: v, ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
+        return { h: Math.max(v, 0), ok: true, z: ez, water: v <= 0 };
       }
     }
     return { h: 0, ok: false };
@@ -1153,8 +1182,11 @@ export class Terrain {
       const ll = f.toLatLon(f.mercToLocalX(n.minX + n.size / 2), f.mercToLocalZ(n.maxY - n.size / 2));
       const sizeL = n.size * f.k, nx = Math.max(1, Math.round(sizeL / tm.spacing(ll.lat, (n.minH + n.maxH) / 2)));
       const S0 = Math.max(1, Math.round(ss)), mask = new Uint8Array(S0 * S0), P = n.tex.pixels;
+      // deserto (Tassili, Hoggar, Arábia): a pedra com verniz do deserto sai verde-oliva apagado na foto e virava mata de
+      // palmeira e acácia em cima da rocha. Lá só é copa o verde forte (saturado) de oásis, palmeiral e lavoura irrigada
+      const ds = tm.desert ? tm.desert(ll.lat, ll.lon, (n.minH + n.maxH) / 2) : 0;
       let veg = 0, lum = 0;
-      for (let y = 0; y < S0; y++) for (let x = 0; x < S0; x++) { const o = (Math.min(255, oy + y) * 256 + Math.min(255, ox + x)) * 4, c = canopy(P[o], P[o + 1], P[o + 2]); mask[y * S0 + x] = c; if (c) veg++; lum += P[o] * 0.3 + P[o + 1] * 0.55 + P[o + 2] * 0.15; }
+      for (let y = 0; y < S0; y++) for (let x = 0; x < S0; x++) { const o = (Math.min(255, oy + y) * 256 + Math.min(255, ox + x)) * 4; let c = canopy(P[o], P[o + 1], P[o + 2]); if (c && ds > 0 && !oasis(P[o], P[o + 1], P[o + 2], ds)) c = 0; mask[y * S0 + x] = c; if (c) veg++; lum += P[o] * 0.3 + P[o + 1] * 0.55 + P[o + 2] * 0.15; }
       // lugar seco (pouco verde e chão claro: deserto, semiárido): as manchas verdes viram arbustos baixos, não mata
       const arid = veg / (S0 * S0) < 0.06 && lum / (S0 * S0) > 100;
       // savana, caatinga, cerrado...: além da mata do mapa, árvores soltas no capim onde a foto mostra uma copa escura
@@ -1199,7 +1231,7 @@ export class Terrain {
       }
       if (!kind && J.dry && cls !== 2 && cls !== 6) kind = this.dryTree(J, P, px, py, cls, r0);
       if (!kind) continue;
-      const he = this.heightAt(wx, wz), h = he.ok ? he.h : n.heightUV(u, v); if (h < 1) continue; // altura exata do relevo (a grade do tile é grossa: em morro a árvore flutuava)
+      const he = this.heightAt(wx, wz), h = he.ok ? he.h : n.heightUV(u, v); if (h < 1 && !he.dep) continue; // altura exata do relevo (a grade do tile é grossa: em morro a árvore flutuava)
       const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
       if (Math.hypot(hx, hz) / (J.sizeL * 0.04) > 1.4) continue; // paredão
       if (this.treeFilter && !this.treeFilter(wx, wz, gap)) continue; // não nasce em rua, calçada, água nem dentro de casa

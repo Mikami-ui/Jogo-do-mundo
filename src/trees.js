@@ -864,6 +864,8 @@ export class Trees {
     if (alt > 2500 && kind !== 'rua') h *= 0.6; // perto do limite das árvores na montanha ficam baixas
     return { v, h, w: h * (0.92 + R() * 0.16) };
   }
+  // quanto o lugar é deserto (Saara, Arábia) 0..1: lá a pedra escura (verniz do deserto) tem cor de copa na foto
+  desert(lat, lon, alt) { for (const [n, w] of biomas(lat, lon, alt)) if (n === 'deserto') return w; return 0; }
   // força das árvores soltas no capim (savana, caatinga, cerrado...) no lugar; 0 = lugar comum (nada muda)
   dry(lat, lon, alt) {
     let d = 0, tro = 0;
