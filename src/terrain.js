@@ -354,22 +354,55 @@ const DEM_CUTS = [
 // como água. Dentro delas a altura negativa é chão de verdade: o Vale da Morte (-86 m) e o Vale Imperial (El Centro
 // a -15 m, lavouras a -60 m) viravam um mar raso onde o jogador nadava. Lago no meio (Mar de Salton, -70 m) continua
 // água: quem desenha é o mapa (perto) e a foto azul (longe). Caixas só onde não há mar.
-const DEPRESSOES = [
-  [35.7, 36.8, -117.3, -116.5],   // Vale da Morte (Badwater -86 m)
-  [32.1, 33.85, -116.45, -115.0], // Vale Imperial, Coachella, Mar de Salton (-70 m), Mexicali e Laguna Salada
-  [30.9, 32.95, 35.35, 35.7],     // Vale do Jordão: Mar Morto (-430 m), Jericó, Mar da Galileia (-210 m)
-  [28.5, 30.4, 25.9, 29.6],       // Depressão de Qattara, Egito (-133 m)
-  [42.4, 43.2, 88.5, 90.0],       // Depressão de Turpan, China (-154 m)
-  [13.2, 14.6, 39.9, 40.6],       // Depressão de Danakil, Etiópia (Dallol, -125 m)
-  [52.32, 52.6, 5.42, 5.85],      // pôlderes da Holanda (-3 a -7 m): Flevoland leste (Lelystad, Dronten)
-  [52.32, 52.45, 5.12, 5.42],     //   Flevoland sul (Almere, Zeewolde)
-  [52.26, 52.36, 4.62, 4.78],     //   Haarlemmermeer (Schiphol)
-  [51.99, 52.05, 4.56, 4.66],     //   Zuidplaspolder (-6,7 m, o ponto mais baixo do país)
-].map(([a0, a1, o0, o1]) => ({ x0: lonToMx(o0), x1: lonToMx(o1), y0: latToMy(a0), y1: latToMy(a1) }));
+const DEPRESSOES = [ // [lat0, lat1, lon0, lon1, piso]: abaixo do piso é falha do radar (buraco de centenas de m)
+  [35.7, 36.8, -117.3, -116.5, -90],   // Vale da Morte (Badwater -86 m)
+  [32.1, 33.85, -116.45, -115.0, -80], // Vale Imperial, Coachella, Mar de Salton (-70 m), Mexicali e Laguna Salada
+  [30.9, 32.95, 35.35, 35.7, -440],    // Vale do Jordão: Mar Morto (-430 m), Jericó, Mar da Galileia (-210 m)
+  [28.5, 30.4, 25.9, 29.6, -140],      // Depressão de Qattara, Egito (-133 m)
+  [29.05, 29.4, 25.0, 25.95, -22],     // Oásis de Siwa (-19 m)
+  [29.3, 29.62, 30.3, 30.95, -50],     // Faium: Lago Qarun (-43 m) e lavouras em volta
+  [30.2, 30.55, 30.05, 30.5, -28],     // Wadi El Natrun (-23 m)
+  [42.4, 43.2, 88.5, 90.0, -160],      // Depressão de Turpan, China (-154 m)
+  [13.2, 14.6, 39.9, 40.6, -130],      // Depressão de Danakil, Etiópia (Dallol, -125 m)
+  [33.7, 34.45, 5.5, 7.1, -42],        // Chott Melrhir, Argélia (-40 m)
+  [18.38, 18.62, -71.85, -71.35, -46], // Lago Enriquillo, República Dominicana (-40 m)
+  [-29.7, -27.8, 136.6, 138.2, -18],   // Lago Eyre, Austrália (-15 m)
+  [-49.8, -49.3, -68.75, -68.0, -110], // Gran Bajo de San Julián: Laguna del Carbón, Argentina (-105 m)
+  [52.32, 52.6, 5.42, 5.85, -9],       // pôlderes da Holanda (-3 a -7 m): Flevoland leste (Lelystad, Dronten)
+  [52.32, 52.45, 5.12, 5.42, -9],      //   Flevoland sul (Almere, Zeewolde)
+  [52.26, 52.36, 4.62, 4.78, -9],      //   Haarlemmermeer (Schiphol)
+  [51.99, 52.05, 4.56, 4.66, -9],      //   Zuidplaspolder (-6,7 m, o ponto mais baixo do país)
+  [51.935, 51.99, 4.47, 4.62, -9],     //   Roterdã: Prins Alexander
+  [52.62, 52.77, 5.7, 5.95, -9],       //   Noordoostpolder (Emmeloord)
+  [52.8, 52.9, 4.97, 5.04, -9],        //   Wieringermeer
+  [52.49, 52.6, 4.85, 5.0, -9],        //   Beemster e Purmer
+].map(([a0, a1, o0, o1, f]) => ({ x0: lonToMx(o0), x1: lonToMx(o1), y0: latToMy(a0), y1: latToMy(a1), f }));
+// Bacia do Cáspio: o mar fica a -28 m e as cidades da beira (Baku, Atyrau, Astracã, Makhachkala) também abaixo de zero —
+// viravam mar falso, com prédios dentro d'água. Ali o relevo sobe 28,6 m (o mar vai para ~0 e continua água; a terra
+// fica acima dele), com rampa suave de 0,6° na volta para não fazer degrau.
+const BACIAS = [{ lat0: 36.3, lat1: 48.6, lon0: 45.6, lon1: 55.3, off: 28.6, fade: 0.6 }]
+  .map((b) => ({ ...b, x0: lonToMx(b.lon0 - b.fade * 1.5), x1: lonToMx(b.lon1 + b.fade * 1.5), y0: latToMy(b.lat0 - b.fade), y1: latToMy(b.lat1 + b.fade) }));
+function basinOffset(z, x, y, d) {
+  const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
+  for (const b of BACIAS) {
+    if (b.x1 < mx0 || b.x0 > mx0 + ts || b.y1 < my0 - ts || b.y0 > my0) continue;
+    const lons = new Float32Array(256);
+    for (let i = 0; i < 256; i++) lons[i] = mxToLon(mx0 + (i + 0.5) * px);
+    for (let j = 0; j < 256; j++) {
+      const lat = myToLat(my0 - (j + 0.5) * px), cl = Math.cos(lat * DEG), dLat = Math.max(0, b.lat0 - lat, lat - b.lat1);
+      for (let i = 0; i < 256; i++) {
+        const dist = Math.hypot(dLat, Math.max(0, b.lon0 - lons[i], lons[i] - b.lon1) * cl);
+        if (dist >= b.fade) continue;
+        const t = dist / b.fade; d[j * 256 + i] += b.off * (1 - t * t * (3 - 2 * t));
+      }
+    }
+  }
+}
 const wrapMx = (mx) => ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
-const deprAt = (mx, my) => { mx = wrapMx(mx); for (const d of DEPRESSOES) if (mx >= d.x0 && mx <= d.x1 && my >= d.y0 && my <= d.y1) return true; return false; };
+const deprAt = (mx, my) => { mx = wrapMx(mx); for (const d of DEPRESSOES) if (mx >= d.x0 && mx <= d.x1 && my >= d.y0 && my <= d.y1) return d; return null; };
 const deprTile = (mx0, my1, ts) => { mx0 = wrapMx(mx0); for (const d of DEPRESSOES) if (mx0 <= d.x1 && mx0 + ts >= d.x0 && my1 - ts <= d.y1 && my1 >= d.y0) return true; return false; };
 function fixDem(z, x, y, d) {
+  basinOffset(z, x, y, d);
   const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
   for (const f of DEM_CUTS) {
     const R = f.half + f.blend, rm = R / f.c;
@@ -663,7 +696,8 @@ class Node {
     const dry = new Float32Array(VERTS), dep = deprTile(this.minX, this.maxY, this.size); // terra abaixo do nível do mar
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       let h = sampleBilinear(data, ox + (i / N) * sub - 0.5, oy + (j / N) * sub - 0.5);
-      if (dep && deprAt(this.minX + (i / N) * this.size, this.maxY - (j / N) * this.size)) dry[j * (N + 1) + i] = 1;
+      const dp = dep && deprAt(this.minX + (i / N) * this.size, this.maxY - (j / N) * this.size);
+      if (dp) { dry[j * (N + 1) + i] = 1; if (h < dp.f) h = dp.f; }
       else if (h < 0) h = 0;
       H[j * (N + 1) + i] = h;
       if (h < mn) mn = h; if (h > mx) mx = h;
@@ -889,7 +923,15 @@ export class Terrain {
     }
     const idx = [], val = [];
     for (let k = 0; k < 65536; k++) {
-      const mk = m[k]; if (mk !== 2 && mk !== 4 && mk !== 8) continue;
+      const mk = m[k];
+      // terra pelo mapa detalhado (nem mar, nem praia, nem lago ou rio) com o radar abaixo de zero: é ruído do radar (Dubai:
+      // poças de mar falso entre os prédios) ou baixada da costa. Vira chão seco rente ao mar — menos nas DEPRESSOES,
+      // onde a altura negativa é a de verdade (senão um tile ficaria a 0,5 m e o vizinho a -5 m)
+      if (mk === 1) {
+        if (d[k] < 0.3 && !deprAt(mx0 + ((k & 255) + 0.5) * px, my0 - ((k >> 8) + 0.5) * px)) { idx.push(k); val.push(d[k]); d[k] = 0.5; }
+        continue;
+      }
+      if (mk !== 2 && mk !== 4 && mk !== 8) continue;
       const v = d[k];
       let nv = v;
       if (mk === 2) { if (v > -1) nv = -1; }
@@ -972,7 +1014,8 @@ export class Terrain {
       const e = this.elev.get(ez, tx, ty);
       if (e && e.data) {
         const px = ((mx + MERC_MAX) / ts - tx) * 256 - 0.5, py = ((MERC_MAX - my) / ts - ty) * 256 - 0.5, v = sampleBilinear(e.data, px, py);
-        if (v < 0.3 && deprAt(mx, my)) return { h: v, ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
+        const dp = v < 0.3 && deprAt(mx, my);
+        if (dp) return { h: Math.max(v, dp.f), ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
         return { h: Math.max(v, 0), ok: true, z: ez, water: v <= 0 };
       }
     }
