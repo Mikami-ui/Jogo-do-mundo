@@ -51,7 +51,7 @@ const PLACES = [
 ];
 
 // ---------------- ajustes ----------------
-const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', char: 'm', boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
+const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', char: 'm', full: true, boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jdm-settings') || '{}') }; } catch (e) { /* sem storage */ }
 const saveS = () => { try { localStorage.setItem('jdm-settings', JSON.stringify(S)); } catch (e) { /* ok */ } };
@@ -300,7 +300,7 @@ function updateInput(dt) {
 
 // ---------------- UI ----------------
 let toastT = 0;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); toastT = 2.2; }
+function toast(msg, dur = 2.2) { const t = $('toast'); t.textContent = msg; t.classList.toggle('long', msg.length > 40); t.classList.add('show'); toastT = dur; }
 // cada dica de controle aparece por uns 12 s no total e depois some (não fica cobrindo a tela); carregando/pousando sempre aparecem
 const hintSeen = new Map();
 function setHint(msg, dt = 0.1) {
@@ -428,31 +428,68 @@ function tzCity() {
   return { n: c[0], lat: c[1], lon: c[2] };
 }
 function savedHome() { try { const h = JSON.parse(localStorage.getItem('jdm-home') || 'null'); return h && Number.isFinite(h.lat) && Number.isFinite(h.lon) ? h : null; } catch (e) { return null; } }
-function locate(timeout = 9000) {
+// posição do aparelho. Antes o limite de ~10 s contava também o tempo da pergunta "permitir localização?" na tela:
+// quem demorava a responder caía na cidade do fuso. Agora, com a pergunta aberta, espera a resposta (até 40 s); o
+// erro diz o motivo (bloqueada no navegador, localização do celular desligada, ou demorou)
+async function locate(onAsk) {
+  if (!navigator.geolocation) return { err: 'sem' };
+  let st = 'prompt';
+  try { st = (await navigator.permissions?.query({ name: 'geolocation' }))?.state || 'prompt'; } catch (e) { /* sem a API: pergunta */ }
+  if (st === 'denied') return { err: 'negada' };
+  if (st === 'prompt') onAsk?.();
   return new Promise((res) => {
-    if (!navigator.geolocation) { res(null); return; }
     let done = false; const fin = (v) => { if (!done) { done = true; res(v); } };
-    setTimeout(() => fin(null), timeout + 1500);
-    try { navigator.geolocation.getCurrentPosition((p) => fin({ lat: p.coords.latitude, lon: p.coords.longitude }), () => fin(null), { enableHighAccuracy: false, timeout, maximumAge: 600000 }); } catch (e) { fin(null); }
+    setTimeout(() => fin({ err: 'demorou' }), st === 'granted' ? 12000 : 40000);
+    try {
+      navigator.geolocation.getCurrentPosition((p) => fin({ lat: p.coords.latitude, lon: p.coords.longitude }),
+        (e) => fin({ err: e.code === 1 ? 'negada' : e.code === 2 ? 'desligada' : 'demorou' }), { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+    } catch (e) { fin({ err: 'sem' }); }
   });
 }
-// tela cheia e paisagem no celular: o navegador só aceita logo depois de um toque, por isso o JOGAR pede antes de
-// esperar o GPS (que pode levar vários segundos)
+// tela cheia e paisagem no celular. O Chrome sempre mostra o aviso "arraste pela parte de cima da tela para sair da
+// tela cheia" quando um site entra em tela cheia (é dele, por segurança; o site não consegue esconder). Por isso:
+// pede uma vez só (antes pedia de novo a cada teletransporte e logo depois do GPS, e o aviso voltava), nunca pede no
+// app instalado (que já abre em tela cheia, sem aviso) e dá para desligar em Ajustes. O pedido precisa de um toque:
+// se não deu no JOGAR (o GPS demorou, ou a pergunta da localização tirou da tela cheia), tenta no próximo toque.
+const asApp = () => matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+let fullWant = false, fullBusy = false;
 function goFull() {
-  if (!isTouch) return;
-  (async () => { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch (e) { /* opcional */ } })();
+  if (!isTouch || !S.full || asApp() || document.fullscreenElement) { fullWant = false; return; }
+  if (fullBusy) return;
+  fullBusy = true; fullWant = false;
+  (async () => {
+    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch (e) { fullWant = true; } // sem toque recente: tenta no próximo
+    try { if (document.fullscreenElement) await screen.orientation?.lock?.('landscape'); } catch (e) { /* opcional */ }
+    fullBusy = false;
+  })();
 }
+document.addEventListener('touchend', () => { if (fullWant && playing) goFull(); }, { passive: true, capture: true });
+// instalar como app: abre em tela cheia de verdade, sem o aviso do Chrome e sem a barra de endereço
+let instEv = null;
+const showInstall = (v) => document.querySelectorAll('.btn-install').forEach((b) => b.classList.toggle('hidden', !v));
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instEv = e; showInstall(!asApp()); });
+addEventListener('appinstalled', () => { instEv = null; showInstall(false); toast('Atlas instalado: abra pelo ícone na tela inicial', 4); });
+document.querySelectorAll('.btn-install').forEach((b) => (b.onclick = async () => {
+  sound.init(); sound.uiTap();
+  if (!instEv) return;
+  instEv.prompt();
+  try { const r = await instEv.userChoice; if (r.outcome === 'accepted') showInstall(false); } catch (e) { /* ok */ }
+  instEv = null;
+}));
 let locating = false;
 async function playHere() {
   if (locating) return; locating = true;
   sound.init(); sound.uiTap(); goFull();
   const btnP = $('st-play'), sub = $('st-play-sub'), old = sub.textContent;
   btnP.classList.add('busy'); sub.textContent = 'Procurando sua localização…';
-  let pos = await locate(), how = 'gps';
-  if (pos) { try { localStorage.setItem('jdm-home', JSON.stringify(pos)); } catch (e) { /* ok */ } }
+  const r = await locate(() => { sub.textContent = 'Toque em Permitir no aviso de localização'; });
+  let pos = r, how = 'gps';
+  if (!r.err) { try { localStorage.setItem('jdm-home', JSON.stringify(pos)); } catch (e) { /* ok */ } }
   else { pos = savedHome(); how = 'salva'; if (!pos) { pos = tzCity(); how = 'fuso'; } }
   btnP.classList.remove('busy'); sub.textContent = old; locating = false;
-  const msg = how === 'gps' ? 'No céu de onde você está' : how === 'salva' ? 'No céu da sua última localização' : `Sem acesso à localização — começando em ${pos.n}`;
+  const why = { negada: 'Localização bloqueada no navegador', desligada: 'Localização do celular desligada', demorou: 'A localização demorou demais', sem: 'Sem localização neste navegador' }[r.err];
+  const fix = r.err === 'negada' ? ' Para liberar: toque no ícone ao lado do endereço → Permissões → Localização.' : r.err === 'desligada' ? ' Ligue a localização do celular e toque em JOGAR de novo.' : '';
+  const msg = how === 'gps' ? 'No céu de onde você está' : (how === 'salva' ? `${why} — no céu da sua última localização.` : `${why} — começando em ${pos.n}.`) + fix;
   go({ n: how === 'fuso' ? pos.n : 'Seu céu', lat: pos.lat, lon: pos.lon, alt: null, hd: 0, spd: 0, sky: true, msg });
 }
 $('btn-menu').onclick = () => toggleMenu();
@@ -496,6 +533,7 @@ chk('set-bld', 'bld', (v) => { world.on = v; if (!v) { buildings.on = false; bui
 chk('set-lbl', 'lbl', (v) => { world.labelsOn = v; });
 chk('set-snd', 'snd', (v) => sound.setOn(v));
 chk('set-inv', 'inv'); chk('set-blur', 'blur');
+chk('set-full', 'full', (v) => { if (!v && document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); });
 $('set-sens').value = S.sens; $('set-sens').oninput = (e) => { S.sens = +e.target.value; saveS(); };
 $('set-hour').value = S.hour;
 $('set-hour').oninput = (e) => { S.hour = +e.target.value; S.now = false; $('set-now').checked = false; saveS(); setHour(S.hour); };
@@ -542,7 +580,7 @@ function applyWeather() {
   weather.cov = cov;
   clouds.set(cov, weather.base, clamp((cov - 0.6) * 2, 0, 1) + (weather.intensity > 0 ? 0.3 : 0));
   globe.cloudMat.uniforms.uCover.value = cov;
-  if (playing && prev && prev !== weather.desc) toast('Clima: ' + weather.desc);
+  if (playing && prev && prev !== weather.desc && toastT <= 0) toast('Clima: ' + weather.desc); // não cobre um aviso que ainda está na tela
 }
 async function refreshWeather(lat, lon) {
   wxT = performance.now(); wxPos = { lat, lon };
@@ -718,8 +756,8 @@ async function go(p) {
   $('hud').classList.remove('hidden');
   $('touch').classList.toggle('hidden', !isTouch);
   toggleMenu(false);
-  // tela cheia e paisagem são pedidas sem esperar a resposta: o teletransporte não depende delas
-  goFull();
+  // tela cheia e paisagem: só ao sair da tela inicial (nos teletransportes pelo menu, não pede de novo)
+  if (first) goFull();
   frame.set(p.lat, p.lon);
   terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.cellKey = ''; game.stop(true);
   player.x = 0; player.z = 0;
@@ -737,7 +775,7 @@ async function go(p) {
   wxFresh = true; refreshWeather(p.lat, p.lon);
   geoT = performance.now() + 4000; geoPos = { lat: p.lat, lon: p.lon };
   if (p.sky) { geoT = performance.now() - 9000; geoPos = null; } // nascer no céu: o nome da cidade aparece em ~3 s
-  toast(p.msg || p.n);
+  toast(p.msg || p.n, !p.msg ? 2.2 : p.msg.length > 60 ? 9 : 4);
   avatar.popT = 0; effects.sparkle(player.x, player.y, player.z, 60, 6, 0.35); // o personagem surge com um brilho
 }
 
