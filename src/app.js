@@ -7,7 +7,7 @@ import { Terrain, IMAGERY, altOffset } from './terrain.js';
 import { Globe, Sky } from './globe.js';
 import { Clouds, Precip } from './clouds.js';
 import { Avatar, Player, CameraRig, BOOSTS } from './player.js';
-import { Hero } from './hero.js';
+import { Hero, HEROES } from './hero.js';
 import { Effects } from './effects.js';
 import { Post } from './post.js';
 import { Buildings } from './buildings.js';
@@ -51,7 +51,7 @@ const PLACES = [
 ];
 
 // ---------------- ajustes ----------------
-const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
+const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', char: 'm', boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jdm-settings') || '{}') }; } catch (e) { /* sem storage */ }
 const saveS = () => { try { localStorage.setItem('jdm-settings', JSON.stringify(S)); } catch (e) { /* ok */ } };
@@ -114,7 +114,7 @@ const buildings = new Buildings(scene, frame, terrain);
 const world = new World(scene, frame, terrain, G, camera);
 const trees = new Trees(renderer, scene, frame, G); // Etapa 3: árvores com tronco, galhos e folhas; de longe, cartões
 terrain.trees = trees; world.trees = trees;
-const avatar = new Hero(new Avatar()); scene.add(avatar.root);
+const avatar = new Hero(new Avatar(), S.char); scene.add(avatar.root);
 const player = new Player();
 const rig = new CameraRig(camera);
 const sound = new Sound();
@@ -171,7 +171,7 @@ let weather = { ...WEATHER_PRESETS.clear, live: false };
 let liveWeather = null, wxPos = null, wxT = -1e9;
 let place = { name: '', sub: '' }, geoPos = null, geoT = -1e9, geoBusy = false;
 let atmoT = 0, lightningT = 5, flash = 0, exposure = 1, stormK = 0;
-let arriving = false, arriveT = 0, spawnMin = 250, aimTarget = null, relAlt = null;
+let arriving = false, arriveT = 0, spawnMin = 250, aimTarget = null, relAlt = null, skyAgl = null;
 const LIFT = 0.18; // chegada olhando para o lugar: ele fica um pouco acima do meio da tela (o personagem não tapa)
 const env = { light: 1, humidity: 0.5, snowy: false, pr: 1 };
 const amb = [0.2, 0.25, 0.35], sunT = [1, 1, 1];
@@ -186,15 +186,27 @@ const inp = {
   fly() { return take('KeyF', 'fly'); },
   glide() { return take('KeyX', 'glide'); },
   jump() { return take('Space', 'jump'); },
+  dash() { return take('KeyV', 'dash'); },
 };
 function setBoost(i, quiet) {
   player.boost = clamp(i, 0, BOOSTS.length - 1); S.boost = player.boost; saveS();
-  $('t-level').textContent = 'BOOST ' + (player.boost + 1);
-  if (!quiet) toast(`Boost ${player.boost + 1}: ${BOOSTS[player.boost].name}`);
+  setLbl('t-level', 'BOOST ' + (player.boost + 1));
+  if (!quiet) { toast(`Boost ${player.boost + 1}: ${BOOSTS[player.boost].name}`); sound.boostLevel(player.boost); }
 }
+// rótulo dos botões de toque: só troca quando muda (com uma animaçãozinha); o texto fica num <span> para não apagar
+// o efeito de toque que está dentro do botão
+function setLbl(id, txt) {
+  const b = $(id); if (b.dataset.l === txt) return;
+  const first = b.dataset.l == null; b.dataset.l = txt;
+  let sp = b.querySelector('.tl'); if (!sp) { b.textContent = ''; sp = document.createElement('span'); sp.className = 'tl'; b.appendChild(sp); }
+  sp.textContent = txt;
+  if (!first) { b.classList.remove('lbl'); void b.offsetWidth; b.classList.add('lbl'); }
+}
+let lastShift = -1e9, lastTurbo = -1e9, lastTouch = 0;
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (!keys.has(e.code)) pressed.add(e.code);
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) { const n = e.timeStamp; if (n - lastShift < 320) pressed.add('dash'); lastShift = n; } // Shift duas vezes: investida (hora do toque, não de quando o quadro tratou)
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   if (e.code === 'KeyM' || e.code === 'Escape') { if (playing) toggleMenu(); }
@@ -257,13 +269,18 @@ const endTouch = (e) => {
 canvas.addEventListener('touchend', endTouch); canvas.addEventListener('touchcancel', endTouch);
 const btn = (id, down, up) => {
   const b = $(id);
-  const d = (e) => { e.preventDefault(); b.classList.add('down'); sound.init(); down(); if (e.changedTouches) for (const t of e.changedTouches) looks.set(t.identifier, { x: t.clientX, y: t.clientY }); };
-  const u = (e) => { e.preventDefault(); b.classList.remove('down'); up?.(); if (e.changedTouches) lookEnd(e); };
+  const d = (e) => {
+    e.preventDefault(); if (e.type === 'mousedown' && Date.now() - lastTouch < 800) return; // toque já tratado (o navegador repete como clique)
+    b.classList.add('down'); sound.init(); down(e);
+    const r = document.createElement('i'); r.className = 'rip'; b.appendChild(r); setTimeout(() => r.remove(), 460); // onda do toque
+    if (e.changedTouches) { try { navigator.vibrate?.(8); } catch (er) { /* sem vibração */ } for (const t of e.changedTouches) looks.set(t.identifier, { x: t.clientX, y: t.clientY }); }
+  };
+  const u = (e) => { e.preventDefault(); if (e.changedTouches) lastTouch = Date.now(); b.classList.remove('down'); up?.(); if (e.changedTouches) lookEnd(e); };
   b.addEventListener('touchstart', d, { passive: false }); b.addEventListener('touchmove', (e) => { e.preventDefault(); lookMove(e); }, { passive: false });
   b.addEventListener('touchend', u); b.addEventListener('touchcancel', u);
   b.addEventListener('mousedown', d); b.addEventListener('mouseup', u); b.addEventListener('mouseleave', (e) => { if (b.classList.contains('down')) u(e); });
 };
-btn('t-boost', () => (inp.tTurbo = true), () => (inp.tTurbo = false));
+btn('t-boost', (e) => { const n = e.timeStamp; if (n - lastTurbo < 320) pressed.add('dash'); lastTurbo = n; inp.tTurbo = true; }, () => (inp.tTurbo = false)); // dois toques rápidos: investida
 btn('t-a', () => { if (player.mode === 'fly') inp.tBrake = true; else pressed.add('jump'); }, () => (inp.tBrake = false));
 btn('t-fly', () => pressed.add('fly'));
 btn('t-x', () => { if (player.mode === 'fly') pressed.add('glide'); else avatar.wave(); });
@@ -342,21 +359,118 @@ $('start-go').onclick = () => doSearch($('start-q').value, $('start-results'));
 $('start-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(e.target.value, $('start-results')); };
 $('menu-go').onclick = () => doSearch($('menu-q').value, $('menu-results'));
 $('menu-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(e.target.value, $('menu-results')); };
-$('start-geo').onclick = () => {
-  navigator.geolocation?.getCurrentPosition((p) => go({ n: 'Minha localização', lat: p.coords.latitude, lon: p.coords.longitude, alt: null, hd: 0 }),
-    () => { $('start-geo').textContent = 'Localização indisponível'; });
+$('start-geo').onclick = () => playHere();
+
+// ---------------- tela inicial: menu com telas que deslizam, música e sons ----------------
+const VIEWS = ['v-main', 'v-hero', 'v-places'];
+function showView(id, back) {
+  for (const v of VIEWS) $(v).classList.toggle('on', v === id);
+  document.querySelector('.st-col').classList.toggle('wide', id === 'v-places');
+  sound.init(); if (back) sound.uiClose(); else sound.uiOpen();
+  startView = id;
+}
+let startView = 'v-main';
+$('st-places').onclick = () => showView('v-places');
+$('st-hero').onclick = () => showView('v-hero');
+$('st-opts').onclick = () => { sound.init(); openTab('ajustes'); };
+$('st-play').onclick = () => playHere();
+document.querySelector('#v-hero [data-play]').onclick = () => playHere();
+document.querySelectorAll('#start [data-back]').forEach((b) => (b.onclick = () => showView('v-main', true)));
+document.querySelectorAll('.mbtn, .hcard, .place, .tabs button').forEach((b) => b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { sound.init(); sound.uiHover(); } }));
+// o som só pode começar depois do primeiro toque na página
+$('start').addEventListener('pointerdown', () => { sound.init(); if (!playing) sound.music(true); });
+// personagem
+let heroCard = null;
+function setChar(k, quiet) {
+  if (!HEROES[k]) k = 'm';
+  S.char = k; saveS();
+  document.querySelectorAll('.hcard').forEach((c) => { c.classList.toggle('on', c.dataset.k === k); c.classList.remove('loading'); });
+  $('st-hero-name').textContent = HEROES[k].name;
+  if (avatar.C?.kind !== k) { heroCard = k; document.querySelectorAll(`.hcard[data-k="${k}"]`).forEach((c) => c.classList.add('loading')); }
+  avatar.setKind(k);
+  if (!quiet) { sound.init(); sound.uiSelect(); }
+}
+document.querySelectorAll('.hcard').forEach((c) => (c.onclick = () => setChar(c.dataset.k)));
+avatar.onSwap = () => {
+  sound.swap();
+  effects.sparkle(player.x, player.y, player.z, 50, 4.5, 0.28);
+  effects.wave(player.x, player.y - 0.95, player.z, tmpV.set(0, 1, 0), 2.4, 0.6);
 };
+setChar(S.char, true);
+// nascer no céu de onde a pessoa está: GPS do aparelho (com permissão); sem ele, a última posição conhecida; sem
+// nada, a cidade principal do fuso horário do aparelho
+const TZ = {
+  'America/Sao_Paulo': ['São Paulo', -23.55, -46.63], 'America/Bahia': ['Salvador', -12.97, -38.5], 'America/Fortaleza': ['Fortaleza', -3.73, -38.52],
+  'America/Recife': ['Recife', -8.05, -34.9], 'America/Maceio': ['Maceió', -9.66, -35.73], 'America/Belem': ['Belém', -1.46, -48.49], 'America/Manaus': ['Manaus', -3.12, -60.02],
+  'America/Cuiaba': ['Cuiabá', -15.6, -56.1], 'America/Campo_Grande': ['Campo Grande', -20.45, -54.62], 'America/Porto_Velho': ['Porto Velho', -8.76, -63.9],
+  'America/Rio_Branco': ['Rio Branco', -9.97, -67.81], 'America/Boa_Vista': ['Boa Vista', 2.82, -60.67], 'America/Araguaina': ['Palmas', -10.18, -48.33],
+  'America/Santarem': ['Santarém', -2.44, -54.71], 'America/Noronha': ['Fernando de Noronha', -3.85, -32.42],
+  'America/Argentina/Buenos_Aires': ['Buenos Aires', -34.6, -58.38], 'America/Montevideo': ['Montevidéu', -34.9, -56.16], 'America/Asuncion': ['Assunção', -25.26, -57.58],
+  'America/Santiago': ['Santiago', -33.45, -70.67], 'America/Lima': ['Lima', -12.05, -77.04], 'America/Bogota': ['Bogotá', 4.71, -74.07], 'America/La_Paz': ['La Paz', -16.5, -68.15],
+  'America/Caracas': ['Caracas', 10.49, -66.88], 'America/Guayaquil': ['Guayaquil', -2.19, -79.89], 'America/Mexico_City': ['Cidade do México', 19.43, -99.13],
+  'America/New_York': ['Nova York', 40.71, -74.0], 'America/Chicago': ['Chicago', 41.88, -87.63], 'America/Denver': ['Denver', 39.74, -104.99], 'America/Los_Angeles': ['Los Angeles', 34.05, -118.24],
+  'America/Toronto': ['Toronto', 43.65, -79.38], 'America/Vancouver': ['Vancouver', 49.28, -123.12], 'Europe/Lisbon': ['Lisboa', 38.72, -9.14], 'Europe/London': ['Londres', 51.51, -0.13],
+  'Europe/Madrid': ['Madri', 40.42, -3.7], 'Europe/Paris': ['Paris', 48.86, 2.35], 'Europe/Berlin': ['Berlim', 52.52, 13.4], 'Europe/Rome': ['Roma', 41.9, 12.5],
+  'Europe/Amsterdam': ['Amsterdã', 52.37, 4.9], 'Europe/Brussels': ['Bruxelas', 50.85, 4.35], 'Europe/Zurich': ['Zurique', 47.37, 8.54], 'Europe/Vienna': ['Viena', 48.21, 16.37],
+  'Europe/Warsaw': ['Varsóvia', 52.23, 21.01], 'Europe/Athens': ['Atenas', 37.98, 23.73], 'Europe/Istanbul': ['Istambul', 41.01, 28.98], 'Europe/Moscow': ['Moscou', 55.76, 37.62],
+  'Europe/Kyiv': ['Kiev', 50.45, 30.52], 'Europe/Kiev': ['Kiev', 50.45, 30.52], 'Europe/Stockholm': ['Estocolmo', 59.33, 18.07], 'Europe/Dublin': ['Dublin', 53.35, -6.26],
+  'Africa/Luanda': ['Luanda', -8.84, 13.23], 'Africa/Maputo': ['Maputo', -25.97, 32.57], 'Africa/Lagos': ['Lagos', 6.52, 3.38], 'Africa/Cairo': ['Cairo', 30.04, 31.24],
+  'Africa/Johannesburg': ['Joanesburgo', -26.2, 28.05], 'Africa/Nairobi': ['Nairóbi', -1.29, 36.82], 'Africa/Casablanca': ['Casablanca', 33.57, -7.59],
+  'Asia/Tokyo': ['Tóquio', 35.68, 139.69], 'Asia/Seoul': ['Seul', 37.57, 126.98], 'Asia/Shanghai': ['Xangai', 31.23, 121.47], 'Asia/Hong_Kong': ['Hong Kong', 22.32, 114.17],
+  'Asia/Singapore': ['Singapura', 1.35, 103.82], 'Asia/Bangkok': ['Bangkok', 13.76, 100.5], 'Asia/Jakarta': ['Jacarta', -6.2, 106.85], 'Asia/Manila': ['Manila', 14.6, 120.98],
+  'Asia/Kolkata': ['Mumbai', 19.08, 72.88], 'Asia/Calcutta': ['Mumbai', 19.08, 72.88], 'Asia/Dubai': ['Dubai', 25.2, 55.27], 'Asia/Tehran': ['Teerã', 35.69, 51.39],
+  'Asia/Karachi': ['Karachi', 24.86, 67.0], 'Asia/Riyadh': ['Riad', 24.71, 46.68], 'Asia/Jerusalem': ['Jerusalém', 31.77, 35.21], 'Australia/Sydney': ['Sydney', -33.87, 151.21],
+  'Australia/Melbourne': ['Melbourne', -37.81, 144.96], 'Australia/Brisbane': ['Brisbane', -27.47, 153.03], 'Australia/Perth': ['Perth', -31.95, 115.86], 'Pacific/Auckland': ['Auckland', -36.85, 174.76],
+};
+function tzCity() {
+  let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* sem fuso */ }
+  const c = TZ[tz] || ['Rio de Janeiro', -22.91, -43.2];
+  return { n: c[0], lat: c[1], lon: c[2] };
+}
+function savedHome() { try { const h = JSON.parse(localStorage.getItem('jdm-home') || 'null'); return h && Number.isFinite(h.lat) && Number.isFinite(h.lon) ? h : null; } catch (e) { return null; } }
+function locate(timeout = 9000) {
+  return new Promise((res) => {
+    if (!navigator.geolocation) { res(null); return; }
+    let done = false; const fin = (v) => { if (!done) { done = true; res(v); } };
+    setTimeout(() => fin(null), timeout + 1500);
+    try { navigator.geolocation.getCurrentPosition((p) => fin({ lat: p.coords.latitude, lon: p.coords.longitude }), () => fin(null), { enableHighAccuracy: false, timeout, maximumAge: 600000 }); } catch (e) { fin(null); }
+  });
+}
+// tela cheia e paisagem no celular: o navegador só aceita logo depois de um toque, por isso o JOGAR pede antes de
+// esperar o GPS (que pode levar vários segundos)
+function goFull() {
+  if (!isTouch) return;
+  (async () => { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch (e) { /* opcional */ } })();
+}
+let locating = false;
+async function playHere() {
+  if (locating) return; locating = true;
+  sound.init(); sound.uiTap(); goFull();
+  const btnP = $('st-play'), sub = $('st-play-sub'), old = sub.textContent;
+  btnP.classList.add('busy'); sub.textContent = 'Procurando sua localização…';
+  let pos = await locate(), how = 'gps';
+  if (pos) { try { localStorage.setItem('jdm-home', JSON.stringify(pos)); } catch (e) { /* ok */ } }
+  else { pos = savedHome(); how = 'salva'; if (!pos) { pos = tzCity(); how = 'fuso'; } }
+  btnP.classList.remove('busy'); sub.textContent = old; locating = false;
+  const msg = how === 'gps' ? 'No céu de onde você está' : how === 'salva' ? 'No céu da sua última localização' : `Sem acesso à localização — começando em ${pos.n}`;
+  go({ n: how === 'fuso' ? pos.n : 'Seu céu', lat: pos.lat, lon: pos.lon, alt: null, hd: 0, spd: 0, sky: true, msg });
+}
 $('btn-menu').onclick = () => toggleMenu();
 $('menu-close').onclick = () => toggleMenu(false);
 $('btn-cam').onclick = () => toast(rig.next());
 $('menu').addEventListener('click', (e) => { if (e.target.id === 'menu') toggleMenu(false); });
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+  if (!b.classList.contains('on')) { sound.init(); sound.uiTab(); }
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + b.dataset.tab));
 });
+let menuCloseT = 0;
 function toggleMenu(v = !menuOpen) {
-  menuOpen = v; $('menu').classList.toggle('hidden', !v);
-  if (v) document.exitPointerLock?.();
+  if (v === menuOpen) return;
+  menuOpen = v; const m = $('menu');
+  clearTimeout(menuCloseT);
+  if (v) { m.classList.remove('hidden', 'closing'); document.exitPointerLock?.(); sound.init(); sound.uiOpen(); }
+  else { m.classList.add('closing'); sound.uiClose(); menuCloseT = setTimeout(() => { m.classList.add('hidden'); m.classList.remove('closing'); }, 220); } // a janela encolhe e some antes de esconder
 }
 // controles segmentados
 function seg(id, key, onChange) {
@@ -559,12 +673,12 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 }));
 renderFavs();
 // personagem
-function applyLook() { avatar.setColors(S.suit, S.acc, S.helmet); effects.tint.set(S.trail); document.documentElement.style.setProperty('--acc', S.acc === '#ffffff' ? '#ff6a1a' : S.acc); }
+function applyLook() { avatar.setColors(S.suit, S.acc, S.helmet); effects.tint.set(S.trail); effects.energy.set(S.acc); } // a interface fica sempre verde
 document.querySelectorAll('.sw').forEach((el) => {
   const key = el.dataset.key;
   for (const c of el.dataset.opts.split(',')) {
-    const b = document.createElement('button'); b.style.background = c; b.classList.toggle('on', S[key] === c); b.setAttribute('aria-label', c);
-    b.onclick = () => { S[key] = c; saveS(); el.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); applyLook(); };
+    const b = document.createElement('button'); b.style.background = c; b.dataset.c = c; b.classList.toggle('on', S[key] === c); b.setAttribute('aria-label', c);
+    b.onclick = () => { S[key] = c; saveS(); document.querySelectorAll(`.sw[data-key="${key}"] button`).forEach((x) => x.classList.toggle('on', x.dataset.c === c)); applyLook(); sound.init(); sound.uiTap(); };
     el.appendChild(b);
   }
 });
@@ -595,11 +709,17 @@ const fmtTime2 = () => fmtTime(simUtc + hourOffsetMs);
 // ---------------- teletransporte ----------------
 async function go(p) {
   sound.init();
-  $('start').classList.add('hidden'); $('hud').classList.remove('hidden');
+  const st = $('start'), first = !playing;
+  if (!st.classList.contains('hidden') && !st.classList.contains('out')) { // sai da tela inicial com um clarão verde
+    st.classList.add('go', 'out'); setTimeout(() => st.classList.add('hidden'), 750);
+    sound.uiStart(); sound.music(false);
+  }
+  if (first) { rig.mode = 0; camera.clearViewOffset(); }
+  $('hud').classList.remove('hidden');
   $('touch').classList.toggle('hidden', !isTouch);
   toggleMenu(false);
   // tela cheia e paisagem são pedidas sem esperar a resposta: o teletransporte não depende delas
-  if (isTouch) (async () => { try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch (e) { /* opcional */ } })();
+  goFull();
   frame.set(p.lat, p.lon);
   terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.cellKey = ''; game.stop(true);
   player.x = 0; player.z = 0;
@@ -607,7 +727,8 @@ async function go(p) {
   arriving = (p.alt ?? 1500) < 20000; arriveT = 0; relAlt = p.rel ?? null; spawnMin = relAlt != null ? 40 : p.alt == null ? 250 : 60;
   aimTarget = p.tgt || null;
   if (aimTarget) { const t = frame.toLocal(aimTarget[0], aimTarget[1]); p.hd = Math.atan2(t.x, -t.z) / DEG; }
-  rig.yaw = (p.hd || 0) * DEG; rig.pitch = p.alt > 100000 ? -0.28 : -0.12;
+  rig.yaw = (p.hd || 0) * DEG; rig.pitch = p.alt > 100000 ? -0.28 : p.sky ? -0.42 : -0.12;
+  skyAgl = p.sky ? 650 : null; // nascer no céu: ~650 m acima do chão do lugar, olhando para baixo
   player.launch(rig.yaw, p.alt > 100000 ? 0 : -0.05, p.spd ?? 45);
   setBoost(S.boost ?? 1, true);
   place = { name: p.n, sub: p.s || '' };
@@ -615,7 +736,9 @@ async function go(p) {
   if (!S.now) setHour(S.hour);
   wxFresh = true; refreshWeather(p.lat, p.lon);
   geoT = performance.now() + 4000; geoPos = { lat: p.lat, lon: p.lon };
-  toast(p.n);
+  if (p.sky) { geoT = performance.now() - 9000; geoPos = null; } // nascer no céu: o nome da cidade aparece em ~3 s
+  toast(p.msg || p.n);
+  avatar.popT = 0; effects.sparkle(player.x, player.y, player.z, 60, 6, 0.35); // o personagem surge com um brilho
 }
 
 // ---------------- estação / neve ----------------
@@ -651,7 +774,9 @@ function seasonal(lat, doy) {
 
 // ---------------- laço principal ----------------
 const clock = new THREE.Clock();
-const tmpV = new THREE.Vector3(), fwdV = new THREE.Vector3();
+const tmpV = new THREE.Vector3(), fwdV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+let stepAcc = 0, prevYaw = 0;
+const menuT = Math.floor(Date.now() / 86400000) * 86400000 + 11.5 * 3600000; // 11h30 no Mont Blanc (fuso ~UTC)
 let hudT = 0, fps = 60;
 // um erro num quadro não pode apagar a tela para sempre: é mostrado na tela e o jogo tenta seguir
 function loop() {
@@ -665,7 +790,8 @@ function tick() {
   autoQuality(dt, fps);
   G.uTime.value += dt;
   simUtc += dt * 1000 * (+S.ts) ;
-  if (S.now && S.ts === '1') simUtc = Date.now();
+  if (!playing) simUtc = menuT; // atrás do menu é sempre fim de manhã (o personagem aparece bem)
+  else if (S.now && S.ts === '1') simUtc = Date.now();
   updateInput(dt);
 
   // chegada a um lugar: o jogador fica parado no ar até o relevo detalhado do ponto carregar. Sem isso, o relevo
@@ -689,7 +815,10 @@ function tick() {
         rig.pitch = clamp(Math.atan2(th.h + aimTarget[2] - player.y - 1, Math.hypot(dx, dz)) - LIFT, -0.6, 0.25);
       }
     }
+    if (skyAgl != null && g.ok) player.y += (g.h + skyAgl - player.y) * (1 - Math.exp(-dt * 2.5)); // desce suave até a altura certa
     if ((g.ok && g.z >= 12) || arriveT > 25) {
+      if (skyAgl != null && g.ok) player.y = g.h + skyAgl;
+      skyAgl = null;
       if (g.ok && player.y < g.h + spawnMin) player.y = g.h + spawnMin;
       const lift = relAlt != null ? LIFT : 0;
       if (relAlt != null) { const bd = world.buildingAt(player.x, player.z); if (bd && player.y < bd.top + 12) player.y = bd.top + 12; relAlt = null; } // nunca dentro de prédio alto
@@ -707,13 +836,32 @@ function tick() {
     else if (ev === 'impact') { sound.impact(); effects.burst(player, env.snowy ? 'snow' : 'dust', 160, 1.2); rig.shake = 0.9; }
     else if (ev === 'splash') { sound.impact(); effects.burst(player, 'water', 70, 1.1); rig.shake = 0.4; }
     else if (ev === 'release') { sound.whoosh(); toast('Planando'); }
-    else if (ev === 'takeoff') { sound.whoosh(); toast('Voando'); }
+    else if (ev === 'takeoff') {
+      sound.takeoff(); toast('Voando'); rig.kick = 6;
+      if (player.agl < 8) { effects.wave(player.x, player.ground + 0.15, player.z, UP, 5.5, 0.55); effects.burst(player, env.snowy ? 'snow' : 'dust', 30, 0.45); }
+      effects.sparkle(player.x, player.y - 0.7, player.z, 26, 5, 0.3);
+    }
     else if (ev === 'landing') toast('Pousando…');
     else if (ev === 'bonk') { sound.burst(0.25, 500, 0.5); rig.shake = 0.25; }
-    else if (ev === 'jump') sound.burst(0.18, 1200, 0.12);
-    else if (ev === 'land') { sound.burst(0.2, 400, 0.3); if (player.mode === 'walk') effects.burst(player, env.snowy ? 'snow' : 'dust', 14, 0.25); }
+    else if (ev === 'jump') sound.jump();
+    else if (ev === 'jump2') { sound.jump2(); avatar.flip(); effects.wave(player.x, player.y - 1, player.z, UP, 2.4, 0.4); effects.sparkle(player.x, player.y - 0.8, player.z, 28, 5, 0.26); }
+    else if (ev === 'land') { sound.land(); if (player.mode === 'walk') effects.burst(player, env.snowy ? 'snow' : 'dust', 14, 0.25); }
+    else if (ev === 'superland') { // pouso de super-herói: joelho no chão, onda de choque e poeira
+      if (player.mode === 'walk') { avatar.superLand(); sound.superland(); effects.wave(player.x, player.ground + 0.12, player.z, UP, 9, 0.7); effects.wave(player.x, player.ground + 0.1, player.z, UP, 4.5, 0.45, 0.7); effects.burst(player, env.snowy ? 'snow' : 'dust', 8, 0.2); effects.sparkle(player.x, player.ground + 0.3, player.z, 30, 7, 0.22); rig.shake = Math.max(rig.shake, 0.45); }
+    } else if (ev === 'dash' || ev === 'dashAir' || ev === 'dashFly') { // investida: arrancada com anel de energia
+      const f = player.forward(tmpV);
+      sound.dash(); avatar.dash(ev !== 'dash'); rig.kick = ev === 'dashFly' ? 14 : 10; rig.shake = Math.max(rig.shake, 0.2);
+      effects.wave(player.x + f.x * 0.6, player.y, player.z + f.z * 0.6, f, ev === 'dashFly' ? 5 : 2.6, 0.4);
+      effects.sparkle(player.x, player.y, player.z, 22, 4, 0.22);
+    }
   }
   player.events.length = 0;
+  // passos e braçadas no ritmo do movimento
+  if (player.mode === 'walk' && player.onGround && player.hspeed > 0.8) {
+    stepAcc += player.hspeed * dt;
+    if (stepAcc > (player.hspeed > 4 ? 1.9 : 1.25)) { stepAcc = 0; sound.step(clamp(player.hspeed / 6, 0.5, 1.4)); }
+  } else if (player.mode === 'swim' && player.hspeed > 0.5) { stepAcc += dt * (0.6 + player.hspeed * 0.25); if (stepAcc > 1) { stepAcc = 0; sound.stroke(); } }
+  else stepAcc = 0.9;
 
   // rebase da origem para manter precisão
   if (Math.hypot(player.x, player.z) > 20000) {
@@ -726,6 +874,13 @@ function tick() {
     effects.ringPos.x -= ox; effects.ringPos.z -= oz; game.shift(ox, oz);
   }
 
+  if (!playing) { // atrás do menu: a câmera gira devagar em volta do personagem, que aparece à direita da tela
+    const w = innerWidth, h = innerHeight;
+    if (startView === 'v-hero') rig.yaw += (((player.yaw + Math.PI + Math.sin(G.uTime.value * 0.4) * 0.5 - rig.yaw) % 6.2832 + 9.4248) % 6.2832 - 3.1416) * (1 - Math.exp(-dt * 2.5));
+    else rig.yaw += dt * 0.1;
+    rig.pitch = lerp(rig.pitch, startView === 'v-hero' ? -0.02 : -0.1, 1 - Math.exp(-dt * 2));
+    if (w > 560) camera.setViewOffset(w, h, -w * (startView === 'v-places' ? 0.3 : 0.2), 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.22, w, h);
+  }
   const C = rig.update(dt, player, terrain);
   const camAlt = C.y;
   const ll = frame.toLatLon(C.x, C.z);
@@ -859,8 +1014,11 @@ function tick() {
   avatar.root.position.set(player.x - C.x, player.y, player.z - C.z);
   const flying = (player.mode === 'fly' && !player.hover) || player.mode === 'glide';
   avatar.root.rotation.set(flying ? player.pitch : 0, -player.yaw, player.mode === 'fly' || player.mode === 'glide' ? player.roll : 0, 'YXZ');
+  const yawRate = ((((player.yaw - prevYaw) % 6.2832) + 9.4248) % 6.2832 - 3.1416) / Math.max(dt, 1e-3); prevYaw = player.yaw;
+  if (heroCard && avatar.C?.kind === heroCard) { heroCard = null; document.querySelectorAll('.hcard.loading').forEach((c) => c.classList.remove('loading')); }
+  else if (heroCard && avatar.kind && avatar.kind !== heroCard) { heroCard = null; setChar(avatar.kind, true); } // não carregou (sem internet): ficou o robô
   avatar.animate(dt, {
-    mode: player.mode, speed: flying ? player.speed : player.hspeed, vy: player.vy, air: player.mode === 'walk' && !player.onGround,
+    turn: yawRate, mode: player.mode, speed: flying ? player.speed : player.hspeed, vy: player.vy, air: player.mode === 'walk' && !player.onGround,
     turbo: player.mode === 'fly' && !player.hover ? player.boostAmt : 0, hover: player.hover, landing: clamp(player.landT / 0.3, 0, 1),
   });
   avatar.root.visible = rig.mode !== 2 && !rig.near;
@@ -946,12 +1104,12 @@ function updateHUD(ll, pll, camAlt, doy) {
   else if (md === 'fly') hint = player.landing ? 'Pousando…' : player.hover ? (touch ? 'Analógico: mover · arraste a direita: olhar · TURBO: voar rápido · POUSAR: descer' : 'WASD: mover · mouse: olhar · Shift: turbo · F: pousar · Espaço/Q: subir/descer') : player.speed > 250 ? (touch ? 'Voa para onde você olha · FREIO: parar · PLANAR: wingsuit' : 'Voa para onde você olha · S: frear · X: planar · 1–6: boost') : '';
   else if (md === 'glide') hint = touch ? 'Planando · analógico: virar e mergulhar · TURBO: voltar a voar' : 'Planando · A/D: virar · W/S: mergulhar/frear · Shift: voltar a voar';
   else if (md === 'swim') hint = touch ? 'Nadando · TURBO: nadar rápido · VOAR: sair da água' : 'Nadando · Shift: nadar rápido · F: voar';
-  else hint = player.hspeed < 0.3 ? (touch ? 'Analógico: andar · TURBO: correr · PULAR · VOAR' : 'WASD: andar · Shift: correr · Espaço: pular · F: voar · G: acenar') : '';
+  else hint = player.hspeed < 0.3 ? (touch ? 'Analógico: andar · TURBO: correr (2 toques: investida) · PULAR (2×: mortal) · VOAR' : 'WASD: andar · Shift: correr (2×: investida) · Espaço: pular (2×: mortal) · F: voar · G: acenar') : '';
   setHint(hint);
-  $('t-fly').textContent = md === 'fly' ? (player.landing ? 'CANCELAR' : 'POUSAR') : 'VOAR';
-  $('t-a').textContent = md === 'fly' ? 'FREIO' : 'PULAR'; $('t-a').style.visibility = md === 'glide' ? 'hidden' : 'visible';
-  $('t-x').textContent = md === 'fly' ? 'PLANAR' : 'ACENAR'; $('t-x').style.visibility = md === 'fly' || md === 'walk' ? 'visible' : 'hidden';
-  $('t-boost').textContent = md === 'walk' ? 'CORRER' : 'TURBO';
+  setLbl('t-fly', md === 'fly' ? (player.landing ? 'CANCELAR' : 'POUSAR') : 'VOAR');
+  setLbl('t-a', md === 'fly' ? 'FREIO' : 'PULAR'); $('t-a').style.visibility = md === 'glide' ? 'hidden' : 'visible';
+  setLbl('t-x', md === 'fly' ? 'PLANAR' : 'ACENAR'); $('t-x').style.visibility = md === 'fly' || md === 'walk' ? 'visible' : 'hidden';
+  setLbl('t-boost', md === 'walk' ? 'CORRER' : 'TURBO');
   $('spd-boost').textContent = `BOOST ${player.boost + 1} · ${BOOSTS[player.boost].name.toUpperCase()}`;
   $('obj').textContent = objectives.pending ? `◆ ${objectives.pending} objetivo${objectives.pending > 1 ? 's' : ''} por perto · ${objectives.total} concluído${objectives.total === 1 ? '' : 's'}` : objectives.total ? `◆ ${objectives.total} objetivos concluídos` : '';
   const L = terrain.loading;
@@ -963,8 +1121,9 @@ applyWeather();
 resize();
 G.uSunDir.value.set(0.3, 0.6, -0.5).normalize();
 globe.loadTextures(S.img);
-$('boot').textContent = 'Escolha um lugar para começar · versão ' + (typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev');
+$('boot').textContent = 'Versão ' + (typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev');
 loop();
 // posição inicial atrás do menu (cenário de fundo)
-frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0);
-window.__jdm = { player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
+frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0); rig.mode = 1;
+document.addEventListener('visibilitychange', () => { if (sound.ctx) { if (document.hidden) sound.ctx.suspend?.(); else sound.ctx.resume?.(); } }); // sem som com o jogo em segundo plano
+window.__jdm = { sound, setChar, showView, playHere, player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };

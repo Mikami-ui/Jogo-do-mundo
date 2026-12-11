@@ -145,6 +145,7 @@ export class Player {
     this.boost = 1; this.agl = 1000; this.ground = 0; this.onWater = false; this.waterLevel = 0;
     this.onGround = false; this.hover = true; this.landing = false; this.landT = 0; this.t = 0;
     this.events = []; this.boostAmt = 0; this.machPrev = 0;
+    this.jumps = 0; this.coyote = 0; this.jumpBuf = 0; this.dashT = 0; this.dashT0 = -9; this.fallMax = 0;
     this.phys = null; this.pfloor = -Infinity;
     this.dir = new THREE.Vector3(0, 0, -1); this.L = new THREE.Vector3(); this.tmp = new THREE.Vector3();
   }
@@ -216,6 +217,9 @@ export class Player {
     const L = this.L.set(sy * cpt, Math.sin(cam.pitch), -cy * cpt);
     const m = Math.min(Math.hypot(inp.mx, inp.my), 1);
     if (inp.fly()) this.toggleFly();
+    // investida (toque duplo no TURBO ou V): arrancada curta na direção do movimento; recarrega em 0,7 s
+    const dashReq = inp.dash?.() && this.t - this.dashT0 > 0.7;
+    this.dashT = Math.max(0, this.dashT - dt);
     if (inp.glide() && this.mode === 'fly' && this.agl > 4) { this.mode = 'glide'; this.landing = false; this.speed = Math.max(this.speed, 22); this.pitch = Math.min(this.pitch, -0.2); this.yaw = Math.atan2(this.dir.x, -this.dir.z); this.events.push('release'); }
 
     if (this.mode === 'walk' || this.mode === 'swim') {
@@ -228,7 +232,14 @@ export class Player {
         tx = Math.sin(a) * sp; tz = -Math.cos(a) * sp;
         this.yaw += angDiff(a, this.yaw) * (1 - Math.exp(-dt * (swim ? 5 : 12)));
       }
-      const acc = 1 - Math.exp(-dt * (swim ? 3 : this.onGround ? 11 : 2.2));
+      if (dashReq && !swim) {
+        const a = m > 0.06 ? cam.yaw + Math.atan2(inp.mx, inp.my) : this.yaw, ds = Math.max(17, B.run * 1.5);
+        this.yaw = a; this.vx = Math.sin(a) * ds; this.vz = -Math.cos(a) * ds; this.dashT = 0.28; this.dashT0 = this.t;
+        if (!this.onGround) this.vy = Math.max(this.vy, 2.5);
+        this.events.push(this.onGround ? 'dash' : 'dashAir');
+      }
+      // durante a investida a velocidade se mantém (sem atrito) e cai pouco
+      const acc = this.dashT > 0 ? 0 : 1 - Math.exp(-dt * (swim ? 3 : this.onGround ? 11 : 2.2));
       this.vx += (tx - this.vx) * acc; this.vz += (tz - this.vz) * acc;
       const v0 = this.hspeed;
       if (this.move(dt, 0.45) && v0 > 8 && this.hspeed < v0 * 0.6 && this.t - (this.bonkT || 0) > 0.5) { this.bonkT = this.t; this.events.push('bonk'); }
@@ -244,11 +255,18 @@ export class Player {
         this.onGround = false;
       } else {
         const was = this.onGround;
-        if (inp.jump() && this.onGround) { this.vy = turbo ? 9.5 : 6.6; this.onGround = false; this.events.push('jump'); }
-        this.vy -= 19 * dt;
+        // pulo com tolerância: vale apertar um pouco antes de tocar o chão (buffer) ou logo depois de sair da beirada
+        // (coyote); no ar, um segundo pulo com mortal
+        this.coyote = this.onGround ? 0.12 : Math.max(0, this.coyote - dt);
+        this.jumpBuf = inp.jump() ? 0.15 : Math.max(0, this.jumpBuf - dt);
+        if (this.onGround) this.jumps = 0;
+        if (this.jumpBuf > 0 && (this.onGround || this.coyote > 0) && this.jumps === 0) { this.vy = turbo ? 9.5 : 6.8; this.onGround = false; this.coyote = 0; this.jumpBuf = 0; this.jumps = 1; this.events.push('jump'); }
+        else if (this.jumpBuf > 0 && !this.onGround && this.jumps < 2) { this.vy = turbo ? 11 : 8.6; this.jumpBuf = 0; this.jumps = 2; this.events.push('jump2'); }
+        this.vy -= (this.dashT > 0 ? 6 : 19) * dt;
+        this.fallMax = this.onGround ? 0 : Math.min(this.fallMax, this.vy);
         this.y += this.vy * dt;
         if (this.y <= floor || (was && this.vy <= 0 && this.y - floor < 0.75)) {
-          if (this.vy < -11) { this.landT = 0.32; this.events.push(this.vy < -30 ? 'impact' : 'land'); }
+          if (this.vy < -11) { this.landT = 0.32; this.events.push(this.vy < -30 ? 'impact' : 'land'); if (this.vy < -17) this.events.push('superland'); }
           this.y = floor; this.vy = 0; this.onGround = true;
         } else this.onGround = false;
         if (e.water && this.y <= e.level + 1.15) { this.mode = 'swim'; this.onGround = false; if (this.vy < -4 || this.hspeed > 5) this.events.push('splash'); this.vy = 0; }
@@ -265,7 +283,12 @@ export class Player {
       let s = this.speed;
       const flight = !this.landing && (s > 14 || sT > 14);
       const d = this.dir;
-      if (flight) {
+      if (dashReq) { // arrancada: no voo soma velocidade; pairando, dispara para onde a câmera olha
+        if (!flight) { d.copy(L); s = Math.max(s, 38); }
+        else s = Math.min(s + Math.max(40, s * 0.5), Math.max(vmaxAir * 1.2, s));
+        this.dashT0 = this.t; this.events.push('dashFly');
+      }
+      if (flight || dashReq) {
         // voo rápido: voa para onde a câmera aponta; o analógico vira (X) e acelera/freia (Y)
         cam.yaw += inp.mx * lerp(1.5, 0.55, clamp(s / 1500, 0, 1)) * dt;
         if (s < 1.5) d.copy(L);
@@ -311,7 +334,7 @@ export class Player {
       } else if (this.y < floor) {
         if (this.vy < -20 && !this.landing) { this.events.push('impact'); s *= 0.5; this.speed = s; }
         this.y = floor;
-        if (this.landing || (s < 16 && !turbo)) { this.mode = 'walk'; this.landing = false; this.onGround = true; this.landT = 0.3; this.vy = 0; this.events.push('land'); }
+        if (this.landing || (s < 16 && !turbo)) { this.mode = 'walk'; this.landing = false; this.onGround = true; this.landT = 0.3; this.vy = 0; this.events.push('land', 'superland'); }
         else { d.y = Math.max(d.y, 0.03); d.normalize(); }
       }
       this.agl = this.y - floor;
@@ -321,6 +344,7 @@ export class Player {
       this.yaw += angDiff(cam.yaw, this.yaw) * (1 - Math.exp(-dt * 3));
       this.pitch = lerp(this.pitch, -0.4 - inp.my * 0.32, 1 - Math.exp(-dt * 2.2));
       let s = this.speed;
+      if (dashReq) { s += 30; this.dashT0 = this.t; this.events.push('dashFly'); }
       s += (-9.81 * Math.sin(this.pitch) - 0.00145 * rho * s * s) * dt;
       if (rho < 0.2) s += 9.81 * dt * 0.5;
       s = Math.max(s, 5); this.speed = s;
@@ -336,7 +360,7 @@ export class Player {
       else if (e.water && this.y < e.level + 1.0 && floor <= e.level + 1.1) { this.mode = 'swim'; this.events.push('splash'); this.vx *= 0.2; this.vz *= 0.2; this.vy = 0; }
       else if (this.y < floor || hit) {
         if (s > 32 || hit) this.events.push('impact');
-        this.y = Math.max(this.y, floor); this.mode = 'walk'; this.onGround = !hit; this.landT = 0.35; this.vx *= 0.15; this.vz *= 0.15; this.vy = 0; this.events.push('land');
+        this.y = Math.max(this.y, floor); this.mode = 'walk'; this.onGround = !hit; this.landT = 0.35; this.vx *= 0.15; this.vz *= 0.15; this.vy = 0; this.events.push('land'); if (!hit) this.events.push('superland');
       }
       this.hover = false; this.onGround = false; this.agl = this.y - floor;
     }
@@ -391,7 +415,13 @@ export class CameraRig {
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.look);
     if (!ground) this.camera.rotateZ(p.roll * (fp ? 0.8 : 0.22));
-    const fovT = 62 + sp * 34 + p.boostAmt * 6;
+    // a lente abre com a velocidade (sensação de rapidez perto do chão); no espaço não há nada perto para dar essa
+    // sensação e a lente aberta (até 96° na vertical, 136° na horizontal com o celular deitado) encolhia e
+    // arredondava a Terra como num olho de peixe: lá em cima a lente volta a uma câmera normal (52°, como as fotos
+    // da Estação Espacial), e a Terra aparece no tamanho e na curvatura reais
+    const space = clamp((p.y - 25000) / 95000, 0, 1);
+    const fovT = lerp(62 + sp * 34 + p.boostAmt * 6 + (this.kick || 0), 52, space * space * (3 - 2 * space));
+    this.kick = Math.max(0, (this.kick || 0) - dt * 30);
     this.fov = lerp(this.fov, fovT, 1 - Math.exp(-dt * 3));
     this.camera.fov = this.fov; this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();

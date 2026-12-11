@@ -41,23 +41,46 @@
 
 <div id="flash"></div>
 <div id="start">
-  <div class="start-inner">
-    <div class="brand"><span class="dot"></span>SIMULADOR DA TERRA</div>
-    <h1>Jogo do <em>Mundo</em></h1>
-    <p class="lead">Voe por qualquer lugar do planeta com relevo real, imagens de satélite, clima ao vivo, estações do ano e hora do dia. Acelere até passar a barreira do som ou suba até a órbita.</p>
-    <div class="search">
-      <input id="start-q" type="search" placeholder="Buscar um lugar (ex.: Chamonix, Pão de Açúcar, Monte Fuji)" autocomplete="off">
-      <button id="start-go">Buscar</button>
-    </div>
-    <div id="start-results" class="results"></div>
-    <div class="label">Lugares em destaque</div>
-    <div id="places" class="places"></div>
-    <div class="start-foot">
-      <button id="start-geo" class="ghost">📍 Minha localização</button>
-      <span class="credits">Relevo: Terrain Tiles (AWS/Mapzen) · Clima: Open-Meteo · Lugares, casas e água: © OpenStreetMap (OpenFreeMap) · <span id="cred-img"></span></span>
-    </div>
+  <div class="st-bg"></div>
+  <div class="st-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="st-col">
+    <section class="view on" id="v-main">
+      <div class="brand"><span class="dot"></span>SIMULADOR DA TERRA</div>
+      <h1 class="logo"><span class="w1">Jogo do</span> <em class="w2">Mundo</em></h1>
+      <p class="lead">Voe pelo planeta inteiro com relevo real, satélite, clima ao vivo e hora do dia — até a órbita.</p>
+      <div class="mlist">
+        <button id="st-play" class="mbtn primary"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span><b>Jogar</b><small id="st-play-sub">Começar no céu de onde você está</small></span><i class="shine"></i></button>
+        <button id="st-places" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.3 3.6 8.5s-1 6.1-3.6 8.5M12 3.5C9.4 5.9 8.4 8.8 8.4 12s1 6.1 3.6 8.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><b>Escolher lugar</b><small>Busca e lugares famosos</small></span></button>
+        <button id="st-hero" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="6.5" r="3" fill="currentColor"/><path d="M6 21v-5.5c0-3 2.6-5 6-5s6 2 6 5V21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><span><b>Personagem</b><small id="st-hero-name">Masculino</small></span></button>
+        <button id="st-opts" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><b>Ajustes</b><small>Gráficos, som e controles</small></span></button>
+      </div>
+      <div id="boot">Carregando motor 3D…</div>
+    </section>
+    <section class="view" id="v-hero">
+      <div class="vhead"><button class="back ib" data-back aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>Personagem</h2></div>
+      <div class="heroes">
+        <button class="hcard" data-k="m"><svg viewBox="0 0 60 100" class="sil"><circle cx="30" cy="12" r="8"/><path d="M14 26q16-6 32 0l4 30-7 1-3-20v24l3 36h-9l-4-30-4 30h-9l3-36V37l-3 20-7-1z"/></svg><b>Masculino</b><small>Armadura</small></button>
+        <button class="hcard" data-k="f"><svg viewBox="0 0 60 100" class="sil"><circle cx="30" cy="13" r="7.5"/><circle cx="20" cy="7" r="5"/><circle cx="40" cy="7" r="5"/><path d="M19 26q11-4 22 0l5 28-6 1-4-19 1 14q6 6 7 14l-3 34h-8l-3-28-3 28h-8l-3-34q1-8 7-14l1-14-4 19-6-1z"/></svg><b>Feminino</b><small>Aventureira</small></button>
+        <button class="hcard" data-k="r"><svg viewBox="0 0 60 100" class="sil"><rect x="22" y="3" width="16" height="18" rx="7"/><path d="M13 27q17-6 34 0l4 29-7 1-3-19v25l2 35h-9l-3-30-3 30h-9l2-35V38l-3 19-7-1z"/><circle cx="30" cy="34" r="4" class="led"/></svg><b>Robô</b><small>Clássico</small></button>
+      </div>
+      <div class="row2"><label>Cor do traje</label><div class="ctl sw" data-key="suit" data-opts="#1c3f9e,#b3202a,#1b1d24,#1f7a4a,#5b2a9e,#d9dde3,#d9a514,#0f8f9e"></div></div>
+      <div class="row2"><label>Luzes</label><div class="ctl sw" data-key="acc" data-opts="#ff6a1a,#19d3ff,#9dff2a,#ff3d9a,#ffffff,#ffd21a,#ff2a2a"></div></div>
+      <button class="mbtn primary slim" data-play><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span><b>Jogar</b></span><i class="shine"></i></button>
+    </section>
+    <section class="view wide" id="v-places">
+      <div class="vhead"><button class="back ib" data-back aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>Escolher lugar</h2></div>
+      <div class="search">
+        <input id="start-q" type="search" placeholder="Buscar um lugar (ex.: Chamonix, Pão de Açúcar, Monte Fuji)" autocomplete="off">
+        <button id="start-go">Buscar</button>
+      </div>
+      <div id="start-results" class="results"></div>
+      <button id="start-geo" class="ghost"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0113 0C18.5 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.8" r="2.3" fill="currentColor"/></svg> Minha localização</button>
+      <div class="label">Lugares em destaque</div>
+      <div id="places" class="places"></div>
+      <p class="credits">Relevo: Terrain Tiles (AWS/Mapzen) · Clima: Open-Meteo · Lugares, casas e água: © OpenStreetMap (OpenFreeMap) · <span id="cred-img"></span></p>
+    </section>
   </div>
-  <div id="boot">Carregando motor 3D…</div>
+  <div id="warp"></div>
 </div>
 
 <div id="menu" class="hidden">
@@ -113,11 +136,16 @@
       <div id="ch-found" class="found"></div>
     </div>
     <div class="tab hidden" id="tab-personagem">
+      <div class="heroes">
+        <button class="hcard" data-k="m"><svg viewBox="0 0 60 100" class="sil"><circle cx="30" cy="12" r="8"/><path d="M14 26q16-6 32 0l4 30-7 1-3-20v24l3 36h-9l-4-30-4 30h-9l3-36V37l-3 20-7-1z"/></svg><b>Masculino</b><small>Armadura</small></button>
+        <button class="hcard" data-k="f"><svg viewBox="0 0 60 100" class="sil"><circle cx="30" cy="13" r="7.5"/><circle cx="20" cy="7" r="5"/><circle cx="40" cy="7" r="5"/><path d="M19 26q11-4 22 0l5 28-6 1-4-19 1 14q6 6 7 14l-3 34h-8l-3-28-3 28h-8l-3-34q1-8 7-14l1-14-4 19-6-1z"/></svg><b>Feminino</b><small>Aventureira</small></button>
+        <button class="hcard" data-k="r"><svg viewBox="0 0 60 100" class="sil"><rect x="22" y="3" width="16" height="18" rx="7"/><path d="M13 27q17-6 34 0l4 29-7 1-3-19v25l2 35h-9l-3-30-3 30h-9l2-35V38l-3 19-7-1z"/><circle cx="30" cy="34" r="4" class="led"/></svg><b>Robô</b><small>Clássico</small></button>
+      </div>
       <div class="row"><label>Cor do traje</label><div class="ctl sw" id="sw-suit" data-key="suit" data-opts="#1c3f9e,#b3202a,#1b1d24,#1f7a4a,#5b2a9e,#d9dde3,#d9a514,#0f8f9e"></div></div>
       <div class="row"><label>Detalhes e luzes</label><div class="ctl sw" id="sw-acc" data-key="acc" data-opts="#ff6a1a,#19d3ff,#9dff2a,#ff3d9a,#ffffff,#ffd21a,#ff2a2a"></div></div>
       <div class="row"><label>Asas do wingsuit</label><div class="ctl sw" id="sw-helmet" data-key="helmet" data-opts="#eeeeee,#20232b,#c9a227,#b3202a,#1c3f9e"></div></div>
       <div class="row"><label>Rastro de vapor</label><div class="ctl sw" id="sw-trail" data-key="trail" data-opts="#ffffff,#ff6a1a,#19d3ff,#ff3d9a,#9dff2a,#ffd21a"></div></div>
-      <p class="note">As cores mudam na hora — feche o menu para ver o personagem.</p>
+      <p class="note">O personagem e as cores mudam na hora — feche o menu para ver. No masculino a cor do traje pinta a armadura; no feminino, a calça.</p>
     </div>
     <div class="tab hidden" id="tab-ajustes">
       <div class="row"><label>Hora do dia</label>
@@ -145,7 +173,8 @@
         <div><kbd>Shift</kbd><span>Turbo no ar · correr no chão · nadar rápido</span></div>
         <div><kbd>1</kbd>–<kbd>6</kbd><span>Escolher o boost: Passeio, Rápido, Supersônico, Hipersônico, Orbital, Máximo</span></div>
         <div><kbd>F</kbd><span>Decolar / pousar</span></div>
-        <div><kbd>Espaço</kbd><span>Pular (no chão) · subir (pairando). <kbd>Q</kbd> desce</span></div>
+        <div><kbd>Espaço</kbd><span>Pular (no chão) — aperte de novo no ar para o <b>pulo duplo com mortal</b> · subir (pairando). <kbd>Q</kbd> desce</span></div>
+        <div><kbd>V</kbd> ou <kbd>Shift</kbd> 2×<span><b>Investida</b>: arrancada rápida (no chão e no ar)</span></div>
         <div><kbd>X</kbd><span>Planar de wingsuit</span></div>
         <div><kbd>E</kbd><span>Interagir com um objetivo (losango laranja)</span></div>
         <div><kbd>G</kbd><span>Acenar</span></div>
@@ -154,7 +183,7 @@
         <div><kbd>R</kbd><span>Começar percurso de anéis</span></div>
         <div><kbd>M</kbd> / <kbd>Esc</kbd><span>Menu</span> · <kbd>T</kbd><span>Avançar 1 hora</span></div>
       </div>
-      <p class="note">No celular: o <b>analógico</b> (lado esquerdo) escolhe a direção; <b>arrastar o lado direito</b> gira a visão — voando, você vai para onde olha. Segure <b>TURBO</b> para acelerar até a velocidade do <b>BOOST</b> escolhido (toque nele para trocar), <b>POUSAR</b> desce até o chão, <b>PLANAR</b> abre o wingsuit. No chão, <b>CORRER</b> e <b>PULAR</b>; na água o personagem nada sozinho.</p>
+      <p class="note">No celular: o <b>analógico</b> (lado esquerdo) escolhe a direção; <b>arrastar o lado direito</b> gira a visão — voando, você vai para onde olha. Segure <b>TURBO</b> para acelerar até a velocidade do <b>BOOST</b> escolhido (toque nele para trocar), <b>POUSAR</b> desce até o chão, <b>PLANAR</b> abre o wingsuit. No chão, <b>CORRER</b> e <b>PULAR</b> (toque de novo no ar para o <b>pulo duplo com mortal</b>); <b>toque duas vezes no TURBO</b> para a <b>investida</b>. Pousando de cima, o personagem faz o <b>pouso de super-herói</b>. Na água ele nada sozinho.</p>
       <p class="note">Fontes: relevo Terrain Tiles (Mapzen/AWS) · <span id="cred-img2"></span> · luzes noturnas NASA Black Marble · clima Open-Meteo · nomes, casas, lagos e rios © colaboradores do OpenStreetMap (OpenFreeMap).</p>
     </div>
   </div>

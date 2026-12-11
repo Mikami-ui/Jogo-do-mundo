@@ -101,6 +101,16 @@ export class Effects {
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
     this.ring.frustumCulled = false; this.ring.renderOrder = 8; scene.add(this.ring);
     this.ringT = 99; this.ringPos = { x: 0, y: 0, z: 0 }; this.ringDir = new THREE.Vector3();
+    // ondas de energia dos poderes (pouso de super-herói, pulo duplo, investida, decolagem): anéis que se abrem e somem
+    this.energy = new THREE.Color(0x3dff8a);
+    const wg = new THREE.RingGeometry(0.78, 1, 64, 1);
+    this.waves = [];
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      m.frustumCulled = false; m.renderOrder = 8; m.visible = false; scene.add(m);
+      this.waves.push({ m, t: 99, dur: 0.5, r0: 0.3, r1: 6, x: 0, y: 0, z: 0, n: new THREE.Vector3(0, 1, 0), a: 1 });
+    }
+    this.wi = 0;
     // partículas
     this.NP = 1500;
     this.pk = new Uint8Array(this.NP); this.pw = new Float64Array(this.NP * 3); this.pv = new Float32Array(this.NP * 3); this.pl = new Float32Array(this.NP); this.pmax = new Float32Array(this.NP); this.pgrow = new Float32Array(this.NP); this.pa = new Float32Array(this.NP).fill(1);
@@ -133,11 +143,13 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
     this.pl[i] = life; this.pmax[i] = life;
     this.pa[i] = 1; this.psz[i] = size; this.pgrow[i] = kind === 'water' ? size * 0.9 : kind === 'spark' ? size * 0.4 : 6;
     const LEAF = [[0.25, 0.36, 0.12], [0.42, 0.4, 0.14], [0.5, 0.33, 0.13], [0.3, 0.42, 0.16]];
-    const c = kind === 'snow' ? [1, 1, 1.05] : kind === 'water' ? [0.85, 0.9, 0.95] : kind === 'spark' ? [1.6, 1.25, 0.35] : kind === 'leaf' ? LEAF[Math.floor(Math.random() * 4)] : [0.55, 0.47, 0.38];
+    const E = this.energy;
+    const c = kind === 'snow' ? [1, 1, 1.05] : kind === 'water' ? [0.85, 0.9, 0.95] : kind === 'spark' ? [1.6, 1.25, 0.35] : kind === 'energy' ? [E.r * 1.8 + 0.2, E.g * 1.8 + 0.2, E.b * 1.8 + 0.2] : kind === 'leaf' ? LEAF[Math.floor(Math.random() * 4)] : [0.55, 0.47, 0.38];
+    if (kind === 'energy') this.pgrow[i] = -size * 0.6;
     this.pk[i] = kind === 'leaf' ? 1 : 0; if (kind === 'leaf') this.pgrow[i] = 0;
     // partículas iluminadas pela luz do momento (brancas de dia, escuras à noite). O piso era 0,05: à noite a luz é ~0,015,
     // e a poeira saía 3× mais clara que tudo em volta (uma coluna bege no meio da tela); faísca continua brilhando
-    const L = kind === 'spark' ? Math.max(this.light || 1, 0.05) : Math.max(this.light ?? 1, 0.004);
+    const L = kind === 'spark' || kind === 'energy' ? Math.max(this.light || 1, 0.25) : Math.max(this.light ?? 1, 0.004);
     this.pcol[i * 4] = c[0] * L; this.pcol[i * 4 + 1] = c[1] * L; this.pcol[i * 4 + 2] = c[2] * L;
   }
   burst(p, kind, n = 120, power = 1) {
@@ -151,6 +163,18 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
     }
   }
   boom(p, f) { this.ringT = 0; this.ringPos = { x: p.x, y: p.y, z: p.z }; this.ringDir.copy(f); }
+  // anel de energia: centro (x, y, z) no mundo, normal n (chão = para cima), raio final r1 em dur segundos
+  wave(x, y, z, n, r1, dur = 0.5, a = 1) {
+    const w = this.waves[this.wi]; this.wi = (this.wi + 1) % this.waves.length;
+    Object.assign(w, { t: 0, dur, r0: 0.3, r1, x, y, z, a }); w.n.copy(n);
+  }
+  // faíscas de energia em volta de um ponto (n partículas, velocidade v)
+  sparkle(x, y, z, n = 30, v = 6, size = 0.35) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283, b = Math.acos(Math.random() * 2 - 1), s = v * (0.4 + Math.random() * 0.6);
+      this.emit(x, y, z, Math.sin(b) * Math.cos(a) * s, Math.cos(b) * s + 1, Math.sin(b) * Math.sin(a) * s, 0.45 + Math.random() * 0.5, size * (0.6 + Math.random() * 0.8), 'energy');
+    }
+  }
   clear() { this.trailL.clear(); this.trailR.clear(); this.pl.fill(0); }
   update(dt, p, C, camera, avatar, env) {
     this.t += dt; this.light = env.light;
@@ -188,6 +212,20 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
       this.ring.lookAt(this.ring.position.clone().add(this.ringDir));
       ro.color.setRGB(env.light, env.light, env.light);
     }
+    // ondas de energia
+    for (const w of this.waves) {
+      w.t += dt;
+      const u = w.t / w.dur;
+      w.m.visible = u < 1;
+      if (!w.m.visible) continue;
+      const e = 1 - (1 - u) ** 3;
+      w.m.scale.setScalar(w.r0 + (w.r1 - w.r0) * e);
+      w.m.position.set(w.x - C.x, w.y, w.z - C.z);
+      w.m.lookAt(w.m.position.x + w.n.x, w.m.position.y + w.n.y, w.m.position.z + w.n.z);
+      const L = Math.max(env.light, 0.3);
+      w.m.material.color.setRGB((this.energy.r * 0.8 + 0.2) * L, (this.energy.g * 0.8 + 0.2) * L, (this.energy.b * 0.8 + 0.2) * L);
+      w.m.material.opacity = (1 - u) * (1 - u) * w.a;
+    }
     // spray ao voar rente ao chão
     if ((p.mode === 'fly' || p.mode === 'glide') && p.agl < 35 && p.speed > 30) {
       const kind = p.onWater ? 'water' : env.snowy ? 'snow' : 'dust';
@@ -223,7 +261,7 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
       this.ppos[i * 3] = this.pw[i * 3] - C.x; this.ppos[i * 3 + 1] = this.pw[i * 3 + 1]; this.ppos[i * 3 + 2] = this.pw[i * 3 + 2] - C.z;
       const t = this.pl[i] / this.pmax[i];
       this.pcol[i * 4 + 3] = Math.min(t * 1.5, 1) * 0.75 * this.pa[i];
-      this.psz[i] += dt * this.pgrow[i];
+      this.psz[i] = Math.max(0, this.psz[i] + dt * this.pgrow[i]);
       const L = env.light;
       if (i % 1 === 0) { /* luz */ }
     }

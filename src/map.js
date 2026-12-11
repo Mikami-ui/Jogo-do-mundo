@@ -56,8 +56,8 @@ export class MiniMap {
     const ctx = this.ctx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const zoom = clamp(15.3 - Math.log2(Math.max(agl, 200) / 200), 2.2, 15.3);
     const m = drawMap(ctx, s, s, lat, lon, zoom, () => { this.t = 0; });
-    if (dest) { const [x, y] = m.toXY(dest[0], dest[1]); const a = Math.atan2(y - s / 2, x - s / 2), r = Math.min(Math.hypot(x - s / 2, y - s / 2), s / 2 - 7); dot(ctx, s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, 4.5, '#ff6a1a'); }
-    arrow(ctx, s / 2, s / 2, hd, 8, '#ff6a1a');
+    if (dest) { const [x, y] = m.toXY(dest[0], dest[1]); const a = Math.atan2(y - s / 2, x - s / 2), r = Math.min(Math.hypot(x - s / 2, y - s / 2), s / 2 - 7); dot(ctx, s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, 4.5, '#12a352'); }
+    arrow(ctx, s / 2, s / 2, hd, 8, '#12a352');
   }
 }
 
@@ -92,10 +92,10 @@ export class WorldMap {
     for (const k of this.marks()) {
       const [x, y] = this.m.toXY(k.lat, k.lon);
       if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
-      if (k.type === 'me') arrow(ctx, x, y, k.hd, 10, '#ff6a1a');
+      if (k.type === 'me') arrow(ctx, x, y, k.hd, 10, '#12a352');
       else if (k.type === 'fav') { ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd21a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('★', x, y + 6); ctx.fillText('★', x, y + 6); }
       else if (k.type === 'lm') dot(ctx, x, y, 4.5, k.found ? '#ffd21a' : '#8a93a3');
-      else if (k.type === 'dest') dot(ctx, x, y, 6, '#ff6a1a');
+      else if (k.type === 'dest') dot(ctx, x, y, 6, '#12a352');
     }
     if (this.pin) { const [x, y] = this.m.toXY(this.pin[0], this.pin[1]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 7, y - 16); ctx.arc(x, y - 18, 7.3, Math.PI, 0); ctx.lineTo(x, y); ctx.fillStyle = '#e8413a'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
   }

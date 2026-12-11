@@ -7,7 +7,7 @@ ou suba até a órbita e veja a curvatura da Terra.
 
 ## Como jogar
 
-Abra o `index.html` por um servidor web (veja abaixo), escolha um lugar ou busque qualquer endereço do mundo.
+Abra o `index.html` por um servidor web (veja abaixo). **Jogar** começa no céu de onde você está (com a permissão de localização; sem ela, na última posição conhecida ou na cidade principal do seu fuso horário). **Escolher lugar** busca qualquer endereço do mundo, e **Personagem** escolhe entre masculino, feminino e robô.
 
 O **analógico** (ou `WASD`) escolhe a direção do movimento, relativa à câmera. O **outro lado da tela** (ou o mouse / as setas) gira a visão. Voando, você vai para onde olha.
 
@@ -18,10 +18,11 @@ O **analógico** (ou `WASD`) escolhe a direção do movimento, relativa à câme
 | Turbo no ar · correr no chão · nadar rápido | `Shift` | botão **TURBO / CORRER** |
 | Escolher o boost (Passeio, Rápido, Supersônico, Hipersônico, Orbital, Máximo) | `1`–`6` | botão **BOOST** |
 | Decolar / pousar | `F` | botão **VOAR / POUSAR** |
-| Pular (no chão) · frear (voando) | `Espaço` · `S` | botão **PULAR / FREIO** |
+| Pular (no chão; no ar, pulo duplo com mortal) · frear (voando) | `Espaço` · `S` | botão **PULAR / FREIO** |
+| Investida (arrancada no chão, no ar e no voo) | `V` ou `Shift` 2× | 2 toques rápidos no **TURBO / CORRER** |
 | Subir / descer pairando | `Espaço` / `Q` | olhar para cima/baixo e empurrar o analógico |
 | Planar de wingsuit | `X` | botão **PLANAR** |
-| Interagir com um objetivo | `E` | botão laranja que aparece perto do objetivo |
+| Interagir com um objetivo | `E` | botão verde que aparece perto do objetivo |
 | Acenar | `G` | botão **ACENAR** |
 | Trocar câmera | `C` | botão do olho |
 | Tirar foto | `P` | botão da câmera |
@@ -31,7 +32,7 @@ O **analógico** (ou `WASD`) escolhe a direção do movimento, relativa à câme
 
 ## O que tem
 
-- **Personagem articulado** com animações de movimento real (parado, andando, correndo) e poses de voo, turbo, pairar, planar de wingsuit, nadar, pular, cair, pousar e acenar. Cores personalizáveis.
+- **Três personagens** (masculino de armadura, feminina e robô) com animações de movimento real (parado, andando, correndo) e poses de voo, turbo com o punho à frente, pairar, planar de wingsuit, nadar, pular, pulo duplo com mortal, investida, cair, pouso de super-herói (cair de alto) e acenar. Cores personalizáveis.
 - **Andar, correr, pular e nadar pelo mundo**: colisão com as casas (dá para pousar e andar nos telhados), nado automático em mar, lagos e rios.
 - **Casas e prédios 3D do mundo inteiro** (Overture Maps: OpenStreetMap + contornos detectados por satélite por Google e Microsoft), com telhados de duas águas e a cor que têm na foto de satélite — inclusive em cidades pequenas.
 - **Terreno real do planeta inteiro**: elevação Terrain Tiles (AWS/Mapzen) em quadtree com nível de detalhe, sobre uma esfera com o raio da Terra (curvatura real, horizonte, vista da órbita).
@@ -104,4 +105,4 @@ Assim uma cópia antiga da página guardada no aparelho continua funcionando com
 
 Relevo: Terrain Tiles (Mapzen / AWS Open Data) · Imagens: Esri, Maxar, Earthstar Geographics / Sentinel-2 cloudless © EOX (Copernicus) ·
 Luzes noturnas: NASA Black Marble (GIBS) · Clima: Open-Meteo · Nomes de lugares, prédios e água: © colaboradores do OpenStreetMap (OpenFreeMap / OpenMapTiles, Nominatim) ·
-Prédios: Overture Maps Foundation (OpenStreetMap, Google Open Buildings, Microsoft) · Personagem: modelo X Bot (Mixamo), dos exemplos do three.js · Motor 3D: three.js.
+Prédios: Overture Maps Foundation (OpenStreetMap, Google Open Buildings, Microsoft) · Personagens: Soldier (masculino), Michelle (feminino) e X Bot (robô), da Mixamo, dos exemplos do three.js · Motor 3D: three.js.
