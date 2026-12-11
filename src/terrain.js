@@ -485,6 +485,21 @@ function scanFill(E, c0, cs, k, b, i0, i1, j0, j1, span) {
   }
 }
 const OM = new Uint8Array(65536), OD = new Float32Array(65536), OO = new Float32Array(65536), OW = new Float32Array(65536); // rascunho (sem lixo para o GC)
+const FM = new Uint8Array(65536), FA = new Float32Array(65536), FB = new Float32Array(65536), FW = new Float32Array(65536);
+// média no quadrado (2R+1)² dentro da janela (na beira do tile, só com os pixels que existem): src → dst, tmp de rascunho
+function boxAvg(src, tmp, dst, R, i0, i1, j0, j1) {
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = Math.max(i0, i - R), b = Math.min(i1, i + R); let v = 0; for (let q = a; q <= b; q++) v += src[j * 256 + q]; tmp[j * 256 + i] = v / (b - a + 1); }
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = Math.max(j0, j - R), b = Math.min(j1, j + R); let v = 0; for (let q = a; q <= b; q++) v += tmp[q * 256 + i]; dst[j * 256 + i] = v / (b - a + 1); }
+}
+// filtro de mínimo (op = Math.min) ou máximo em linha (dx = 1) ou coluna (dx = 256), raio R, dentro da janela [i0..i1]×[j0..j1]
+function runFilt(src, dst, op, R, dx, i0, i1, j0, j1) {
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = j * 256 + i, c = dx === 1 ? i : j, lo = Math.max(dx === 1 ? i0 : j0, c - R) - c, hi = Math.min(dx === 1 ? i1 : j1, c + R) - c;
+    let v = src[k + lo * dx];
+    for (let q = lo + 1; q <= hi; q++) v = op(v, src[k + q * dx]);
+    dst[k] = v;
+  }
+}
 // lagos e rios (água doce): os triângulos da superfície da água desenhada pelo mundo (world.js), em metros Mercator
 // com a altura de cada vértice. Marca 8 em m e, em OW, a altura que o fundo não pode passar (0,5 m abaixo da água)
 function waterMask(W, mx0, my0, px, m) {
@@ -838,7 +853,7 @@ export class Terrain {
     this.frameNo = 0; this.built = 0; this.rendered = [];
     this.roots = [];
     // mar falso: polígonos de oceano do mapa de ruas por tile vetorial, tiles de altitude a refazer e malhas a refazer
-    this.oceans = new Map(); this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map();
+    this.oceans = new Map(); this.landQ = new Map(); this.flats = new Map(); this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map();
     this.elev.after = (e) => { this.oceanFix(e); };
     this.reset();
   }
@@ -848,8 +863,19 @@ export class Terrain {
     const key = z + '/' + x + '/' + y, ts = tileSize(z);
     const P = { z, ts, e: extent, polys, E: edgesOf(polys), EB: beaches.length ? edgesOf(beaches) : null, mx0: -MERC_MAX + x * ts, my1: MERC_MAX - y * ts };
     const over = (A, B) => A.mx0 < B.mx0 + B.ts && B.mx0 < A.mx0 + A.ts && A.my1 - A.ts < B.my1 && B.my1 - B.ts < A.my1;
-    if (!polys.length && !(z >= 13 && [...this.oceans.values()].some((Q) => Q.z < 13 && Q.polys.length && over(P, Q)))) return;
+    if (!polys.length) {
+      if (z < 13) return;
+      // detalhe só de terra antes do mar da visão geral daquele lugar: fica guardado e entra quando o mar chegar. Antes era
+      // descartado, e a ilha (Veneza) ficava ou não debaixo do mar grosseiro conforme a ordem em que os tiles chegavam
+      if (![...this.oceans.values()].some((Q) => Q.z < 13 && Q.polys.length && over(P, Q))) {
+        this.landQ.delete(key); this.landQ.set(key, P);
+        if (this.landQ.size > 300) this.landQ.delete(this.landQ.keys().next().value);
+        return;
+      }
+    }
+    this.landQ.delete(key);
     this.oceans.delete(key); this.oceans.set(key, P);
+    if (z < 13 && polys.length) for (const [k2, Q] of this.landQ) if (over(P, Q)) { this.landQ.delete(k2); this.oceans.delete(k2); this.oceans.set(k2, Q); }
     let nLow = 0, nHigh = 0; for (const Q of this.oceans.values()) if (Q.z < 13) nLow++; else nHigh++;
     for (const [k, Q] of this.oceans) { // os mais antigos saem primeiro
       if (nLow <= 24 && nHigh <= 300) break;
@@ -863,6 +889,19 @@ export class Terrain {
       if (z >= 13 && e.z === ELEV_MAX_Z) this.oceanFix(e); else this.oceanQ.add(e);
     }
   }
+  // relevo das cidades: o mapa de altitude é de radar e mede o alto dos prédios e das árvores, então cada torre vira um
+  // morrinho de 5 a 20 m e a rua do lado fica enterrada nele (Hong Kong, Sydney). Onde a célula tem casas (mask: pixels do
+  // tile de altitude de detalhe com prédio em volta), o relevo passa por uma "abertura" (mínimo e depois máximo num quadrado
+  // de 5 pixels, ~80-95 m): some o que é mais estreito que isso (prédio, bosque pequeno) e ficam a ladeira, o vale e o
+  // platô largo. Só desce, nunca abaixo de 1 m. A célula chama isto antes de assentar ruas e casas; fica guardado e é
+  // refeito junto com o mar quando o tile de altitude é recarregado.
+  flatten(key, ex, ey, ox, oy, span, mask) {
+    this.flats.delete(key); this.flats.set(key, { ex, ey, ox, oy, span, mask });
+    if (this.flats.size > 64) this.flats.delete(this.flats.keys().next().value);
+    const e = this.elev.map.get(this.elev.key(ELEV_MAX_Z, ex, ey));
+    if (e && e.data) this.oceanFix(e);
+  }
+  unflatten(key) { this.flats.delete(key); } // a célula saiu: o relevo fica como está até o tile ser refeito
   // lagos e rios de um tile do mapa de ruas (key): tris = superfície da água [mx - bx, my - by, altura]×3 por triângulo
   // (metros Mercator a partir do canto bx, by); info = o que o mundo quer de volta ao remontar o tile (waterOf). Onde o relevo de satélite é irregular, o
   // chão ficava por cima da água do lago e aparecia a foto escura do lago como se fosse chão (Pampulha preta, Rio Negro
@@ -891,18 +930,43 @@ export class Terrain {
   // aplica no tile de altitude todos os polígonos de oceano (e praias) que o cobrem; guarda os valores originais para
   // poder refazer quando chega um polígono melhor. Marca as malhas que precisam ser refeitas.
   oceanFix(e) {
-    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !e.oIdx && !e.sea)) return;
+    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !this.flats.size && !e.oIdx && !e.sea)) return;
     const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT, px = tsT / 256;
     const list = [], wlist = [];
     for (const P of this.oceans.values()) if (P.mx0 < mx0 + tsT && mx0 < P.mx0 + P.ts && P.my1 - P.ts < my0 && my0 - tsT < P.my1) list.push(P);
     for (const W of this.waters.values()) if (W.x0 <= mx0 + tsT && W.x1 >= mx0 && W.y0 <= my0 && W.y1 >= my0 - tsT) wlist.push(W);
-    if (!list.length && !wlist.length && !e.oIdx && !e.sea) return;
+    const flist = [];
+    if (e.z === ELEV_MAX_Z) for (const F of this.flats.values()) if (F.ex === e.x && F.ey === e.y) flist.push(F);
+    if (!list.length && !wlist.length && !flist.length && !e.oIdx && !e.sea) return;
     list.sort((a, b) => a.z - b.z); // visão geral primeiro; o detalhe sobrescreve
     const m = OM; m.fill(0);
     for (const P of list) oceanMask(P, mx0, my0, px, m);
     if (wlist.length) { OW.fill(Infinity); for (const W of wlist) waterMask(W, mx0, my0, px, m); }
     const d = e.data, old = OO; old.set(d);
-    if (e.oIdx) for (let q = 0; q < e.oIdx.length; q++) d[e.oIdx[q]] = e.oVal[q]; // volta ao original
+    if (e.oIdx) for (let q = e.oIdx.length - 1; q >= 0; q--) d[e.oIdx[q]] = e.oVal[q]; // volta ao original (de trás para frente: o primeiro valor guardado de cada pixel é o original)
+    const idx = [], val = [];
+    if (flist.length) { // cidades (ver flatten): antes do mar, sobre o relevo original
+      const M = FM; M.fill(0); let i0 = 256, i1 = -1, j0 = 256, j1 = -1;
+      for (const F of flist) for (let j = 0; j < F.span; j++) for (let i = 0; i < F.span; i++) if (F.mask[j * F.span + i]) {
+        const ii = F.ox + i, jj = F.oy + j; M[jj * 256 + ii] = 1;
+        if (ii < i0) i0 = ii; if (ii > i1) i1 = ii; if (jj < j0) j0 = jj; if (jj > j1) j1 = jj;
+      }
+      if (i1 >= 0) {
+        // peso = fração da máscara no quadrado 5×5 em volta: 1 no meio da cidade, caindo a 0 dois pixels fora dela. Sem isso a
+        // beira da máscara virava degrau (ladeira de La Paz: rua no pixel aplainado, o vizinho 10 m acima)
+        const R = 2, F = 2, c0 = Math.max(0, i0 - F), c1 = Math.min(255, i1 + F), e0 = Math.max(0, j0 - F), e1 = Math.min(255, j1 + F);
+        const a0 = Math.max(0, c0 - 2 * R), a1 = Math.min(255, c1 + 2 * R), b0 = Math.max(0, e0 - 2 * R), b1 = Math.min(255, e1 + 2 * R);
+        runFilt(d, FA, Math.min, R, 1, a0, a1, b0, b1); runFilt(FA, FB, Math.min, R, 256, a0, a1, b0, b1);
+        runFilt(FB, FA, Math.max, R, 1, a0, a1, b0, b1); runFilt(FA, FB, Math.max, R, 256, a0, a1, b0, b1);
+        for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) FW[j * 256 + i] = M[j * 256 + i];
+        boxAvg(FW, FA, FW, F, a0, a1, b0, b1);
+        for (let j = e0; j <= e1; j++) for (let i = c0; i <= c1; i++) {
+          const k = j * 256 + i, w = FW[k]; if (w < 0.02) continue;
+          const v = d[k], nv = Math.max(v - w * (v - Math.max(FB[k], Math.min(v, 1))), v - 30); // no máximo 30 m
+          if (v - nv > 0.5) { idx.push(k); val.push(v); d[k] = nv; }
+        }
+      }
+    }
     // praia: rampa suave a partir da água (~3,5%), só a até 300 m do mar (praia de lago e deserto ficam como estão).
     // Distância até o mar (chanfro, 2 passadas) só na janela em volta da areia.
     const pm = px * Math.cos(myToLat(my0 - 128 * px) * DEG); // metros de chão por pixel
@@ -934,7 +998,6 @@ export class Terrain {
         D[k] = v;
       }
     }
-    const idx = [], val = [];
     for (let k = 0; k < 65536; k++) {
       const mk = m[k];
       // terra pelo mapa detalhado (nem mar, nem praia, nem lago ou rio) com o radar abaixo de zero: é ruído do radar (Dubai:

@@ -162,7 +162,7 @@ export class World {
     } catch (e) { this.failed = true; }
   }
   clear() { for (const c of this.cells.values()) this.disposeCell(c); this.cells.clear(); }
-  disposeCell(c) { c.dead = true; for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) { this.physics?.removeGroup(ch.pg); if (ch.tset) this.trees?.removeSet(ch.tset); } c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.segs = null; c.roadGrid = null; }
+  disposeCell(c) { c.dead = true; this.terrain?.unflatten?.(c.key); for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) { this.physics?.removeGroup(ch.pg); if (ch.tset) this.trees?.removeSet(ch.tset); } c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.segs = null; c.roadGrid = null; }
   wantCell(z, x, y, detail, kind) {
     const n = 2 ** z; if (y < 0 || y >= n) return null;
     const key = z + '/' + x + '/' + y;
@@ -300,6 +300,30 @@ export class World {
       for (let gz = Math.floor((z0 - 1.5) / 32); gz <= Math.floor((z1 + 1.5) / 32); gz++) for (let gx = Math.floor((x0 - 1.5) / 32); gx <= Math.floor((x1 + 1.5) / 32); gx++) { const key = gx * 4096 + gz; let a = c.recGrid.get(key); if (!a) c.recGrid.set(key, (a = [])); a.push(r); }
     } };
     buildRecGrid();
+    // relevo de radar nas cidades: aplaina o morrinho de cada prédio antes de assentar ruas e casas (terrain.flatten).
+    // Máscara = pixels do tile de altitude de detalhe com prédio a até 2 pixels; só em célula com casas de verdade e longe
+    // dos monumentos (o relevo deles foi acertado à mão)
+    if (T.flatten && c.detail && c.z >= 13) {
+      const n = 2 ** c.z, dz = c.z - 13, cxw = ((c.x % n) + n) % n, span = 256 >> dz, pm = sizeL / span, M = new Uint8Array(span * span);
+      let nb = 0;
+      for (const ch of c.chunks) for (const r of ch.recs) {
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const p of r.rings[0]) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
+        const i0 = Math.max(0, Math.floor(x0 / pm) - 2), i1 = Math.min(span - 1, Math.floor(x1 / pm) + 2), j0 = Math.max(0, Math.floor(z0 / pm) - 2), j1 = Math.min(span - 1, Math.floor(z1 / pm) + 2);
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) M[j * span + i] = 1;
+        nb++;
+      }
+      if (nb >= 40) {
+        for (const e of this.exclude) {
+          const lx = (e.mx - c.amx) * k, lz = (c.amy - e.my) * k, rr = (e.r || 0) + 150;
+          if (lx < -rr || lz < -rr || lx > sizeL + rr || lz > sizeL + rr) continue;
+          for (let j = Math.max(0, Math.floor((lz - rr) / pm)); j <= Math.min(span - 1, Math.floor((lz + rr) / pm)); j++)
+            for (let i = Math.max(0, Math.floor((lx - rr) / pm)); i <= Math.min(span - 1, Math.floor((lx + rr) / pm)); i++)
+              if (Math.hypot((i + 0.5) * pm - lx, (j + 0.5) * pm - lz) < rr) M[j * span + i] = 0;
+        }
+        T.flatten(c.key, cxw >> dz, c.y >> dz, (cxw & ((1 << dz) - 1)) * span, (c.y & ((1 << dz) - 1)) * span, span, M);
+      }
+    }
     // ---- cobertura do solo (mata, parque, lavoura…) numa grade de ~8 m: diz onde as árvores podem nascer ----
     c.lc = landcoverGrid(c.layers.landcover, c.layers.landuse);
     // ---- água: lagos, rios, canais ----
@@ -558,7 +582,9 @@ export class World {
             for (let v = 0; v < 6; v++) W.c.push(cs[0], cs[1], cs[2]);
             quad(W.p, SP(t0, hw, -0.02), a0, b0, SP(t1, hw, -0.02)); // meio-fio
             for (let v = 0; v < 6; v++) { W.c.push(cc[0], cc[1], cc[2]); W.t.push(0, 0); }
-            quad(W.p, a1, SP(t0, hw + SW, -0.75), SP(t1, hw + SW, -0.75), b1); // borda externa até o terreno
+            // borda externa até o terreno: em ladeira o lado de baixo da calçada fica alto (muro de arrimo), não solto no ar
+            const ft = (p) => [p[0], Math.min(p[1] - 0.9, H(p[0], p[2]) - 0.3), p[2]];
+            quad(W.p, a1, ft(a1), ft(b1), b1);
             for (let v = 0; v < 6; v++) { W.c.push(ce[0], ce[1], ce[2]); W.t.push(0, 0); }
           }
           const has = (t) => pieces.some((r) => t >= r[0] && t <= r[1]);
@@ -811,6 +837,8 @@ export class World {
       let dark = 0;
       for (const o of [0, -2.4, 2.4]) { const v = T.canopyAt(ox + (q[0] + q[3] * o) * s, oz + (q[2] + q[4] * o) * s); if (v < 0) nul++; else if (v > 0) { veg++; if (v === 2) dark++; } }
       if (nul > 1) { miss++; continue; }
+      // calçada bem acima do chão ali (lado de baixo de rua em ladeira): de longe, sem a calçada desenhada, a árvore ficava no ar
+      const gq = T.heightAt(ox + q[0] * s, oz + q[2] * s); if (gq.ok && q[1] - gq.h > 1.5) continue;
       if (veg < 2 || !dark) continue; // copa (verde-escuro) na calçada; faixa de grama clara sozinha não é árvore
       // copa também no meio da rua: túnel verde (árvores antigas e altas, como na Gonçalo de Carvalho)
       const mid = T.canopyAt(ox + (q[0] - q[3] * q[6]) * s, oz + (q[2] - q[4] * q[6]) * s) > 0;
