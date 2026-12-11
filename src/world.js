@@ -452,15 +452,17 @@ export class World {
     c.occ = occ;
     if (TR) {
       const s = sizeL / TR.extent;
-      const RW = { motorway: 6.5, trunk: 5.5, primary: 4.8, secondary: 4.2, tertiary: 3.6, minor: 2.9, service: 1.8, busway: 3, rail: 1.3 };
+      const RW = { motorway: 6.5, trunk: 5.5, primary: 4.8, secondary: 4.2, tertiary: 3.6, minor: 2.9, service: 1.8, busway: 3, rail: 1.3, pier: 2 };
       const lines = [], roadZones = this.exclude.filter((e) => e.road);
-      for (const ft of TR.features) {
+      // píeres por último: a numeração das outras ruas (que decide onde ficam árvores, postes e bancos) não muda
+      for (const ft of [...TR.features.filter((f) => f.props.class !== 'pier'), ...TR.features.filter((f) => f.props.class === 'pier')]) {
         const p = ft.props, cl = p.class;
         const hw = RW[cl];
         if (!hw || ft.type !== 2 || p.brunnel === 'tunnel') continue;
         if (cl === 'rail' && p.subclass && p.subclass !== 'rail') continue;
-        const bridge = p.brunnel === 'bridge';
-        const mark = cl === 'rail' ? 0 : hw >= 5.5 ? 2 : hw >= 3.6 ? 1 : 0;
+        // píer (plataforma de pesca de Tramandaí, trapiche, cais): tabuleiro reto sobre pilares, com guarda-corpo
+        const pier = cl === 'pier', bridge = p.brunnel === 'bridge' || pier;
+        const mark = cl === 'rail' || pier ? 0 : hw >= 5.5 ? 2 : hw >= 3.6 ? 1 : 0;
         const g0 = cl === 'rail' ? 0.05 : cl === 'service' ? 0.085 : 0.06 + (c.x * 7 + c.y) % 3 * 0.004;
         for (const line of ft.geom) {
           const pts0 = []; // reamostra para acompanhar o relevo
@@ -491,6 +493,9 @@ export class World {
           const e0 = endY && endY(pts[0]), e1 = endY && endY(pts[pts.length - 1]);
           if (e0 != null) h0 = e0 - 1.2; if (e1 != null) h1 = e1 - 1.2;
           const ys = [], ns = [];
+          // píer: tabuleiro na altura da ponta mais alta em terra + 0,6 m (no mar, pelo menos 2,5 m acima da água)
+          let deck = null;
+          if (pier) { let mh = -Infinity, sea = false; for (const q of pts) { const h = H(q[0], q[1]); if (h > mh) mh = h; if (h < 0.8) sea = true; } deck = Math.max(mh + 0.6, sea ? 2.5 : -Infinity); }
           for (let i = 0; i < pts.length; i++) {
             const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)];
             const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
@@ -498,7 +503,8 @@ export class World {
             const t = cum[i] / tot;
             let y = H(pts[i][0], pts[i][1]) + 0.5;
             // ponte: tabuleiro quase reto entre as cabeceiras, com leve arco (até 6 m) e sempre acima do chão/água
-            if (bridge) y = Math.max(y, h0 + (h1 - h0) * t + Math.sin(Math.PI * t) * Math.min(tot * 0.02, 6) + 1.2);
+            if (pier) y = deck;
+            else if (bridge) y = Math.max(y, h0 + (h1 - h0) * t + Math.sin(Math.PI * t) * Math.min(tot * 0.02, 6) + 1.2);
             ys.push(y);
           }
           // beira da rua no relevo: a pista é reta de lado a lado e, em ladeira (ou com o radar alto do lado: prédio, árvore),
@@ -522,7 +528,7 @@ export class World {
           }
           const L = { pts, cum, ys, ns, hw, cl, mark, g0, bridge, lf, li: lines.length, s0: c.segs.length };
           for (let i = 0; i < pts.length - 1; i++) {
-            const sg = { ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ya: ys[i], yb: ys[i + 1], hw, li: L.li, rail: cl === 'rail' };
+            const sg = { ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ya: ys[i], yb: ys[i + 1], hw, li: L.li, rail: cl === 'rail', br: bridge };
             if (lf) { sg.la = [lf[0][i * 2], lf[1][i * 2], lf[0][i * 2 + 1], lf[1][i * 2 + 1]]; sg.lb = [lf[0][i * 2 + 2], lf[1][i * 2 + 2], lf[0][i * 2 + 3], lf[1][i * 2 + 3]]; }
             gridAdd(c.segs.push(sg) - 1, sg);
           }
@@ -530,6 +536,25 @@ export class World {
           }
         }
       }
+      // píeres que se encostam (a plataforma e o T da ponta) ficam na mesma altura: a mais alta do grupo. Na ponta em
+      // terra que não encosta em outro píer, rampa (1:6) da areia até o tabuleiro, para subir andando
+      { const PL = lines.filter((L) => L.cl === 'pier');
+        const segD = (p, B) => { let m = Infinity; for (let i = 0; i < B.pts.length - 1; i++) { const a = B.pts[i], b = B.pts[i + 1], ex = b[0] - a[0], ez = b[1] - a[1], l2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / l2)); m = Math.min(m, Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ez * t)); } return m; };
+        const par = PL.map((_, i) => i), f = (i) => (par[i] === i ? i : (par[i] = f(par[i])));
+        for (let i = 0; i < PL.length; i++) for (let j = i + 1; j < PL.length; j++) { const A = PL[i], B = PL[j], m = A.hw + B.hw + 0.5; if (A.pts.some((p) => segD(p, B) < m) || B.pts.some((p) => segD(p, A) < m)) par[f(i)] = f(j); }
+        const top = new Map(); PL.forEach((L, i) => { const r = f(i); top.set(r, Math.max(top.get(r) ?? -Infinity, L.ys[0])); });
+        PL.forEach((L, i) => {
+          const y = top.get(f(i)), n = L.pts.length; L.ys.fill(y); L.ends = [];
+          for (const [e, k] of [[0, 1], [n - 1, -1]]) {
+            const p = L.pts[e], other = PL.some((B, j) => j !== i && segD(p, B) < B.hw + 0.3), he = H(p[0], p[1]);
+            const fora = p[0] < 0 || p[1] < 0 || p[0] >= sizeL || p[1] >= sizeL; // pedaço cortado na borda do tile: continua no vizinho
+            const road = !fora && !other && this.roadDist(c, p[0], p[1], L.li) < 0; // ponta que encosta numa rua do cais
+            L.ends.push(fora ? 'cut' : other ? 'pier' : he >= 0.8 || road ? 'land' : 'sea');
+            if (L.ends[L.ends.length - 1] !== 'land' || y - he < 0.9) continue;
+            for (let q = e; q >= 0 && q < n; q += k) { const d = Math.abs(L.cum[q] - L.cum[e]), r = he + 0.35 + d / 6; if (r >= y) break; L.ys[q] = Math.min(L.ys[q], Math.max(r, H(L.pts[q][0], L.pts[q][1]) + 0.3)); }
+          }
+          for (let q = 0; q < n - 1; q++) { const sg = c.segs[L.s0 + q]; sg.ya = L.ys[q]; sg.yb = L.ys[q + 1]; }
+        }); }
       // contorno detectado por satélite com o centro em cima da pista, dentro d'água ou na areia da praia é carro, ônibus,
       // barco, barraca ou guarda-sol confundido com casa: sai (na areia ainda virava parede entre o calçadão e o mar).
       // Os do OpenStreetMap ficam todos — palafita, prédio sobre rua, píer e quiosque existem de verdade
@@ -552,7 +577,134 @@ export class World {
       const lamps = [], benches = [], signs = [], tslots = [];
       const cs = lin(0.6, 0.59, 0.56), cc = lin(0.72, 0.71, 0.68), ce = lin(0.4, 0.4, 0.39);
       const inTile = (x, z) => x >= 0 && z >= 0 && x < sizeL && z < sizeL;
+      // píer: tabuleiro de concreto (caixa de 45 cm), guarda-corpo de 1 m com colisão e pilares até o fundo a cada 6 m
+      const PP = [], PC = [], PT = [];
+      const pq = (a, b, d, e, col) => { quad(PP, a, b, d, e); for (const v of [a, b, d, a, d, e]) { PC.push(col[0], col[1], col[2]); PT.push((v[0] + v[1]) / 2, (v[2] + v[1]) / 2); } };
+      const pbox = (cx, y0, cz, hl, y1, ht, ux, uz, col) => {
+        const P = (su, y, sv) => [cx + ux * hl * su - uz * ht * sv, y, cz + uz * hl * su + ux * ht * sv];
+        const b = [P(-1, y0, -1), P(1, y0, -1), P(1, y0, 1), P(-1, y0, 1)], t = [P(-1, y1, -1), P(1, y1, -1), P(1, y1, 1), P(-1, y1, 1)];
+        for (let i = 0; i < 4; i++) pq(b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i], col);
+        pq(t[0], t[1], t[2], t[3], col); pq(b[0], b[1], b[2], b[3], col);
+      };
+      const cDeck = lin(0.62, 0.61, 0.58), cRail = lin(0.78, 0.78, 0.76), cPil = lin(0.5, 0.49, 0.46);
+      // trecho [t0, t1] do segmento a→b dentro do tile (a borda de cada tile tem uma folga em que o vizinho também desenha)
+      const clipT = (a, b) => {
+        let t0 = 0, t1 = 1;
+        for (const k of [0, 1]) {
+          const d = b[k] - a[k];
+          if (Math.abs(d) < 1e-9) { if (a[k] < 0 || a[k] >= sizeL) return null; continue; }
+          let u0 = -a[k] / d, u1 = (sizeL - a[k]) / d; if (u0 > u1) [u0, u1] = [u1, u0];
+          t0 = Math.max(t0, u0); t1 = Math.min(t1, u1);
+        }
+        return t1 - t0 > 1e-4 ? [t0, t1] : null;
+      };
+      // laje entre p0 (altura y0) e p1 (y1): largura 2·ht, espessura th; segue a rampa
+      const slab = (p0, y0, p1, y1, ht, th, col) => {
+        const dx = p1[0] - p0[0], dz = p1[1] - p0[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * ht, nz = dx / l * ht;
+        const T4 = [[p0[0] - nx, y0, p0[1] - nz], [p1[0] - nx, y1, p1[1] - nz], [p1[0] + nx, y1, p1[1] + nz], [p0[0] + nx, y0, p0[1] + nz]], B4 = T4.map((v) => [v[0], v[1] - th, v[2]]);
+        pq(T4[0], T4[1], T4[2], T4[3], col); pq(B4[0], B4[1], B4[2], B4[3], col);
+        for (let i = 0; i < 4; i++) pq(B4[i], B4[(i + 1) % 4], T4[(i + 1) % 4], T4[i], col);
+      };
+      // (x, z) está em cima de outra pista (outra linha), na altura y ± 1,5 m? Lá o guarda-corpo abre passagem
+      const onOther = (x, z, y, li) => {
+        const a = c.roadGrid.get(Math.floor(x / RC) * 4096 + Math.floor(z / RC)); if (!a) return false;
+        for (const i of a) {
+          const sg = c.segs[i]; if (sg.li === li || sg.rail) continue;
+          const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez, t = l2 > 0 ? Math.max(0, Math.min(1, ((x - sg.ax) * ex + (z - sg.az) * ez) / l2)) : 0;
+          if (Math.hypot(x - sg.ax - ex * t, z - sg.az - ez * t) < sg.hw - 0.15 && Math.abs(sg.ya + (sg.yb - sg.ya) * t - y) < 1.5) return true;
+        }
+        return false;
+      };
+      const pierMesh = (L) => {
+        const { pts, cum, ys, hw } = L, n = pts.length;
+        for (let i = 0; i < n - 1; i++) {
+          const a = pts[i], b = pts[i + 1], l = cum[i + 1] - cum[i]; if (l < 0.05) continue;
+          const cl = clipT(a, b); if (!cl) continue;
+          const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], yt = (t) => ys[i] + (ys[i + 1] - ys[i]) * t;
+          const [t0, t1] = cl, e0 = t0 > 0 || i === 0 ? 0 : 0.03, e1 = t1 < 1 || i === n - 2 ? 0 : 0.03; // emenda sem fresta; borda do tile e ponta, corte exato
+          const A = at(t0), B = at(t1), lc = l * (t1 - t0);
+          slab([A[0] - ux * e0, A[1] - uz * e0], yt(t0), [B[0] + ux * e1, B[1] + uz * e1], yt(t1), hw, 0.45, cDeck);
+          // guarda-corpo dos dois lados, em pedaços de até 1,5 m; some onde encosta em outro píer ou rua (passagem livre)
+          for (const sd of [-1, 1]) {
+            const o = sd * (hw - 0.06), m = Math.max(1, Math.ceil(lc / 1.5)), keep = [];
+            for (let q = 0; q < m; q++) { const tq = t0 + (t1 - t0) * (q + 0.5) / m, p = at(tq); keep.push(!onOther(p[0] - uz * o, p[1] + ux * o, yt(tq), L.li)); }
+            for (let q = 0; q < m; ) {
+              if (!keep[q]) { q++; continue; }
+              let r = q; while (r + 1 < m && keep[r + 1]) r++;
+              const u0 = t0 + (t1 - t0) * q / m, u1 = t0 + (t1 - t0) * (r + 1) / m, p0 = at(u0), p1 = at(u1), y0 = yt(u0), y1 = yt(u1);
+              const q0 = [p0[0] - uz * o, p0[1] + ux * o], q1 = [p1[0] - uz * o, p1[1] + ux * o];
+              slab(q0, y0 + 1.06, q1, y1 + 1.06, 0.04, 0.08, cRail); slab(q0, y0 + 0.55, q1, y1 + 0.55, 0.03, 0.05, cRail);
+              const rx = (q0[0] + q1[0]) / 2, rz = (q0[1] + q1[1]) / 2, hl = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) / 2;
+              items.push({ t: 'b', x: rx, z: rz, hx: hl, hz: 0.08, c: ux, s: uz, y0: Math.min(y0, y1) - 0.4, y1: Math.max(y0, y1) + 1.06, tag: null, id: `pier:${c.x}/${c.y}:${L.li}:${i}:${sd}:${q}`, ax: rx, az: rz, ay: (y0 + y1) / 2 + 1 });
+              // pilaretes a cada 2,5 m (contados do começo da linha, iguais dos dois lados da borda do tile)
+              for (let k = Math.ceil((cum[i] + l * u0) / 2.5); k * 2.5 < cum[i] + l * u1; k++) { const tq = (k * 2.5 - cum[i]) / l, pp = at(tq), y = yt(tq); pbox(pp[0] - uz * o, y, pp[1] + ux * o, 0.04, y + 1.06, 0.04, ux, uz, cRail); }
+              q = r + 1;
+            }
+          }
+          // pilares a cada 6 m até o fundo (só onde o tabuleiro está a mais de 0,6 m do chão)
+          for (let k = Math.ceil((cum[i] + l * t0) / 6); k * 6 < cum[i] + l * t1; k++) {
+            const tq = (k * 6 - cum[i]) / l, pp = at(tq), y = yt(tq);
+            for (const sd of [-1, 1]) {
+              const o = sd * (hw - 0.35), px = pp[0] - uz * o, pz = pp[1] + ux * o, gy = H(px, pz);
+              if (y - 0.45 - gy < 0.6) continue;
+              pbox(px, gy - 0.6, pz, 0.22, y - 0.45, 0.22, ux, uz, cPil);
+              items.push({ t: 'c', x: px, z: pz, r: 0.3, y0: gy - 1, y1: y - 0.45, walk: false, tag: null, id: `pierp:${c.x}/${c.y}:${L.li}:${k}:${sd}`, ax: px, az: pz, ay: gy });
+            }
+          }
+        }
+        // ponta solta sobre a água: guarda-corpo atravessado (sem ele o jogador caía no mar no fim do T)
+        L.ends.forEach((kind, j) => {
+          if (kind !== 'sea') return;
+          const e = j ? n - 1 : 0, p = pts[e], q = pts[j ? n - 2 : 1], l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, ux = (p[0] - q[0]) / l, uz = (p[1] - q[1]) / l;
+          if (!inTile(p[0], p[1]) || this.roadDist(c, p[0], p[1], L.li) < -0.3) return;
+          const y = ys[e], cx = p[0] - ux * 0.06, cz = p[1] - uz * 0.06;
+          pbox(cx, y + 0.98, cz, 0.04, y + 1.06, hw, ux, uz, cRail); pbox(cx, y + 0.5, cz, 0.03, y + 0.55, hw, ux, uz, cRail);
+          for (const v of [-0.5, 0, 0.5]) pbox(cx - uz * hw * v, y, cz + ux * hw * v, 0.04, y + 1.06, 0.04, ux, uz, cRail);
+          items.push({ t: 'b', x: cx, z: cz, hx: 0.08, hz: hw, c: ux, s: uz, y0: y - 0.4, y1: y + 1.06, tag: null, id: `pierf:${c.x}/${c.y}:${L.li}:${j}`, ax: cx, az: cz, ay: y + 1 });
+        });
+      };
+      // ponte: viga de concreto de 1 m embaixo da pista, mureta de 85 cm (com colisão) dos dois lados e pilares até o chão
+      // ou o fundo do rio (vão de 24 a 80 m, conforme a altura). Antes era só a pista de asfalto com uma aba escura: de longe, uma faixa preta
+      // flutuando (ponte de Imbé, em Tramandaí)
+      const cGird = lin(0.64, 0.63, 0.6), cPar = lin(0.74, 0.73, 0.7), cCol = lin(0.56, 0.55, 0.52);
+      const bridgeMesh = (L) => {
+        const { pts, cum, ys, hw } = L, n = pts.length, rail = L.cl === 'rail';
+        // vão entre pilares conforme a altura (ponte alta tem vão grande: 24 m a 80 m) e pilar mais grosso na ponte alta
+        let alt = 0; for (let i = 0; i < n; i++) alt = Math.max(alt, ys[i] - H(pts[i][0], pts[i][1]));
+        const vao = Math.max(24, Math.min(80, Math.round(alt * 3 / 8) * 8)), pr = rail ? 0.4 : Math.min(1.4, 0.5 + Math.max(0, alt - 8) * 0.035);
+        for (let i = 0; i < n - 1; i++) {
+          const a = pts[i], b = pts[i + 1], l = cum[i + 1] - cum[i]; if (l < 0.05) continue;
+          const cl = clipT(a, b); if (!cl) continue;
+          const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], yt = (t) => ys[i] + (ys[i + 1] - ys[i]) * t;
+          const [t0, t1] = cl, A = at(t0), B = at(t1), lc = l * (t1 - t0);
+          slab(A, yt(t0) - 0.03, B, yt(t1) - 0.03, hw + 0.3, 1, cGird);
+          if (!rail) for (const sd of [-1, 1]) {
+            const o = sd * (hw + 0.15), m = Math.max(1, Math.ceil(lc / 1.5)), keep = [];
+            for (let q = 0; q < m; q++) { const tq = t0 + (t1 - t0) * (q + 0.5) / m, p = at(tq); keep.push(!onOther(p[0] - uz * o, p[1] + ux * o, yt(tq), L.li)); }
+            for (let q = 0; q < m; ) {
+              if (!keep[q]) { q++; continue; }
+              let r = q; while (r + 1 < m && keep[r + 1]) r++;
+              const u0 = t0 + (t1 - t0) * q / m, u1 = t0 + (t1 - t0) * (r + 1) / m, p0 = at(u0), p1 = at(u1), y0 = yt(u0), y1 = yt(u1);
+              const q0 = [p0[0] - uz * o, p0[1] + ux * o], q1 = [p1[0] - uz * o, p1[1] + ux * o];
+              slab(q0, y0 + 0.85, q1, y1 + 0.85, 0.13, 1.15, cPar);
+              const rx = (q0[0] + q1[0]) / 2, rz = (q0[1] + q1[1]) / 2, hl = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) / 2;
+              items.push({ t: 'b', x: rx, z: rz, hx: hl, hz: 0.15, c: ux, s: uz, y0: Math.min(y0, y1) - 0.3, y1: Math.max(y0, y1) + 0.85, tag: null, id: `brp:${c.x}/${c.y}:${L.li}:${i}:${sd}:${q}`, ax: rx, az: rz, ay: (y0 + y1) / 2 + 0.8 });
+              q = r + 1;
+            }
+          }
+          for (let k = Math.ceil((cum[i] + l * t0) / vao); k * vao < cum[i] + l * t1; k++) {
+            const tq = (k * vao - cum[i]) / l, pp = at(tq), yb = yt(tq) - 1.03;
+            for (const o of hw > 3.5 ? [-hw * 0.55, hw * 0.55] : [0]) {
+              const px = pp[0] - uz * o, pz = pp[1] + ux * o, gy = H(px, pz), r = pr;
+              if (yb - gy < 1.2 || this.roadDist(c, px, pz, L.li, 1, true) < 0.8) continue; // baixa demais, ou cairia numa rua de baixo
+              pbox(px, gy - 0.8, pz, r, yb, r, ux, uz, cCol);
+              items.push({ t: 'c', x: px, z: pz, r: r * 1.2, y0: gy - 1, y1: yb, walk: false, tag: null, id: `brc:${c.x}/${c.y}:${L.li}:${k}:${o > 0 ? 1 : 0}`, ax: px, az: pz, ay: gy });
+            }
+          }
+        }
+      };
       for (const L of lines) {
+        if (L.cl === 'pier') { pierMesh(L); continue; }
         const { pts, cum, ys, ns, hw, mark, g0, lf } = L, n = pts.length;
         const E = (i, off, dy) => [pts[i][0] + ns[i][0] * off, ys[i] + dy + (lf && off ? lf[off > 0 ? 1 : 0][i * 2] : 0), pts[i][1] + ns[i][1] * off];
         // quanto a superfície sobe no ponto j, a off m do eixo, no lado sd (pista: reta entre as duas beiras; calçada: da beira até fora)
@@ -570,11 +722,12 @@ export class World {
           ru.push(-1, cum[i], mark, lit, 1, cum[i], mark, lit, 1, cum[i + 1], mark, lit, -1, cum[i], mark, lit, 1, cum[i + 1], mark, lit, -1, cum[i + 1], mark, lit);
           rt.push(0, cum[i] / 4, hw / 2, cum[i] / 4, hw / 2, cum[i + 1] / 4, 0, cum[i] / 4, hw / 2, cum[i + 1] / 4, 0, cum[i + 1] / 4);
           for (let v = 0; v < 6; v++) rc.push(g0, g0, g0 * 1.06);
-          for (const sd of [-1, 1]) {
+          if (!L.bridge) for (const sd of [-1, 1]) { // na ponte, a viga de concreto faz a lateral
             quad(rp, E(i, sd * hw, 0), E(i, sd * (hw + 0.5), -0.75), E(i + 1, sd * (hw + 0.5), -0.75), E(i + 1, sd * hw, 0));
             for (let v = 0; v < 6; v++) { ru.push(0, 0, 0, 0); rt.push(0, 0); rc.push(g0 * 0.7, g0 * 0.68, g0 * 0.62); }
           }
         }
+        if (L.bridge) bridgeMesh(L);
         if (L.bridge || !(L.cl === 'minor' || L.cl === 'tertiary' || L.cl === 'secondary' || L.cl === 'primary')) continue;
         const ph = ((L.li * 7919) % 36);
         for (const sd of [-1, 1]) for (let i = 0; i < n - 1; i++) {
@@ -639,6 +792,7 @@ export class World {
       }
       const mk = (P, C, U, mat, extra) => { if (!P.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (extra) g.setAttribute('ruv', new THREE.Float32BufferAttribute(extra, 4)); g.computeVertexNormals(); const m = this.mesh(g, mat, false); m.renderOrder = 1; c.meshes.push(m); this.group.add(m); return m; };
       mk(rp, rc, rt, 'road', ru);
+      mk(PP, PC, PT, 'walk');
       // calçadas: uma malha por quarteirão, desenhada só perto do jogador
       for (const ci in walks) { const W = walks[ci]; const m = mk(W.p, W.c, W.t, 'walk'); if (m) { m.visible = false; (c.chunks[ci].props ||= []).push(m); } }
       // elementos instanciados: um draw call por tipo
@@ -688,8 +842,9 @@ export class World {
       for (let i = 0; i < wpolyN; i += 3) { tri[i] = wpos[i] / k; tri[i + 1] = -wpos[i + 2] / k; tri[i + 2] = wpos[i + 1]; }
       T.addWater(wkey, mxb, myb, tri, { good: elevOk, lv: wlv, ys: Float32Array.from(wys) });
     }
-    // água (rios e canais) não é desenhada sobre rua nem calçada: em mapas, o canal às vezes invade a pista
-    const onRoad = (x, z) => c.roadGrid && c.roadGrid.size && this.roadDist(c, x, z) < SW + 0.3;
+    // água (rios e canais) não é desenhada sobre rua nem calçada: em mapas, o canal às vezes invade a pista. Ponte e píer
+    // não contam: a água passa por baixo deles (antes ficava um rasgo escuro no rio embaixo da ponte de Imbé)
+    const onRoad = (x, z) => c.roadGrid && c.roadGrid.size && this.roadDist(c, x, z, -1, 1, true) < SW + 0.3;
     const clip = (arr, strict) => {
       const keep = [];
       for (let i = 0; i < arr.length; i += 9) {
@@ -899,13 +1054,13 @@ export class World {
     return true;
   }
   // distância até a borda da rua mais próxima (negativa = em cima da pista); Infinity se não há rua por perto
-  roadDist(c, lx, lz, exceptLi = -1, reach = 1) {
+  roadDist(c, lx, lz, exceptLi = -1, reach = 1, skipBridge = false) {
     let best = Infinity; if (!c.roadGrid) return best;
     const gx0 = Math.floor(lx / RC), gz0 = Math.floor(lz / RC);
     for (let gz = gz0 - reach + 1; gz <= gz0 + reach - 1; gz++) for (let gx = gx0 - reach + 1; gx <= gx0 + reach - 1; gx++) {
       const a = c.roadGrid.get(gx * 4096 + gz); if (!a) continue;
       for (const i of a) {
-        const sg = c.segs[i]; if (sg.li === exceptLi) continue;
+        const sg = c.segs[i]; if (sg.li === exceptLi || (skipBridge && sg.br)) continue;
         const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez, t = l2 > 0 ? Math.max(0, Math.min(1, ((lx - sg.ax) * ex + (lz - sg.az) * ez) / l2)) : 0;
         const d = Math.hypot(lx - sg.ax - ex * t, lz - sg.az - ez * t) - sg.hw;
         if (d < best) best = d;
