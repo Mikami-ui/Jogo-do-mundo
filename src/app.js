@@ -1,4 +1,4 @@
-// Jogo do Mundo — explorador do mundo real em 3D.
+// Atlas — explorador do mundo real em 3D.
 import * as THREE from 'three';
 import { mountUI, reportError } from './ui.js';
 import { Frame, DEG, RE, clamp, lerp, smooth, sunPosition, moonPosition, sunDirLocal, speedOfSound, dayOfYear } from './geo.js';
@@ -695,10 +695,10 @@ function takePhoto() {
   x.font = `700 ${26 * s}px 'Barlow Condensed', sans-serif`; x.fillText((place.name || 'Terra').toUpperCase(), 22 * s, c2.height - 42 * s);
   x.font = `400 ${13 * s}px Inter, sans-serif`; x.globalAlpha = 0.85;
   x.fillText(`${Math.abs(ll.lat).toFixed(3)}° ${ll.lat >= 0 ? 'N' : 'S'}  ${Math.abs(ll.lon).toFixed(3)}° ${ll.lon >= 0 ? 'L' : 'O'}  ·  ${Math.round(player.y - altOffset(ll.lat, ll.lon)).toLocaleString('pt-BR')} m  ·  ${Math.round(player.speed * 3.6).toLocaleString('pt-BR')} km/h  ·  ${fmtTime2()}  ·  ${weather.desc || ''} ${Math.round(weather.temp)} °C`, 22 * s, c2.height - 20 * s);
-  x.textAlign = 'right'; x.font = `700 ${14 * s}px 'Barlow Condensed', sans-serif`; x.fillText('JOGO DO MUNDO', c2.width - 22 * s, c2.height - 20 * s);
+  x.textAlign = 'right'; x.font = `700 ${14 * s}px 'Barlow Condensed', sans-serif`; x.fillText('ATLAS', c2.width - 22 * s, c2.height - 20 * s);
   c2.toBlob((b) => {
     if (!b) return;
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `jogo-do-mundo-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `atlas-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
   }, 'image/jpeg', 0.92);
   const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = 0.8; requestAnimationFrame(() => { fl.style.transition = ''; fl.style.opacity = 0; });

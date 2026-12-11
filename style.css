@@ -100,7 +100,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes ping { 0% { box-shadow: 0 0 0 0 var(--glow); } 70%, 100% { box-shadow: 0 0 0 9px rgba(47,227,122,0); } }
 h1 { font: 600 clamp(40px, 8vw, 72px)/1 'Barlow Condensed', sans-serif; margin: 10px 0 10px; letter-spacing: .01em; }
 h1 em { color: var(--acc); font-style: italic; font-weight: 700; }
-.logo { margin: 8px 0 6px; font-size: clamp(42px, 7vw, 64px); text-shadow: 0 4px 30px rgba(0,0,0,.5); }
+.logo { margin: 8px 0 6px; font-size: clamp(46px, 8vw, 70px); letter-spacing: .05em; text-shadow: 0 4px 30px rgba(0,0,0,.5); }
 .logo .w1 { display: inline-block; animation: up .8s .25s var(--ease) both; }
 .logo .w2 { display: inline-block; animation: up .8s .38s var(--ease) both; background: linear-gradient(100deg, #7dffb0 0%, var(--acc) 40%, #12c25c 60%, #9dffc4 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .08em; }
 .logo .w2 { animation: up .8s .38s var(--ease) both, sheen 6s 1.4s ease-in-out infinite; }

@@ -1,4 +1,4 @@
-# Jogo do Mundo 🌍
+# Atlas 🌍
 
 Simulador de voo pela Terra inteira, direto no navegador (celular ou computador).
 Voe de wingsuit sobre **qualquer lugar do planeta** com **relevo real**, **imagens de satélite**,
