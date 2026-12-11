@@ -300,7 +300,8 @@ export class World {
       for (let gz = Math.floor((z0 - 1.5) / 32); gz <= Math.floor((z1 + 1.5) / 32); gz++) for (let gx = Math.floor((x0 - 1.5) / 32); gx <= Math.floor((x1 + 1.5) / 32); gx++) { const key = gx * 4096 + gz; let a = c.recGrid.get(key); if (!a) c.recGrid.set(key, (a = [])); a.push(r); }
     } };
     buildRecGrid();
-    // relevo de radar nas cidades: aplaina o morrinho de cada prédio antes de assentar ruas e casas (terrain.flatten).
+    // relevo de radar nas cidades: aplaina o morrinho de cada prédio antes de assentar ruas e casas, e corta a ladeira forte
+    // na beira das ruas (terrain.flatten).
     // Máscara = pixels do tile de altitude de detalhe com prédio a até 2 pixels; só em célula com casas de verdade e longe
     // dos monumentos (o relevo deles foi acertado à mão)
     if (T.flatten && c.detail && c.z >= 13) {
@@ -313,16 +314,34 @@ export class World {
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) M[j * span + i] = 1;
         nb++;
       }
-      if (nb >= 40) {
-        for (const e of this.exclude) {
-          const lx = (e.mx - c.amx) * k, lz = (c.amy - e.my) * k, rr = (e.r || 0) + 150;
-          if (lx < -rr || lz < -rr || lx > sizeL + rr || lz > sizeL + rr) continue;
-          for (let j = Math.max(0, Math.floor((lz - rr) / pm)); j <= Math.min(span - 1, Math.floor((lz + rr) / pm)); j++)
-            for (let i = Math.max(0, Math.floor((lx - rr) / pm)); i <= Math.min(span - 1, Math.floor((lx + rr) / pm)); i++)
-              if (Math.hypot((i + 0.5) * pm - lx, (j + 0.5) * pm - lz) < rr) M[j * span + i] = 0;
-        }
-        T.flatten(c.key, cxw >> dz, c.y >> dz, (cxw & ((1 << dz) - 1)) * span, (c.y & ((1 << dz) - 1)) * span, span, M);
+      const zones = [];
+      for (const e of this.exclude) {
+        // prédios: nada a até r + 150 m; ruas: nenhum corte a até r + 300 m (o morro em volta do Cristo fica como estava)
+        const lx = (e.mx - c.amx) * k, lz = (c.amy - e.my) * k, rr = (e.r || 0) + 150, rz = rr + 150;
+        if (lx < -rz || lz < -rz || lx > sizeL + rz || lz > sizeL + rz) continue;
+        zones.push([lx, lz, rz]);
+        for (let j = Math.max(0, Math.floor((lz - rr) / pm)); j <= Math.min(span - 1, Math.floor((lz + rr) / pm)); j++)
+          for (let i = Math.max(0, Math.floor((lx - rr) / pm)); i <= Math.min(span - 1, Math.floor((lx + rr) / pm)); i++)
+            if (Math.hypot((i + 0.5) * pm - lx, (j + 0.5) * pm - lz) < rr) M[j * span + i] = 0;
       }
+      // ruas (sem ponte, túnel e trilho; fora da área dos monumentos): um ponto a cada ~0,45 pixel, para o corte na ladeira;
+      // também as da beira das células vizinhas (até mg m para fora), que cortam o chão desta célula perto da divisa
+      const ox0 = (cxw & ((1 << dz) - 1)) * span, oy0 = (c.y & ((1 << dz) - 1)) * span, RS = [], TRf = c.layers.transportation;
+      if (TRf) {
+        const s2 = sizeL / TRf.extent, mg = 16 + 1.25 * pm, sp = Math.max(6, pm * 0.45), RW0 = { motorway: 6.5, trunk: 5.5, primary: 4.8, secondary: 4.2, tertiary: 3.6, minor: 2.9, service: 1.8, busway: 3 };
+        for (const ft of TRf.features) {
+          const hw = RW0[ft.props.class]; if (!hw || ft.type !== 2 || ft.props.brunnel) continue;
+          for (const line of ft.geom) for (let i = 1; i < line.length; i++) {
+            const ax = line[i - 1][0] * s2, az = line[i - 1][1] * s2, bx = line[i][0] * s2, bz = line[i][1] * s2, nn = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / sp));
+            for (let q = i === 1 ? 0 : 1; q <= nn; q++) {
+              const x = ax + (bx - ax) * q / nn, z = az + (bz - az) * q / nn;
+              if (x < -mg || z < -mg || x >= sizeL + mg || z >= sizeL + mg || zones.some((w) => Math.hypot(x - w[0], z - w[1]) < w[2])) continue;
+              RS.push(ox0 + x / pm - 0.5, oy0 + z / pm - 0.5, hw + SW);
+            }
+          }
+        }
+      }
+      if (nb >= 40 || RS.length) T.flatten(c.key, cxw >> dz, c.y >> dz, ox0, oy0, span, nb >= 40 ? M : null, RS.length ? Float32Array.from(RS) : null, pm);
     }
     // ---- cobertura do solo (mata, parque, lavoura…) numa grade de ~8 m: diz onde as árvores podem nascer ----
     c.lc = landcoverGrid(c.layers.landcover, c.layers.landuse);
@@ -753,6 +772,8 @@ export class World {
     this._lx = (mx - c.amx) * c.k; this._lz = (c.amy - my) * c.k;
     return c;
   }
+  // o mapa de água (mar, lago, rio) deste ponto já chegou? (célula de detalhe pronta: aí o mar vem dos polígonos)
+  waterKnown(x, z) { const c = this.cellAt(x, z); return !!(c && c.detail); }
   // área especial (SITES em landmarks.js) que contém o ponto em Mercator, ou null; k = metros locais por unidade
   siteAt(mx, my, k) {
     for (const s of this.sites) {

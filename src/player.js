@@ -168,7 +168,7 @@ export class Player {
     const lake = world.waterAt(x, z);
     let sea = !!g.water;
     if (sea) { const c = terrain.colorAt(x, z); if (c && c[0] > c[2] * 1.12 && c[0] + c[1] + c[2] > 300) sea = false; } // areia clara na foto: é praia
-    else if (g.ok && g.h < 6 && !lake && !world.surfaceAt(x, z)) { // costa: o relevo às vezes marca o mar 1–4 m acima de zero; a foto azul-escura decide (até 6 m e fora da rua: sombra de prédio na foto também é azul-escura, e em Haia o jogador nadava no meio da cidade)
+    else if (g.ok && g.h < 6 && !lake && !world.surfaceAt(x, z) && !world.waterKnown?.(x, z)) { // costa: o relevo às vezes marca o mar 1–4 m acima de zero; a foto azul-escura decide (até 6 m e fora da rua: sombra de prédio na foto também é azul-escura, e em Haia o jogador nadava no meio da cidade). Só enquanto o mapa de água do lugar não chegou: depois o mar e o lago vêm dos polígonos (em Miami Beach a piscina do hotel na foto virava mar e o jogador nadava no chão)
       const c = terrain.colorAt(x, z);
       if (c) { const l = (v) => (v / 255) ** 2.2, r = l(c[0]), gg = l(c[1]), bb = l(c[2]); if (bb > r * 2.2 && bb > gg * 0.85 && 0.21 * r + 0.72 * gg + 0.07 * bb < 0.22) sea = true; }
     }

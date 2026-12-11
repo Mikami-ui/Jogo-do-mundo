@@ -486,6 +486,11 @@ function scanFill(E, c0, cs, k, b, i0, i1, j0, j1, span) {
 }
 const OM = new Uint8Array(65536), OD = new Float32Array(65536), OO = new Float32Array(65536), OW = new Float32Array(65536); // rascunho (sem lixo para o GC)
 const FM = new Uint8Array(65536), FA = new Float32Array(65536), FB = new Float32Array(65536), FW = new Float32Array(65536);
+// beira do tile de altitude (zoom 13), t = 0..1023: lado t>>8 (0 oeste = coluna 0, 1 leste = coluna 255, 2 norte = linha 0,
+// 3 sul = linha 255) e posição t&255 ao longo dele. SEAM_N: vizinho de cada lado (dx, dy) e o lado dele que encosta no nosso
+const SEAM_K = Int32Array.from({ length: 1024 }, (_, t) => { const sd = t >> 8, q = t & 255; return sd === 0 ? q * 256 : sd === 1 ? q * 256 + 255 : sd === 2 ? q : 65280 + q; });
+const SEAM_N = [[-1, 0, 1], [1, 0, 0], [0, -1, 3], [0, 1, 2]], SA = new Float32Array(65536), SC = new Uint8Array(65536), AD = new Float32Array(65536), AN = new Uint8Array(65536);
+const FT = new Uint8Array(65536), FH = new Float32Array(65536), FL = new Float32Array(65536), FN = new Float32Array(65536), FC = new Float32Array(65536);
 // média no quadrado (2R+1)² dentro da janela (na beira do tile, só com os pixels que existem): src → dst, tmp de rascunho
 function boxAvg(src, tmp, dst, R, i0, i1, j0, j1) {
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = Math.max(i0, i - R), b = Math.min(i1, i + R); let v = 0; for (let q = a; q <= b; q++) v += src[j * 256 + q]; tmp[j * 256 + i] = v / (b - a + 1); }
@@ -853,7 +858,7 @@ export class Terrain {
     this.frameNo = 0; this.built = 0; this.rendered = [];
     this.roots = [];
     // mar falso: polígonos de oceano do mapa de ruas por tile vetorial, tiles de altitude a refazer e malhas a refazer
-    this.oceans = new Map(); this.landQ = new Map(); this.flats = new Map(); this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map();
+    this.oceans = new Map(); this.landQ = new Map(); this.flats = new Map(); this.seamDirty = []; this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map();
     this.elev.after = (e) => { this.oceanFix(e); };
     this.reset();
   }
@@ -895,8 +900,13 @@ export class Terrain {
   // de 5 pixels, ~80-95 m): some o que é mais estreito que isso (prédio, bosque pequeno) e ficam a ladeira, o vale e o
   // platô largo. Só desce, nunca abaixo de 1 m. A célula chama isto antes de assentar ruas e casas; fica guardado e é
   // refeito junto com o mar quando o tile de altitude é recarregado.
-  flatten(key, ex, ey, ox, oy, span, mask) {
-    this.flats.delete(key); this.flats.set(key, { ex, ey, ox, oy, span, mask });
+  // roads: pontos das ruas da célula [i, j, meia largura + calçada (m)] em pixels do tile; pm = metros por pixel. Na
+  // ladeira forte (paredão de La Paz) a beira de cima da rua ficava enterrada: em volta de cada ponto o chão fica entre
+  // a altura da rua ± (0,3 m + 25% da distância além da calçada) — corta o morro acima e aterra abaixo, como rua de
+  // verdade em encosta (corte até 10 m, aterro até 4 m). Só em terra (nem mar, areia ou rio); entre ruas em alturas
+  // diferentes vale a mais perto.
+  flatten(key, ex, ey, ox, oy, span, mask, roads, pm) {
+    this.flats.delete(key); this.flats.set(key, { ex, ey, ox, oy, span, mask, roads, pm });
     if (this.flats.size > 64) this.flats.delete(this.flats.keys().next().value);
     const e = this.elev.map.get(this.elev.key(ELEV_MAX_Z, ex, ey));
     if (e && e.data) this.oceanFix(e);
@@ -929,7 +939,8 @@ export class Terrain {
   }
   // aplica no tile de altitude todos os polígonos de oceano (e praias) que o cobrem; guarda os valores originais para
   // poder refazer quando chega um polígono melhor. Marca as malhas que precisam ser refeitas.
-  oceanFix(e) {
+  oceanFix(e) { this.oceanFixCore(e); this.seamFix(e); }
+  oceanFixCore(e) {
     if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !this.flats.size && !e.oIdx && !e.sea)) return;
     const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT, px = tsT / 256;
     const list = [], wlist = [];
@@ -942,12 +953,14 @@ export class Terrain {
     const m = OM; m.fill(0);
     for (const P of list) oceanMask(P, mx0, my0, px, m);
     if (wlist.length) { OW.fill(Infinity); for (const W of wlist) waterMask(W, mx0, my0, px, m); }
+    this.seamUndo(e); // a emenda da beira (seamFix) fica por cima do mar e das cidades: sai antes e volta depois
     const d = e.data, old = OO; old.set(d);
     if (e.oIdx) for (let q = e.oIdx.length - 1; q >= 0; q--) d[e.oIdx[q]] = e.oVal[q]; // volta ao original (de trás para frente: o primeiro valor guardado de cada pixel é o original)
     const idx = [], val = [];
     if (flist.length) { // cidades (ver flatten): antes do mar, sobre o relevo original
       const M = FM; M.fill(0); let i0 = 256, i1 = -1, j0 = 256, j1 = -1;
-      for (const F of flist) for (let j = 0; j < F.span; j++) for (let i = 0; i < F.span; i++) if (F.mask[j * F.span + i]) {
+      FT.fill(0);
+      for (const F of flist) if (F.mask) for (let j = 0; j < F.span; j++) for (let i = 0; i < F.span; i++) if (F.mask[j * F.span + i]) {
         const ii = F.ox + i, jj = F.oy + j; M[jj * 256 + ii] = 1;
         if (ii < i0) i0 = ii; if (ii > i1) i1 = ii; if (jj < j0) j0 = jj; if (jj > j1) j1 = jj;
       }
@@ -963,7 +976,45 @@ export class Terrain {
         for (let j = e0; j <= e1; j++) for (let i = c0; i <= c1; i++) {
           const k = j * 256 + i, w = FW[k]; if (w < 0.02) continue;
           const v = d[k], nv = Math.max(v - w * (v - Math.max(FB[k], Math.min(v, 1))), v - 30); // no máximo 30 m
-          if (v - nv > 0.5) { idx.push(k); val.push(v); d[k] = nv; }
+          if (v - nv > 0.5) { idx.push(k); val.push(v); d[k] = nv; FT[k] = 1; }
+        }
+      }
+      // ruas em ladeira (ver flatten): teto e piso por pixel, com a altura das ruas tirada do relevo já aplainado
+      let anyR = false;
+      for (const F of flist) if (F.roads && F.roads.length) {
+        anyR = true;
+        for (let j = F.oy; j < F.oy + F.span; j++) for (let i = F.ox; i < F.ox + F.span; i++) { const k = j * 256 + i; FH[k] = Infinity; FL[k] = -Infinity; FN[k] = Infinity; }
+      }
+      if (anyR) {
+        for (const F of flist) {
+          const RR = F.roads; if (!RR || !RR.length) continue;
+          const pm = F.pm, xa = F.ox, xb = F.ox + F.span - 1, ya = F.oy, yb = F.oy + F.span - 1;
+          for (let q = 0; q < RR.length; q += 3) {
+            const u = RR[q], v = RR[q + 1], e = RR[q + 2], hc = sampleBilinear(d, u, v), rq = e / pm + 1.25, r2 = rq * rq, rp = Math.ceil(rq);
+            const ja = Math.max(ya, Math.floor(v) - rp + 1), jb = Math.min(yb, Math.floor(v) + rp), ia = Math.max(xa, Math.floor(u) - rp + 1), ib = Math.min(xb, Math.floor(u) + rp);
+            for (let j = ja; j <= jb; j++) {
+              const dy = j - v, dy2 = dy * dy; if (dy2 > r2) continue;
+              for (let i = ia; i <= ib; i++) {
+                const dx = i - u, q2 = dx * dx + dy2; if (q2 > r2) continue;
+                const dd = Math.sqrt(q2) * pm, x = dd > e ? dd - e : 0, a = 0.3 + 0.25 * x, k = j * 256 + i;
+                if (hc + a < FH[k]) FH[k] = hc + a;
+                if (hc - a > FL[k]) FL[k] = hc - a;
+                if (x < FN[k]) { FN[k] = x; FC[k] = hc; }
+              }
+            }
+          }
+        }
+        for (const F of flist) {
+          if (!F.roads || !F.roads.length) continue;
+          for (let j = F.oy; j < F.oy + F.span; j++) for (let i = F.ox; i < F.ox + F.span; i++) {
+            const k = j * 256 + i; let hi = FH[k], lo = FL[k];
+            if (hi === Infinity || (m[k] !== 0 && m[k] !== 1)) continue; // longe das ruas, ou água/areia
+            if (lo > hi) { const a = 0.3 + 0.25 * FN[k]; hi = FC[k] + a; lo = FC[k] - a; } // ruas em alturas diferentes (ladeira com ruas em degraus): vale a mais perto
+            const v = d[k], nv = Math.max(Math.min(hi, Math.max(lo, v), v + 4), v - 10); // aterro no máximo 4 m, corte no máximo 10 m
+            if (Math.abs(nv - v) < 0.3) continue;
+            if (!FT[k]) { idx.push(k); val.push(v); FT[k] = 1; }
+            d[k] = nv;
+          }
         }
       }
     }
@@ -1036,25 +1087,90 @@ export class Terrain {
     if (bb) { bb[0] = Math.min(bb[0], bx0); bb[1] = Math.min(bb[1], by0); bb[2] = Math.max(bb[2], bx1); bb[3] = Math.max(bb[3], by1); }
     else this.oceanDirty.set(key, [bx0, by0, bx1, by1, e.z, e.x, e.y]);
   }
+  // emenda entre tiles de altitude vizinhos (zoom 13): cada tile só interpola dentro de si, então na divisa o chão dava
+  // um degrau do tamanho da diferença entre o último pixel de um e o primeiro do outro (em La Paz até ~38 m: paredão reto
+  // no relevo e rua enterrada pela metade). O pixel da beira passa a ser a média dele com o do vizinho que encosta (nos
+  // cantos, com os dois vizinhos): os dois lados ficam com o mesmo valor e o chão fica contínuo. Mar, areia e rio não mudam.
+  // Fica por cima de tudo (oceanFix tira e põe de novo) e guarda o valor de antes (sRaw) para o vizinho usar.
+  seamUndo(e) {
+    if (!e.sIdx) return;
+    const d = e.data; if (!e.sPrev) e.sPrev = new Float32Array(1024);
+    for (let t = 0; t < 1024; t++) e.sPrev[t] = d[SEAM_K[t]];
+    for (let q = e.sIdx.length - 1; q >= 0; q--) d[e.sIdx[q]] = e.sVal[q];
+    e.sIdx = e.sVal = null; e.sPrevOk = true;
+  }
+  seamFix(e) {
+    if (e.z !== ELEV_MAX_Z || !e.data) return;
+    const d = e.data, n2 = 2 ** e.z;
+    this.seamUndo(e);
+    const R = e.sRaw || (e.sRaw = new Float32Array(1024)); let ch = !e.sRawOk;
+    for (let t = 0; t < 1024; t++) { const v = d[SEAM_K[t]]; if (R[t] !== v) { R[t] = v; ch = true; } }
+    e.sRawOk = true;
+    const nb = SEAM_N.map(([dx, dy]) => { const n = e.y + dy < 0 || e.y + dy >= n2 ? null : this.elev.map.get(this.elev.key(e.z, (e.x + dx + n2) % n2, e.y + dy)); return n && n.data && n.sRawOk ? n : null; });
+    for (let t = 0; t < 1024; t++) { const k = SEAM_K[t]; SA[k] = R[t]; SC[k] = 1; AD[k] = 0; AN[k] = 0; }
+    for (let sd = 0; sd < 4; sd++) {
+      const n = nb[sd]; if (!n) continue; const os = SEAM_N[sd][2] * 256;
+      for (let q = 0; q < 256; q++) {
+        const k = SEAM_K[sd * 256 + q], tn = os + q;
+        if ((e.sea && e.sea[k]) || (n.sea && n.sea[SEAM_K[tn]])) { SC[k] = 0; continue; } // mar, areia ou rio
+        if (SC[k]) { SA[k] += n.sRaw[tn]; SC[k]++; if (n.sFrz && n.sFrz[tn]) { AD[k] += n.sFin[tn]; AN[k]++; } }
+      }
+    }
+    // beira com rua já assentada (a célula dali já aplainou: foi construída): fica como estava — senão o que o vizinho
+    // aplaina depois mudava esta beira e a rua, a calçada e as árvores daqui ficavam enterradas (Santa Teresa: 2 m). Se só
+    // o vizinho já está assentado, esta beira copia a dele; se nenhum, a média dos dois
+    const Z = e.sFrz, Fn = e.sFin, idx = [], val = [];
+    for (let t = 0; t < 1024; t++) {
+      const k = SEAM_K[t]; let nv;
+      if (Z && Z[t] && !(e.sea && e.sea[k])) nv = Fn[t];
+      else if (SC[k] >= 2) nv = AN[k] ? AD[k] / AN[k] : SA[k] / SC[k];
+      else continue;
+      SC[k] = 0; // canto: uma vez só
+      if (Math.abs(nv - d[k]) < 0.01) continue;
+      idx.push(k); val.push(d[k]); d[k] = nv;
+    }
+    if (idx.length) { e.sIdx = Int32Array.from(idx); e.sVal = Float32Array.from(val); }
+    const Fin = e.sFin || (e.sFin = new Float32Array(1024)), Zf = e.sFrz || (e.sFrz = new Uint8Array(1024));
+    for (let t = 0; t < 1024; t++) Fin[t] = d[SEAM_K[t]];
+    for (const F of this.flats.values()) if (F.ex === e.x && F.ey === e.y)
+      for (let t = 0; t < 1024; t++) { const k = SEAM_K[t], i = k & 255, j = k >> 8; if (i >= F.ox && i < F.ox + F.span && j >= F.oy && j < F.oy + F.span) Zf[t] = 1; }
+    // malhas e árvores da beira que mudou (pedaços de 32 pixels)
+    const was = e.sPrevOk ? e.sPrev : R; e.sPrevOk = false;
+    for (let sd = 0; sd < 4; sd++) for (let q0 = 0; q0 < 256; q0 += 32) {
+      let mx = 0; for (let q = q0; q < q0 + 32; q++) { const t = sd * 256 + q; mx = Math.max(mx, Math.abs(d[SEAM_K[t]] - was[t])); }
+      if (mx < 0.01) continue;
+      const i = sd === 0 ? 0 : sd === 1 ? 255 : -1, j = sd === 2 ? 0 : sd === 3 ? 255 : -1;
+      this.seamDirty.push([e.z, e.x, e.y, i >= 0 ? i : q0, j >= 0 ? j : q0, i >= 0 ? i : q0 + 31, j >= 0 ? j : q0 + 31, mx]);
+    }
+    if (ch) for (const n of nb) if (n) this.seamFix(n); // o vizinho refaz a média com o valor novo (o dele não muda: para aí)
+  }
   // refaz (aos poucos) os tiles de altitude na fila e as malhas que usam os pedaços que mudaram
   oceanStep() {
     if (this.oceanQ.size) {
       const t0 = performance.now(), L = [...this.oceanQ].sort((a, b) => b.z - a.z);
       for (const e of L) { this.oceanQ.delete(e); this.oceanFix(e); if (performance.now() - t0 > 4) break; }
     }
-    if (!this.oceanDirty.size) return;
+    if (!this.oceanDirty.size && !this.seamDirty.length) return;
     const D = this.oceanDirty, f = this.frame; let n0 = 0;
+    const SD = new Map(); for (const b of this.seamDirty) { const k = b[0] + '/' + b[1] + '/' + b[2]; if (!SD.has(k)) SD.set(k, []); SD.get(k).push([b[3], b[4], b[5], b[6]]); }
     const walk = (n) => {
       if (n.ready && n.mesh) {
-        const et = n.elevTile(), b = D.get(et.z + '/' + et.x + '/' + et.y);
-        if (b) {
+        const et = n.elevTile(), tk = et.z + '/' + et.x + '/' + et.y, b = D.get(tk), sb = SD.get(tk);
+        if (b || sb) {
           const sub = 256 / et.s, ox = (n.wx - et.x * et.s) * sub, oy = (n.y - et.y * et.s) * sub;
-          if (b[0] <= ox + sub + 1 && b[2] >= ox - 2 && b[1] <= oy + sub + 1 && b[3] >= oy - 2 && n.rebuild()) n0++;
+          const hit = (b) => b[0] <= ox + sub + 1 && b[2] >= ox - 2 && b[1] <= oy + sub + 1 && b[3] >= oy - 2;
+          if (((b && hit(b)) || (sb && sb.some(hit))) && n.rebuild()) n0++;
         }
       }
       if (n.children) n.children.forEach(walk);
     };
     this.roots.forEach(walk);
+    for (const b of this.seamDirty) { // árvores perto da emenda (só onde mudou de verdade)
+      if (b[7] < 0.5) continue;
+      const tsT = tileSize(b[0]), px = tsT / 256, mx0 = -MERC_MAX + b[1] * tsT + b[3] * px, my0 = MERC_MAX - b[2] * tsT - b[4] * px;
+      this.refreshTrees(f.mercToLocalX(mx0 - px), f.mercToLocalZ(my0 + px), (Math.max(b[5] - b[3], b[6] - b[4]) + 3) * px * f.k);
+    }
+    this.seamDirty.length = 0;
     // árvores dos pedaços que mudaram (as que estavam no "morro" do mar somem; as da praia descem junto)
     for (const b of D.values()) {
       if (b[4] < 11) continue;
