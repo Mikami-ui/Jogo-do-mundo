@@ -90,6 +90,7 @@
       <div class="tabs">
         <button data-tab="lugares" class="on">Lugares</button>
         <button data-tab="mapa">Mapa</button>
+        <button data-tab="voos">Voos</button>
         <button data-tab="desafios">Desafios</button>
         <button data-tab="personagem">Personagem</button>
         <button data-tab="ajustes">Ajustes</button>
@@ -119,6 +120,27 @@
         <button id="wmap-go" class="act">Voar para cá agora</button>
         <button id="wmap-dest" class="ghost">Marcar como destino</button>
       </div>
+    </div>
+    <div class="tab hidden" id="tab-voos">
+      <label class="chk fl-on"><input type="checkbox" id="fl-on" checked> Aviões de verdade voando agora, em tamanho real</label>
+      <div id="fl-status" class="note fl-status">—</div>
+      <div class="search">
+        <input id="fl-q" type="search" placeholder="Buscar voo, matrícula ou modelo (ex.: GLO1404, PR-XMA, A388)" autocomplete="off">
+        <button id="fl-go">Buscar</button>
+      </div>
+      <div class="fl-quick">
+        <button data-types="A388">Airbus A380</button>
+        <button data-types="B748,B744">Boeing 747</button>
+        <button data-types="B77W,B772,B773,B77L">Boeing 777</button>
+        <button data-types="B789,B788,B78X">Boeing 787</button>
+        <button data-types="A359,A35K">Airbus A350</button>
+        <button data-types="E295,E195,E290,E190">Embraer E-Jet</button>
+        <button data-types="AT76,AT72,AT75">ATR 72</button>
+      </div>
+      <div id="fl-results" class="flist"></div>
+      <div class="label">Perto de você <span id="fl-n"></span></div>
+      <div id="fl-list" class="flist"></div>
+      <p class="note">Toque num voo para ir até ele e voar em formação ao lado, na mesma velocidade. Mexa no analógico (ou WASD), no TURBO ou no FREIO para sair da formação. No mapa, toque num aviãozinho para ir até ele. Dados abertos de ADS-B: adsb.lol (por um repassador público, com a sua posição arredondada) e OpenSky Network — podem atrasar alguns segundos ou falhar de vez em quando.</p>
     </div>
     <div class="tab hidden" id="tab-desafios">
       <div class="label" style="margin-top:4px">Desafios</div>
@@ -163,6 +185,7 @@
       <div class="row"><label>Opções</label><div class="ctl">
         <label class="chk"><input type="checkbox" id="set-bld" checked> Casas, prédios, lagos e rios 3D</label>
         <label class="chk"><input type="checkbox" id="set-lbl" checked> Nomes de bairros, cidades e picos</label>
+        <label class="chk"><input type="checkbox" id="set-planes" checked> Aviões reais ao vivo (voos de verdade perto de você)</label>
         <label class="chk"><input type="checkbox" id="set-snd" checked> Som</label>
         <label class="chk"><input type="checkbox" id="set-inv"> Inverter eixo vertical</label>
         <label class="chk"><input type="checkbox" id="set-blur" checked> Desfoque de velocidade</label>

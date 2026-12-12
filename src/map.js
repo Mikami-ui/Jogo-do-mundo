@@ -47,11 +47,17 @@ function arrow(ctx, x, y, hd, s, color) {
   ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.7, s * 0.8); ctx.lineTo(0, s * 0.4); ctx.lineTo(-s * 0.7, s * 0.8); ctx.closePath();
   ctx.fillStyle = color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke(); ctx.restore();
 }
+// aviãozinho (voos ao vivo) apontando para o rumo
+function plane(ctx, x, y, hd, s, fill) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(hd); ctx.scale(s / 10, s / 10);
+  ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(1.4, -6); ctx.lineTo(1.4, -2.5); ctx.lineTo(9, 2); ctx.lineTo(9, 4); ctx.lineTo(1.4, 2); ctx.lineTo(1.2, 6.5); ctx.lineTo(3.6, 8.5); ctx.lineTo(3.6, 10); ctx.lineTo(0, 9); ctx.lineTo(-3.6, 10); ctx.lineTo(-3.6, 8.5); ctx.lineTo(-1.2, 6.5); ctx.lineTo(-1.4, 2); ctx.lineTo(-9, 4); ctx.lineTo(-9, 2); ctx.lineTo(-1.4, -2.5); ctx.lineTo(-1.4, -6); ctx.closePath();
+  ctx.fillStyle = fill; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 2; ctx.stroke(); ctx.fill(); ctx.restore();
+}
 function dot(ctx, x, y, r, fill, stroke = '#fff') { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
 
 export class MiniMap {
   constructor(canvas) { this.c = canvas; this.ctx = canvas.getContext('2d'); this.t = 0; }
-  draw(dt, lat, lon, hd, agl, dest) {
+  draw(dt, lat, lon, hd, agl, dest, planes, sel) {
     this.t -= dt; if (this.t > 0) return; this.t = 0.25;
     const dpr = Math.min(window.devicePixelRatio || 1, 2), s = this.c.clientWidth;
     if (!s) return;
@@ -60,6 +66,12 @@ export class MiniMap {
     const zoom = clamp(15.3 - Math.log2(Math.max(agl, 200) / 200), 2.2, 15.3);
     const m = drawMap(ctx, s, s, lat, lon, zoom, () => { this.t = 0; });
     if (dest) { const [x, y] = m.toXY(dest[0], dest[1]); const a = Math.atan2(y - s / 2, x - s / 2), r = Math.min(Math.hypot(x - s / 2, y - s / 2), s / 2 - 7); dot(ctx, s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, 4.5, ACC); }
+    if (planes) for (const p of planes) {
+      if (!p.s) continue;
+      const [x, y] = m.toXY(p.s.lat, p.s.lon);
+      if (x < -8 || y < -8 || x > s + 8 || y > s + 8) continue;
+      plane(ctx, x, y, p.s.trk * DEG, p.hex === sel ? 9 : 6.5, p.hex === sel ? ACC : p.s.ground ? '#c9ced6' : '#ffd21a');
+    }
     arrow(ctx, s / 2, s / 2, hd, 8, ACC);
   }
 }
@@ -78,7 +90,7 @@ export class WorldMap {
       this.draw();
     });
     const up = (e) => {
-      if (pts.size === 1 && moved < 8 && this.m) { const p = pos(e); const [la, lo] = this.m.toLL(p[0], p[1]); this.pin = [la, lo]; this.onPick?.(la, lo); this.draw(); }
+      if (pts.size === 1 && moved < 8 && this.m) { const p = pos(e); const [la, lo] = this.m.toLL(p[0], p[1]); this.pin = [la, lo]; this.onPick?.(la, lo, p[0], p[1]); this.draw(); }
       pts.delete(e.pointerId); pinch = 0;
     };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); });
@@ -99,6 +111,7 @@ export class WorldMap {
       else if (k.type === 'fav') { ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd21a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('★', x, y + 6); ctx.fillText('★', x, y + 6); }
       else if (k.type === 'lm') dot(ctx, x, y, 4.5, k.found ? '#ffd21a' : '#8a93a3');
       else if (k.type === 'dest') dot(ctx, x, y, 6, ACC);
+      else if (k.type === 'plane') plane(ctx, x, y, k.hd, k.sel ? 11 : 7.5, k.sel ? ACC : k.p?.s?.ground ? '#c9ced6' : '#ffd21a');
     }
     if (this.pin) { const [x, y] = this.m.toXY(this.pin[0], this.pin[1]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 7, y - 16); ctx.arc(x, y - 18, 7.3, Math.PI, 0); ctx.lineTo(x, y); ctx.fillStyle = '#e8413a'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
   }

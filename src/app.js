@@ -22,36 +22,175 @@ import { Game, fmtTime as fmtDur } from './game.js';
 import { MiniMap, WorldMap, setMapAccent } from './map.js';
 import { lonToMx, latToMy } from './geo.js';
 import { WMO, WEATHER_PRESETS, fetchWeather, reverseGeocode, searchPlaces, Sound } from './services.js';
+import { Planes, fmtAlt, airlineOf } from './planes.js';
 
 mountUI(); // monta a interface antes de qualquer outra coisa (não depende do HTML da página)
 const $ = (id) => document.getElementById(id);
 
 // ---------------- lugares ----------------
+// V: lugar visto de perto (a chegada é montada por viewOf na hora); M: monumento do jogo (chega na frente dele)
+function V(n, s, tag, reg, lat, lon, d, h, b, a) { return { n, s, tag, reg, lat, lon, view: { dist: d, h, bearing: b, aim: a } }; }
+function M(lm, n, s, tag, reg) { return { n, s, tag, reg, lm }; }
+const REGIONS = [['', 'Todos'], ['br', 'Brasil'], ['am', 'Américas'], ['eu', 'Europa'], ['as', 'Ásia'], ['af', 'África'], ['oc', 'Oceania'], ['esp', 'Polos e espaço']];
 const PLACES = [
-  { n: 'Chamonix-Mont-Blanc', s: 'Alpes franceses, de frente para o Mont Blanc', lat: 45.931, lon: 6.877, alt: 1700, tgt: [45.8327, 6.8652, 0], tag: 'ALPES' },
-  { n: 'Rio de Janeiro', s: 'Baía de Botafogo e o Pão de Açúcar', lat: -22.937, lon: -43.181, alt: 450, tgt: [-22.9495, -43.1562, 0], tag: 'BRASIL' },
-  { n: 'Grand Canyon', s: 'Arizona, EUA — 1.800 m de cânion', lat: 36.050, lon: -112.110, alt: 2500, tgt: [36.095, -112.100, -300], tag: 'EUA' },
-  { n: 'Monte Everest', s: 'Himalaia, o teto do mundo (8.849 m)', lat: 27.955, lon: 86.860, alt: 7600, tgt: [27.9881, 86.9252, 0], tag: 'NEPAL' },
-  { n: 'Fiorde de Geiranger', s: 'Noruega — paredões e cachoeiras', lat: 62.112, lon: 7.020, alt: 700, tgt: [62.1006, 7.2059, 0], tag: 'NORUEGA' },
-  { n: 'Yosemite', s: 'El Capitan e Half Dome', lat: 37.7155, lon: -119.677, alt: 1650, tgt: [37.7460, -119.5333, 0], tag: 'EUA' },
-  { n: 'Monte Fuji', s: 'Japão — o vulcão sagrado', lat: 35.300, lon: 138.670, alt: 3300, tgt: [35.3628, 138.7308, 0], tag: 'JAPÃO' },
-  { n: 'Torres del Paine', s: 'Patagônia chilena', lat: -51.000, lon: -72.960, alt: 1600, tgt: [-50.9423, -72.9606, 0], tag: 'CHILE' },
-  { n: 'Machu Picchu', s: 'Andes peruanos', lat: -13.172, lon: -72.537, alt: 2750, tgt: [-13.1643, -72.5450, 0], tag: 'PERU' },
-  { n: 'Dolomitas', s: 'Tre Cime di Lavaredo, Itália', lat: 46.600, lon: 12.270, alt: 2700, tgt: [46.6178, 12.2954, 0], tag: 'ITÁLIA' },
-  { n: 'Nova York', s: 'Manhattan e o Central Park', lat: 40.752, lon: -73.988, alt: 420, tgt: [40.7828, -73.9654, 0], tag: 'EUA' },
-  { n: 'Lençóis Maranhenses', s: 'Dunas e lagoas no Maranhão', lat: -2.660, lon: -42.960, alt: 300, tgt: [-2.6833, -42.9380, 0], tag: 'BRASIL' },
-  { n: 'Islândia — Landmannalaugar', s: 'Montanhas coloridas e vulcões', lat: 64.000, lon: -19.050, alt: 1100, tgt: [63.9706, -19.0806, 0], tag: 'ISLÂNDIA' },
-  { n: 'Dubai', s: 'Burj Khalifa e o deserto', lat: 25.180, lon: 55.240, alt: 700, tgt: [25.1970, 55.2741, 400], tag: 'EAU' },
-  { n: 'Kilimanjaro', s: 'O teto da África', lat: -3.130, lon: 37.300, alt: 6200, tgt: [-3.0764, 37.3540, 0], tag: 'TANZÂNIA' },
-  { n: 'Paris', s: 'Torre Eiffel, o Sena e os bulevares', lat: 48.845, lon: 2.277, alt: 420, tgt: [48.8583, 2.2945, 150], tag: 'FRANÇA' },
-  { n: 'Londres', s: 'Big Ben, London Eye e o Tâmisa', lat: 51.492, lon: -0.135, alt: 380, tgt: [51.5007, -0.1246, 50], tag: 'REINO UNIDO' },
-  { n: 'Pirâmides de Gizé', s: 'Quéops, Quéfren e Miquerinos', lat: 29.962, lon: 31.118, alt: 420, tgt: [29.9792, 31.1342, 70], tag: 'EGITO' },
-  { n: 'Tóquio', s: 'Tokyo Skytree e o rio Sumida', lat: 35.690, lon: 139.790, alt: 600, tgt: [35.7101, 139.8107, 300], tag: 'JAPÃO' },
-  { n: 'Órbita da Terra', s: 'Comece a 400 km de altitude', lat: -12, lon: -48, alt: 400000, hd: 90, spd: 7600, tag: 'ESPAÇO' },
+  { n: 'Chamonix-Mont-Blanc', s: 'Alpes franceses, de frente para o Mont Blanc', lat: 45.931, lon: 6.877, alt: 1700, tgt: [45.8327, 6.8652, 0], tag: 'ALPES', reg: 'eu' },
+  { n: 'Rio de Janeiro', s: 'Baía de Botafogo e o Pão de Açúcar', lat: -22.937, lon: -43.181, alt: 450, tgt: [-22.9495, -43.1562, 0], tag: 'BRASIL', reg: 'br' },
+  { n: 'Grand Canyon', s: 'Arizona, EUA — 1.800 m de cânion', lat: 36.050, lon: -112.110, alt: 2500, tgt: [36.095, -112.100, -300], tag: 'EUA', reg: 'am' },
+  { n: 'Monte Everest', s: 'Himalaia, o teto do mundo (8.849 m)', lat: 27.955, lon: 86.860, alt: 7600, tgt: [27.9881, 86.9252, 0], tag: 'NEPAL', reg: 'as' },
+  { n: 'Fiorde de Geiranger', s: 'Noruega — paredões e cachoeiras', lat: 62.112, lon: 7.020, alt: 700, tgt: [62.1006, 7.2059, 0], tag: 'NORUEGA', reg: 'eu' },
+  { n: 'Yosemite', s: 'El Capitan e Half Dome', lat: 37.7155, lon: -119.677, alt: 1650, tgt: [37.7460, -119.5333, 0], tag: 'EUA', reg: 'am' },
+  { n: 'Monte Fuji', s: 'Japão — o vulcão sagrado', lat: 35.300, lon: 138.670, alt: 3300, tgt: [35.3628, 138.7308, 0], tag: 'JAPÃO', reg: 'as' },
+  { n: 'Torres del Paine', s: 'Patagônia chilena', lat: -51.000, lon: -72.960, alt: 1600, tgt: [-50.9423, -72.9606, 0], tag: 'CHILE', reg: 'am' },
+  { n: 'Machu Picchu', s: 'Andes peruanos', lat: -13.172, lon: -72.537, alt: 2750, tgt: [-13.1643, -72.5450, 0], tag: 'PERU', reg: 'am' },
+  { n: 'Dolomitas', s: 'Tre Cime di Lavaredo, Itália', lat: 46.600, lon: 12.270, alt: 2700, tgt: [46.6178, 12.2954, 0], tag: 'ITÁLIA', reg: 'eu' },
+  { n: 'Nova York', s: 'Manhattan e o Central Park', lat: 40.752, lon: -73.988, alt: 420, tgt: [40.7828, -73.9654, 0], tag: 'EUA', reg: 'am' },
+  { n: 'Lençóis Maranhenses', s: 'Dunas e lagoas no Maranhão', lat: -2.660, lon: -42.960, alt: 300, tgt: [-2.6833, -42.9380, 0], tag: 'BRASIL', reg: 'br' },
+  { n: 'Islândia — Landmannalaugar', s: 'Montanhas coloridas e vulcões', lat: 64.000, lon: -19.050, alt: 1100, tgt: [63.9706, -19.0806, 0], tag: 'ISLÂNDIA', reg: 'eu' },
+  { n: 'Dubai', s: 'Burj Khalifa e o deserto', lat: 25.180, lon: 55.240, alt: 700, tgt: [25.1970, 55.2741, 400], tag: 'EAU', reg: 'as' },
+  { n: 'Kilimanjaro', s: 'O teto da África', lat: -3.130, lon: 37.300, alt: 6200, tgt: [-3.0764, 37.3540, 0], tag: 'TANZÂNIA', reg: 'af' },
+  { n: 'Paris', s: 'Torre Eiffel, o Sena e os bulevares', lat: 48.845, lon: 2.277, alt: 420, tgt: [48.8583, 2.2945, 150], tag: 'FRANÇA', reg: 'eu' },
+  { n: 'Londres', s: 'Big Ben, London Eye e o Tâmisa', lat: 51.492, lon: -0.135, alt: 380, tgt: [51.5007, -0.1246, 50], tag: 'REINO UNIDO', reg: 'eu' },
+  { n: 'Pirâmides de Gizé', s: 'Quéops, Quéfren e Miquerinos', lat: 29.962, lon: 31.118, alt: 420, tgt: [29.9792, 31.1342, 70], tag: 'EGITO', reg: 'af' },
+  { n: 'Tóquio', s: 'Tokyo Skytree e o rio Sumida', lat: 35.690, lon: 139.790, alt: 600, tgt: [35.7101, 139.8107, 300], tag: 'JAPÃO', reg: 'as' },
+  { n: 'Órbita da Terra', s: 'Comece a 400 km de altitude', lat: -12, lon: -48, alt: 400000, hd: 90, spd: 7600, tag: 'ESPAÇO', reg: 'esp' },
+  // ---- mais lugares (a chegada é calculada na hora: V = d metros do ponto, no rumo b a partir dele, h metros acima
+  // do chão, mirando a metros acima do chão do ponto; M = monumento do jogo, chega na frente dele) ----
+  // Brasil
+  M('cristo', 'Cristo Redentor', 'No alto do Corcovado, Rio de Janeiro', 'BRASIL', 'br'),
+  V('Copacabana', 'A praia mais famosa do Rio, vista do mar', 'BRASIL', 'br', -22.9711, -43.1822, 1600, 250, 140, 0),
+  V('Maracanã', 'O estádio mais famoso do Brasil', 'BRASIL', 'br', -22.9122, -43.2302, 700, 180, 200, 10),
+  V('Cataratas do Iguaçu', 'Garganta do Diabo, na fronteira com a Argentina', 'BRASIL', 'br', -25.6953, -54.4367, 1100, 200, 160, 0),
+  V('São Paulo — Av. Paulista', 'O coração da maior cidade do Brasil', 'BRASIL', 'br', -23.5614, -46.6559, 1600, 300, 30, 60),
+  V('Parque Ibirapuera', 'O grande parque de São Paulo', 'BRASIL', 'br', -23.5874, -46.6576, 1500, 400, 0, 0),
+  V('Brasília', 'Congresso Nacional e a Esplanada dos Ministérios', 'BRASIL', 'br', -15.7998, -47.8645, 1600, 300, 290, 30),
+  V('Salvador', 'Pelourinho, Elevador Lacerda e a Baía de Todos-os-Santos', 'BRASIL', 'br', -12.9739, -38.5130, 1400, 250, 260, 40),
+  V('Fernando de Noronha', 'Baía do Sancho e o Morro Dois Irmãos', 'BRASIL', 'br', -3.8536, -32.4425, 1800, 300, 330, 0),
+  V('Jericoacoara', 'Vila, dunas e a Pedra Furada no Ceará', 'BRASIL', 'br', -2.7975, -40.5137, 1500, 300, 0, 0),
+  V('Olinda e Recife', 'Ladeiras coloridas e o mar de Pernambuco', 'BRASIL', 'br', -8.0089, -34.8553, 1500, 300, 90, 0),
+  V('Chapada Diamantina', 'Morro do Pai Inácio, Bahia', 'BRASIL', 'br', -12.4560, -41.4740, 2500, 300, 20, 0),
+  V('Chapada dos Veadeiros', 'Cânions e cachoeiras do cerrado, Goiás', 'BRASIL', 'br', -14.1650, -47.8200, 2500, 500, 0, 0),
+  V('Encontro das Águas', 'Rio Negro e Solimões lado a lado, Manaus', 'BRASIL', 'br', -3.1367, -59.8980, 2500, 900, 300, 0),
+  V('Teatro Amazonas', 'A ópera no meio da Amazônia, Manaus', 'BRASIL', 'br', -3.1302, -60.0234, 600, 150, 0, 15),
+  V('Floresta Amazônica', 'Rio Negro e as ilhas de Anavilhanas', 'BRASIL', 'br', -2.6200, -60.9000, 3000, 800, 270, 0),
+  V('Monte Roraima', 'O tepui na tríplice fronteira com a Venezuela e a Guiana', 'BRASIL', 'br', 5.1433, -60.7625, 9000, 300, 200, 0),
+  V('Pantanal', 'A maior planície alagada do mundo, Mato Grosso', 'BRASIL', 'br', -17.3647, -56.7722, 2500, 600, 0, 0),
+  V('Bonito', 'Rios cristalinos e a Serra da Bodoquena, MS', 'BRASIL', 'br', -21.1446, -56.5878, 1500, 300, 0, 0),
+  V('Ouro Preto', 'Cidade histórica entre montanhas, Minas Gerais', 'BRASIL', 'br', -20.3856, -43.5035, 1200, 400, 0, 0),
+  V('Curitiba', 'A estufa do Jardim Botânico', 'BRASIL', 'br', -25.4420, -49.2390, 800, 180, 0, 10),
+  V('Florianópolis', 'Ponte Hercílio Luz e a Ilha da Magia', 'BRASIL', 'br', -27.5937, -48.5658, 1500, 250, 180, 30),
+  V('Balneário Camboriú', 'Os prédios mais altos do Brasil à beira-mar', 'BRASIL', 'br', -26.9906, -48.6348, 1800, 300, 100, 80),
+  V('Serra do Rio do Rastro', 'A estrada em curvas da serra catarinense', 'BRASIL', 'br', -28.3910, -49.5480, 2000, 300, 100, 0),
+  V('Cânion Itaimbezinho', 'Aparados da Serra, Cambará do Sul (RS)', 'BRASIL', 'br', -29.1700, -50.0800, 4000, 400, 100, 0),
+  V('Gramado', 'Serra Gaúcha, Rio Grande do Sul', 'BRASIL', 'br', -29.3787, -50.8740, 1500, 350, 0, 0),
+  V('Cascata do Caracol', 'Canela, Serra Gaúcha', 'BRASIL', 'br', -29.3110, -50.8536, 1000, 300, 0, 0),
+  V('Porto Alegre', 'Orla do Guaíba e o pôr do sol', 'BRASIL', 'br', -30.0340, -51.2410, 1800, 300, 270, 0),
+  V('Tramandaí', 'Litoral norte gaúcho, a plataforma e o mar', 'BRASIL', 'br', -29.9850, -50.1250, 1500, 200, 100, 0),
+  // Américas
+  M('liberdade', 'Estátua da Liberdade', 'Nova York, EUA', 'EUA', 'am'),
+  M('empire', 'Empire State', 'O arranha-céu clássico de Manhattan', 'EUA', 'am'),
+  M('goldengate', 'Golden Gate', 'São Francisco, EUA', 'EUA', 'am'),
+  M('washington', 'Washington, D.C.', 'O Monumento a Washington e o National Mall', 'EUA', 'am'),
+  M('arch', 'Gateway Arch', 'St. Louis, às margens do Mississippi', 'EUA', 'am'),
+  V('Chicago', 'Willis Tower e os arranha-céus à beira do lago Michigan', 'EUA', 'am', 41.8789, -87.6359, 2500, 350, 100, 200),
+  V('Las Vegas', 'A Strip e seus cassinos no deserto', 'EUA', 'am', 36.1147, -115.1728, 2500, 450, 225, 80),
+  V('Hollywood', 'O letreiro e Los Angeles aos pés', 'EUA', 'am', 34.1341, -118.3215, 1400, 150, 180, 0),
+  V('Monument Valley', 'Os rochedos do Velho Oeste, Arizona e Utah', 'EUA', 'am', 36.9895, -110.0990, 2500, 120, 250, 80),
+  V('Yellowstone', 'Grand Prismatic Spring, a fonte de cores', 'EUA', 'am', 44.5251, -110.8382, 900, 350, 180, 0),
+  V('Miami Beach', 'Areia branca e prédios art déco', 'EUA', 'am', 25.7907, -80.1300, 1800, 300, 90, 30),
+  V('Denali', 'A montanha mais alta da América do Norte (6.190 m), Alasca', 'EUA', 'am', 63.0692, -151.0070, 15000, 0, 330, 0),
+  V('Cataratas do Niágara', 'Horseshoe Falls, entre os EUA e o Canadá', 'CANADÁ', 'am', 43.0786, -79.0750, 1300, 200, 315, 0),
+  M('cn', 'CN Tower', 'Toronto, às margens do lago Ontário', 'CANADÁ', 'am'),
+  V('Lago Moraine', 'Montanhas Rochosas canadenses, Banff', 'CANADÁ', 'am', 51.3217, -116.1860, 1500, 150, 35, 300),
+  V('Cidade do México', 'Zócalo e a Catedral Metropolitana', 'MÉXICO', 'am', 19.4326, -99.1332, 1100, 250, 180, 20),
+  V('Teotihuacán', 'As pirâmides do Sol e da Lua', 'MÉXICO', 'am', 19.6925, -98.8438, 900, 150, 225, 30),
+  V('Chichén Itzá', 'A pirâmide de Kukulcán, Iucatã', 'MÉXICO', 'am', 20.6829, -88.5686, 450, 70, 180, 15),
+  V('Cancún', 'O mar do Caribe azul-turquesa', 'MÉXICO', 'am', 21.1350, -86.7450, 2000, 350, 90, 0),
+  V('Havana', 'O Malecón e a cidade velha', 'CUBA', 'am', 23.1380, -82.3590, 1800, 300, 0, 20),
+  V('Canal do Panamá', 'Navios nas eclusas de Miraflores', 'PANAMÁ', 'am', 8.9967, -79.5917, 900, 200, 180, 0),
+  V('Cartagena', 'A cidade amuralhada no Caribe colombiano', 'COLÔMBIA', 'am', 10.4236, -75.5510, 1500, 300, 270, 20),
+  V('Salto Ángel', 'A cachoeira mais alta do mundo (979 m)', 'VENEZUELA', 'am', 5.9675, -62.5356, 3500, 500, 340, 0),
+  V('Salar de Uyuni', 'O maior deserto de sal do mundo', 'BOLÍVIA', 'am', -20.2422, -67.6258, 2500, 200, 90, 0),
+  V('Deserto do Atacama', 'Valle de la Luna, o lugar mais seco do mundo', 'CHILE', 'am', -22.9256, -68.2711, 2500, 400, 0, 0),
+  V('Vulcão Osorno', 'O cone nevado sobre o lago Llanquihue', 'CHILE', 'am', -41.1000, -72.4930, 14000, 500, 230, 0),
+  V('Buenos Aires', 'O Obelisco e a Avenida 9 de Julio', 'ARGENTINA', 'am', -34.6037, -58.3816, 1200, 250, 0, 40),
+  V('Glaciar Perito Moreno', 'O paredão de gelo da Patagônia', 'ARGENTINA', 'am', -50.4700, -73.0480, 2500, 250, 60, 0),
+  V('Fitz Roy', 'O pico de granito da Patagônia (3.405 m)', 'ARGENTINA', 'am', -49.2714, -73.0431, 8000, 700, 120, 0),
+  // Europa
+  M('coliseu', 'Coliseu', 'Roma, Itália', 'ITÁLIA', 'eu'),
+  M('pisa', 'Torre de Pisa', 'Toscana, Itália', 'ITÁLIA', 'eu'),
+  V('Vaticano', 'A Basílica de São Pedro', 'VATICANO', 'eu', 41.9022, 12.4539, 1000, 200, 100, 60),
+  V('Veneza', 'A Praça São Marcos e os canais', 'ITÁLIA', 'eu', 45.4340, 12.3388, 1300, 250, 190, 30),
+  V('Costa Amalfitana', 'Positano, casas coloridas no penhasco', 'ITÁLIA', 'eu', 40.6281, 14.4850, 1500, 200, 180, 40),
+  V('Monte Etna', 'O maior vulcão ativo da Europa, Sicília', 'ITÁLIA', 'eu', 37.7510, 14.9934, 9000, 300, 160, 0),
+  V('Barcelona', 'A Sagrada Família de Gaudí', 'ESPANHA', 'eu', 41.4036, 2.1744, 900, 200, 160, 60),
+  V('Lisboa', 'A Torre de Belém e o rio Tejo', 'PORTUGAL', 'eu', 38.6916, -9.2160, 900, 150, 190, 10),
+  V('Porto', 'A Ribeira e a ponte Dom Luís I', 'PORTUGAL', 'eu', 41.1399, -8.6094, 900, 180, 220, 20),
+  V('Santorini', 'Oia e as casas brancas sobre a cratera', 'GRÉCIA', 'eu', 36.4618, 25.3753, 1500, 200, 220, 30),
+  V('Atenas', 'A Acrópole e o Partenon', 'GRÉCIA', 'eu', 37.9715, 23.7257, 1000, 200, 225, 40),
+  V('Matterhorn', 'O pico mais famoso dos Alpes (4.478 m)', 'SUÍÇA', 'eu', 45.9763, 7.6586, 6500, -300, 40, 0),
+  V('Neuschwanstein', 'O castelo de conto de fadas da Baviera', 'ALEMANHA', 'eu', 47.5576, 10.7498, 1500, 250, 340, 30),
+  V('Berlim', 'O Portão de Brandemburgo', 'ALEMANHA', 'eu', 52.5163, 13.3777, 800, 150, 270, 10),
+  V('Amsterdã', 'Canais, bicicletas e casas estreitas', 'HOLANDA', 'eu', 52.3731, 4.8926, 1200, 250, 180, 0),
+  V('Praga', 'A Ponte Carlos e o castelo', 'TCHÉQUIA', 'eu', 50.0865, 14.4114, 900, 200, 180, 30),
+  V('Mont-Saint-Michel', 'A abadia na ilha da maré, Normandia', 'FRANÇA', 'eu', 48.6361, -1.5115, 1500, 200, 0, 40),
+  V('Stonehenge', 'O círculo de pedras de 5.000 anos', 'INGLATERRA', 'eu', 51.1789, -1.8262, 400, 60, 180, 0),
+  V('Edimburgo', 'O castelo sobre a rocha vulcânica', 'ESCÓCIA', 'eu', 55.9486, -3.1999, 900, 150, 45, 20),
+  V('Penhascos de Moher', 'Falésias de 200 m sobre o Atlântico', 'IRLANDA', 'eu', 52.9715, -9.4309, 2000, 150, 250, 0),
+  V('Ilhas Lofoten', 'Reine, vila de pescadores entre os picos', 'NORUEGA', 'eu', 67.9320, 13.0890, 2500, 300, 200, 0),
+  V('Moscou', 'A Praça Vermelha e a Catedral de São Basílio', 'RÚSSIA', 'eu', 55.7525, 37.6231, 1000, 200, 180, 30),
+  V('Istambul', 'Santa Sofia, a Mesquita Azul e o Bósforo', 'TURQUIA', 'eu', 41.0086, 28.9802, 1500, 300, 60, 30),
+  // Ásia
+  M('taj', 'Taj Mahal', 'Agra, Índia', 'ÍNDIA', 'as'),
+  M('muralha', 'Muralha da China', 'Mutianyu, perto de Pequim', 'CHINA', 'as'),
+  V('Cidade Proibida', 'O palácio dos imperadores, Pequim', 'CHINA', 'as', 39.9163, 116.3972, 1500, 300, 180, 0),
+  V('Xangai', 'Os arranha-céus de Pudong vistos do Bund', 'CHINA', 'as', 31.2397, 121.4998, 1800, 300, 260, 200),
+  V('Hong Kong', 'Victoria Harbour e os prédios da ilha', 'CHINA', 'as', 22.2850, 114.1600, 1600, 350, 0, 100),
+  V('Zhangjiajie', 'As montanhas de pedra que inspiraram Avatar', 'CHINA', 'as', 29.3150, 110.4340, 2000, 300, 180, 0),
+  V('Guilin — Rio Li', 'Morros de calcário em Yangshuo', 'CHINA', 'as', 24.7788, 110.4966, 2500, 300, 180, 0),
+  V('Quioto', 'Templos e o santuário Fushimi Inari', 'JAPÃO', 'as', 34.9671, 135.7727, 1200, 250, 270, 0),
+  V('Seul', 'A N Seoul Tower e o rio Han', 'COREIA DO SUL', 'as', 37.5512, 126.9882, 2500, 300, 180, 100),
+  V('Singapura', 'Marina Bay Sands e a baía', 'SINGAPURA', 'as', 1.2834, 103.8607, 1500, 250, 300, 100),
+  V('Bangkok', 'O templo Wat Arun e o rio Chao Phraya', 'TAILÂNDIA', 'as', 13.7437, 100.4888, 900, 150, 90, 40),
+  V('Angkor Wat', 'O maior templo do mundo, Camboja', 'CAMBOJA', 'as', 13.4125, 103.8670, 1200, 200, 270, 20),
+  V('Baía de Ha Long', 'Milhares de ilhas de calcário', 'VIETNÃ', 'as', 20.9101, 107.1839, 3000, 400, 200, 0),
+  V('Bali', 'Os terraços de arroz de Tegallalang', 'INDONÉSIA', 'as', -8.4326, 115.2790, 800, 150, 0, 0),
+  V('Monte Bromo', 'Vulcão fumegante num mar de areia, Java', 'INDONÉSIA', 'as', -7.9425, 112.9530, 4500, 200, 5, 0),
+  V('K2', 'A segunda montanha mais alta do mundo (8.611 m)', 'PAQUISTÃO', 'as', 35.8825, 76.5133, 9000, 0, 180, 0),
+  V('Maldivas', 'Atóis e água cristalina no Índico', 'MALDIVAS', 'as', 4.1755, 73.5093, 3000, 600, 0, 0),
+  V('Petra', 'A cidade esculpida na rocha', 'JORDÂNIA', 'as', 30.3222, 35.4513, 600, 200, 90, 20),
+  V('Jerusalém', 'A Cidade Velha e o Domo da Rocha', 'ISRAEL', 'as', 31.7781, 35.2354, 1500, 200, 80, 20),
+  V('Capadócia', 'Chaminés de fada e balões', 'TURQUIA', 'as', 38.6431, 34.8289, 1500, 250, 180, 0),
+  // África
+  M('esfinge', 'Grande Esfinge', 'Gizé, Egito', 'EGITO', 'af'),
+  V('Abu Simbel', 'Os templos de Ramsés II', 'EGITO', 'af', 22.3372, 31.6258, 900, 150, 90, 10),
+  V('Marrakech', 'A praça Jemaa el-Fna e a Koutoubia', 'MARROCOS', 'af', 31.6258, -7.9891, 900, 200, 180, 20),
+  V('Deserto do Saara', 'As dunas de Erg Chebbi, até 150 m', 'MARROCOS', 'af', 31.1450, -3.9800, 3000, 250, 270, 0),
+  V('Serengeti', 'Savana sem fim, de gnus e leões', 'TANZÂNIA', 'af', -2.3333, 34.8333, 2000, 200, 0, 0),
+  V('Cratera de Ngorongoro', 'Um vulcão extinto cheio de bichos', 'TANZÂNIA', 'af', -3.1758, 35.5874, 6000, 600, 0, 0),
+  V('Zanzibar', 'Stone Town e o mar azul', 'TANZÂNIA', 'af', -6.1622, 39.1921, 1500, 300, 270, 0),
+  V('Cataratas Vitória', 'A "fumaça que troveja", Zâmbia e Zimbábue', 'ZIMBÁBUE', 'af', -17.9243, 25.8572, 1500, 300, 200, 0),
+  V('Deadvlei', 'Árvores mortas entre dunas vermelhas', 'NAMÍBIA', 'af', -24.7593, 15.2944, 1500, 200, 90, 0),
+  V('Cidade do Cabo', 'A Table Mountain sobre a cidade e o mar', 'ÁFRICA DO SUL', 'af', -33.9628, 18.4098, 6000, -400, 0, 0),
+  V('Avenida dos Baobás', 'As árvores gigantes de Madagascar', 'MADAGASCAR', 'af', -20.2508, 44.4186, 500, 60, 0, 10),
+  // Oceania
+  M('opera', 'Ópera de Sydney', 'E a ponte da baía, Austrália', 'AUSTRÁLIA', 'oc'),
+  V('Uluru', 'A rocha sagrada no centro da Austrália', 'AUSTRÁLIA', 'oc', -25.3444, 131.0369, 4000, 200, 0, 0),
+  V('Whitehaven Beach', 'Ilhas Whitsunday, junto da Grande Barreira de Coral', 'AUSTRÁLIA', 'oc', -20.2820, 149.0390, 2500, 400, 0, 0),
+  V('Milford Sound', 'Fiorde com cachoeiras e o Mitre Peak', 'NOVA ZELÂNDIA', 'oc', -44.6330, 167.8500, 4000, 150, 135, 0),
+  V('Aoraki / Monte Cook', 'A montanha mais alta da Nova Zelândia', 'NOVA ZELÂNDIA', 'oc', -43.5950, 170.1418, 12000, 600, 195, 0),
+  V('Bora Bora', 'A lagoa azul da Polinésia Francesa', 'POLINÉSIA', 'oc', -16.5004, -151.7415, 6000, 800, 90, 0),
+  V('Havaí — Waikiki', 'Honolulu e o vulcão Diamond Head', 'HAVAÍ (EUA)', 'oc', 21.2700, -157.8200, 2500, 300, 200, 0),
+  V('Kīlauea', 'O vulcão ativo do Havaí', 'HAVAÍ (EUA)', 'oc', 19.4069, -155.2834, 3000, 500, 0, 0),
+  M('tongariki', 'Moais da Ilha de Páscoa', 'Ahu Tongariki, no Pacífico', 'ILHA DE PÁSCOA', 'oc'),
+  // polos e espaço
+  V('Antártida', 'Baía Paraíso: geleiras e icebergs', 'ANTÁRTIDA', 'esp', -64.8333, -62.8667, 4000, 400, 0, 0),
+  V('Svalbard', 'Longyearbyen, a cidade mais ao norte do mundo', 'NORUEGA', 'esp', 78.2232, 15.6267, 3000, 400, 180, 0),
+  V('Groenlândia', 'Os icebergs de Ilulissat', 'GROENLÂNDIA', 'esp', 69.2050, -51.0800, 3000, 400, 180, 0),
+  { n: 'Linha de Kármán', s: '100 km de altitude: onde começa o espaço', lat: -23, lon: -45, alt: 100500, hd: 60, spd: 0, tag: 'ESPAÇO', reg: 'esp' },
 ];
 
 // ---------------- ajustes ----------------
-const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', char: 'm', full: true, boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
+const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', planes: true, char: 'm', full: true, boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jdm-settings') || '{}') }; } catch (e) { /* sem storage */ }
 const saveS = () => { try { localStorage.setItem('jdm-settings', JSON.stringify(S)); } catch (e) { /* ok */ } };
@@ -118,6 +257,10 @@ terrain.trees = trees; world.trees = trees;
 const avatar = new Hero(new Avatar(), S.char); scene.add(avatar.root);
 const player = new Player();
 const rig = new CameraRig(camera);
+const planes = new Planes(scene, frame, terrain, camera); // aviões de verdade voando agora, em tamanho real
+planes.setOn(S.planes !== false);
+let follow = null; // voando em formação ao lado de um avião: { hex, back, right, up, t }
+let watchPlane = null; // chegando perto de um avião no chão: a câmera acompanha ele (pode estar taxiando)
 const sound = new Sound();
 
 const sunLight = new THREE.DirectionalLight(0xffffff, 3); scene.add(sunLight); scene.add(sunLight.target);
@@ -308,14 +451,40 @@ function setHint(msg, dt = 0.1) {
   if (msg && !/Carregando|Pousando|Sem internet/.test(msg)) { const t = (hintSeen.get(msg) || 0) + dt; hintSeen.set(msg, t); if (t > 12) msg = ''; }
   const h = $('hint'); if (h.textContent !== msg && msg) h.textContent = msg; h.classList.toggle('show', !!msg);
 }
+// lista de lugares com filtro por região (a escolha fica guardada no aparelho)
+let placeReg = '';
+try { placeReg = localStorage.getItem('jdm-reg') || ''; } catch (e) { /* sem memória */ }
+const placeLists = [];
 function renderPlaces(el, onPick) {
   el.innerHTML = '';
+  const chips = document.createElement('div'); chips.className = 'pchips';
+  for (const [r, name] of REGIONS) {
+    const c = document.createElement('button'); c.dataset.reg = r;
+    c.textContent = r ? `${name} (${PLACES.filter((p) => p.reg === r).length})` : `${name} (${PLACES.length})`;
+    c.onclick = () => { placeReg = r; try { localStorage.setItem('jdm-reg', r); } catch (e) { /* sem memória */ } filterPlaces(); sound.init(); sound.uiTap(); };
+    chips.appendChild(c);
+  }
+  el.before(chips);
   for (const p of PLACES) {
-    const b = document.createElement('button'); b.className = 'place';
+    const b = document.createElement('button'); b.className = 'place'; b.dataset.reg = p.reg || '';
     b.innerHTML = `<span class="tag">${p.tag}</span><b>${p.n}</b><small>${p.s}</small>`;
     b.onclick = () => onPick(p);
     el.appendChild(b);
   }
+  placeLists.push({ el, chips });
+  filterPlaces();
+}
+function filterPlaces() {
+  for (const { el, chips } of placeLists) {
+    for (const c of chips.children) c.classList.toggle('on', c.dataset.reg === placeReg);
+    for (const b of el.children) b.classList.toggle('hidden', !!placeReg && b.dataset.reg !== placeReg);
+  }
+}
+// chegada num lugar da lista: monumento do jogo (na frente dele), lugar visto de perto (viewOf) ou ponto fixo
+function goPlace(p) {
+  if (p.lm) { const L = landmarks.major.find((l) => l.id === p.lm); if (L) return go(viewOf(p.n, L.lat, L.lon, landmarks.view(L), p.s)); }
+  if (p.view) return go(viewOf(p.n, p.lat, p.lon, p.view, p.s));
+  return go(p);
 }
 async function doSearch(q, out) {
   if (!q.trim()) return;
@@ -354,8 +523,8 @@ function placeView(p) {
   const D = clamp(0.35 * (S || 0) + 400, 500, 4000);
   return viewOf(n, p.lat, p.lon, { dist: D, h: 0.25 * D, aim: 0, bearing: p.lat >= 0 ? 180 : 0 });
 }
-renderPlaces($('places'), (p) => go(p));
-renderPlaces($('menu-places'), (p) => go(p));
+renderPlaces($('places'), goPlace);
+renderPlaces($('menu-places'), goPlace);
 $('start-go').onclick = () => doSearch($('start-q').value, $('start-results'));
 $('start-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(e.target.value, $('start-results')); };
 $('menu-go').onclick = () => doSearch($('menu-q').value, $('menu-results'));
@@ -668,7 +837,21 @@ $('fav-add').onclick = () => {
 };
 // mapa-múndi
 let pick = null;
-const wmap = new WorldMap($('wmap'), (la, lo) => {
+let pickPlane = null;
+const wmap = new WorldMap($('wmap'), (la, lo, x, y) => {
+  pickPlane = null;
+  if (planes.on && wmap.m && x != null) { // tocou num avião: oferece voar junto com ele
+    let best = 22;
+    for (const q of planes.list) { if (!q.s) continue; const [px, py] = wmap.m.toXY(q.s.lat, q.s.lon), d = Math.hypot(px - x, py - y); if (d < best) { best = d; pickPlane = q; } }
+  }
+  if (pickPlane) {
+    const q = pickPlane; pick = null; planes.sel = q.hex; wmap.pin = null;
+    $('wmap-act').classList.remove('hidden');
+    $('wmap-info').textContent = `Voo ${q.cs || q.reg || q.hex.toUpperCase()} · ${q.desc}${airlineOf(q.cs) ? ' · ' + airlineOf(q.cs) : ''} · ${fmtAlt(q.s.alt)} · ${Math.round(q.s.gs * 3.6)} km/h`;
+    $('wmap-go').textContent = 'Voar junto com este avião'; wmap.draw();
+    return;
+  }
+  $('wmap-go').textContent = 'Voar para cá agora';
   pick = { lat: la, lon: lo, name: `${Math.abs(la).toFixed(2)}°${la >= 0 ? 'N' : 'S'}, ${Math.abs(lo).toFixed(2)}°${lo >= 0 ? 'L' : 'O'}` };
   $('wmap-act').classList.remove('hidden');
   $('wmap-info').textContent = 'Ponto escolhido: ' + pick.name;
@@ -680,12 +863,13 @@ wmap.marks = () => {
   for (const L of landmarks.major) out.push({ type: 'lm', lat: L.lat, lon: L.lon, found: !!game.found[L.id] });
   for (const f of favs) out.push({ type: 'fav', lat: f.lat, lon: f.lon });
   if (game.dest) { const d = game.ll(game.dest); out.push({ type: 'dest', lat: d[0], lon: d[1] }); }
+  if (planes.on) for (const q of planes.list) if (q.s) out.push({ type: 'plane', lat: q.s.lat, lon: q.s.lon, hd: q.s.trk * DEG, sel: q.hex === planes.sel, p: q });
   if (playing) out.push({ type: 'me', lat: ll.lat, lon: ll.lon, hd: player.yaw });
   return out;
 };
 $('wmap-in').onclick = () => wmap.zoomBy(1); $('wmap-out').onclick = () => wmap.zoomBy(-1);
 $('wmap-me').onclick = () => { const ll = here(); wmap.center(ll.lat, ll.lon); };
-$('wmap-go').onclick = () => { if (!pick) return; const L = landmarkNear(pick.lat, pick.lon); go(L ? viewOf(L.name, L.lat, L.lon, landmarks.view(L)) : { n: pick.name, lat: pick.lat, lon: pick.lon, alt: null, hd: Math.round(player.yaw / DEG) }); }; // monumento escolhido no mapa: chega na frente dele
+$('wmap-go').onclick = () => { if (pickPlane) { flyToPlane(pickPlane); pickPlane = null; return; } if (!pick) return; const L = landmarkNear(pick.lat, pick.lon); go(L ? viewOf(L.name, L.lat, L.lon, landmarks.view(L)) : { n: pick.name, lat: pick.lat, lon: pick.lon, alt: null, hd: Math.round(player.yaw / DEG) }); }; // monumento escolhido no mapa: chega na frente dele
 $('wmap-dest').onclick = () => { if (pick) { game.setDest(pick.name, lonToMx(pick.lon), latToMy(pick.lat)); toggleMenu(false); } };
 function openTab(name) { toggleMenu(true); document.querySelector(`.tabs button[data-tab="${name}"]`)?.click(); }
 $('minimap').onclick = () => { if (playing) openTab('mapa'); };
@@ -713,8 +897,94 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
   if (b.dataset.tab === 'mapa') requestAnimationFrame(() => { const ll = here(); wmap.center(ll.lat, ll.lon, wmap.zoom < 4 ? 8 : wmap.zoom); });
   if (b.dataset.tab === 'desafios') renderChallenges();
   if (b.dataset.tab === 'lugares') renderFavs();
+  if (b.dataset.tab === 'voos') renderFlights();
 }));
 renderFavs();
+// ---------------- voos ao vivo ----------------
+let flT = 0, flSearch = null;
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PLANE_SVG = '<svg viewBox="0 0 24 24"><path d="M12 1.8c.8 0 1.3.9 1.3 2.1v5.3l7.9 4.7v2.1l-7.9-2.4v4.7l2.3 1.7v1.6L12 20.6l-3.6 1v-1.6l2.3-1.7v-4.7l-7.9 2.4v-2.1l7.9-4.7V3.9c0-1.2.5-2.1 1.3-2.1z" fill="currentColor"/></svg>';
+function flDist(q) { // distância do jogador até o avião (km, na esfera)
+  const s = q.s || planes.state(q), a = here(), la1 = a.lat * DEG, la2 = s.lat * DEG, dl = (s.lon - a.lon) * DEG;
+  const h = Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dl / 2) ** 2;
+  return 2 * RE * Math.asin(Math.min(1, Math.sqrt(h))) / 1000;
+}
+function flRow(q) {
+  const s = q.s || planes.state(q), air = airlineOf(q.cs), d = flDist(q);
+  const b = document.createElement('button'); b.className = 'fl' + (q.hex === planes.sel ? ' sel' : '');
+  b.innerHTML = `<span class="fl-ic" style="transform:rotate(${Math.round(s.trk)}deg)">${PLANE_SVG}</span>`
+    + `<span class="fl-t"><b>${esc(q.cs || q.reg || q.hex.toUpperCase())}</b><small>${esc(q.desc)}${air ? ' · ' + esc(air) : ''}${q.reg && q.cs ? ' · ' + esc(q.reg) : ''}</small></span>`
+    + `<span class="fl-v"><b>${fmtAlt(s.alt)}</b><small>${Math.round(s.gs * 3.6)} km/h · ${d < 10 ? d.toFixed(1).replace('.', ',') : NUM.format(Math.round(d))} km</small></span>`;
+  b.onclick = () => flyToPlane(q);
+  return b;
+}
+function renderFlights() {
+  $('fl-status').textContent = planes.status;
+  $('fl-on').checked = planes.on;
+  const el = $('fl-list'), near = planes.on ? planes.list.filter((q) => q.s).slice(0, 30) : [];
+  $('fl-n').textContent = near.length ? `(${planes.list.length})` : '';
+  el.innerHTML = '';
+  if (!planes.on) el.innerHTML = '<button disabled class="fl">Aviões ao vivo desligados.</button>';
+  else if (!near.length) el.innerHTML = `<button disabled class="fl">${playing ? 'Nenhum avião por perto ainda — os dados chegam em alguns segundos.' : 'Comece a jogar para ver os voos perto de você.'}</button>`;
+  for (const q of near) el.appendChild(flRow(q));
+  if (flSearch) { const r = $('fl-results'); r.innerHTML = ''; if (flSearch.msg) r.innerHTML = `<button disabled class="fl">${esc(flSearch.msg)}</button>`; for (const q of flSearch.list) r.appendChild(flRow(q)); }
+}
+async function flightSearch(q, codes) {
+  const id = {}; flSearch = { list: [], msg: 'Buscando no mundo inteiro…', id }; renderFlights();
+  let list = [];
+  if (codes) list = await planes.byTypes(codes);
+  else {
+    const Q = q.trim().toUpperCase(); if (!Q) { flSearch = null; $('fl-results').innerHTML = ''; return; }
+    const local = planes.list.filter((p) => (p.cs + ' ' + p.reg + ' ' + p.type + ' ' + p.desc + ' ' + airlineOf(p.cs)).toUpperCase().includes(Q));
+    flSearch.list = local.slice(0, 15); renderFlights();
+    list = local.concat((await planes.search(Q)).filter((p) => !local.includes(p)));
+  }
+  if (flSearch?.id !== id) return; // outra busca começou
+  list.sort((a, b) => (a.ground - b.ground) || (flDist(a) - flDist(b)));
+  flSearch = { list: list.slice(0, 20), msg: list.length ? '' : 'Nenhum voo encontrado agora (o voo precisa estar transmitindo ADS-B).', id };
+  renderFlights();
+}
+$('fl-go').onclick = () => flightSearch($('fl-q').value);
+$('fl-q').onkeydown = (e) => { if (e.key === 'Enter') flightSearch(e.target.value); };
+document.querySelectorAll('#tab-voos .fl-quick button').forEach((b) => (b.onclick = () => { sound.init(); sound.uiTap(); flightSearch('', b.dataset.types.split(',')); }));
+const setPlanesOn = (v) => { S.planes = v; saveS(); planes.setOn(v); $('fl-on').checked = v; $('set-planes').checked = v; if (!v) follow = null; renderFlights(); };
+$('fl-on').onchange = (e) => setPlanesOn(e.target.checked);
+$('set-planes').checked = planes.on; $('set-planes').onchange = (e) => setPlanesOn(e.target.checked);
+// ir até um avião: em voo, chega atrás e ao lado dele, na mesma velocidade, e voa em formação até o jogador pilotar;
+// no chão (pátio, pista), chega olhando para ele
+function flyToPlane(q) {
+  if (!planes.on) setPlanesOn(true);
+  q = planes.adopt(q); planes.sel = q.hex;
+  const s = planes.state(q), L = q.ti.L, Sp = q.ti.S, t = s.trk * DEG, name = q.cs || q.reg || q.hex.toUpperCase();
+  const sub = q.desc + (airlineOf(q.cs) ? ' · ' + airlineOf(q.cs) : '');
+  if (s.ground || s.alt == null || s.alt < 120) {
+    const v = viewOf(name, s.lat, s.lon, { dist: L * 1.4 + 40, h: Math.max(16, q.ti.H * 1.6), aim: q.ti.H * 0.4, bearing: (s.trk + 130) % 360 }, sub);
+    v.msg = `${name} · ${q.desc} no chão`; go(v); watchPlane = q.hex; return;
+  }
+  const back = L * 0.85 + 28, right = Sp * 0.55 + 18, up = q.ti.H * 0.25 + 3;
+  const dE = -back * Math.sin(t) + right * Math.cos(t), dS = back * Math.cos(t) + right * Math.sin(t);
+  go({ n: name, s: sub, lat: s.lat - dS / 111320, lon: s.lon + dE / (111320 * Math.cos(s.lat * DEG)), alt: s.alt + up, hd: s.trk, spd: s.gs, fly: true,
+    msg: `Voando junto com ${name} (${q.desc}) · mexa no analógico para sair da formação` });
+  follow = { hex: q.hex, name, back, right, up, t: 0 };
+  rig.yaw = t - Math.atan2(right, back) * 0.75; rig.pitch = -0.06; // a câmera já olha para o avião
+}
+// formação: o jogador acompanha o avião (mesma velocidade, rumo e subida) até mexer nos controles
+function followPlane(dt) {
+  const q = planes.get(follow.hex);
+  const steer = !menuOpen && (Math.abs(inp.mx) > 0.12 || Math.abs(inp.my) > 0.12 || inp.turbo || inp.brake || inp.up !== 0);
+  if (!playing || !q || !planes.on || player.mode !== 'fly' || steer) { if (playing && q && steer) toast('Fora da formação · voo livre'); follow = null; return; }
+  const s = planes.state(q);
+  if (s.ground || s.alt == null) { toast(`${follow.name} pousou`); follow = null; return; }
+  const t = s.trk * DEG, fx = Math.sin(t), fz = -Math.cos(t), rx = Math.cos(t), rz = Math.sin(t);
+  const L = frame.toLocal(s.lat, s.lon);
+  const tx = L.x - follow.back * fx + follow.right * rx, tz = L.z - follow.back * fz + follow.right * rz, ty = s.alt + altOffset(s.lat, s.lon) + follow.up;
+  follow.t += dt; const k = follow.t < 2 ? 1 - Math.exp(-dt * 4) : 1;
+  player.x += (tx - player.x) * k; player.z += (tz - player.z) * k; player.y += (ty - player.y) * k;
+  const pitch = Math.atan2(s.vr, Math.max(s.gs, 1));
+  player.dir.set(fx * Math.cos(pitch), Math.sin(pitch), fz * Math.cos(pitch));
+  player.vx = fx * s.gs; player.vz = fz * s.gs; player.vy = s.vr; player.speed = Math.hypot(s.gs, s.vr);
+  player.yaw = t; player.pitch = pitch; player.hover = false; player.landing = false;
+}
 // personagem
 function applyLook() { avatar.setColors(S.suit, S.acc, S.helmet); effects.tint.set(S.trail); effects.energy.set(S.acc); applyUi(S.ui); }
 // cor da interface: a partir da cor escolhida (verde, ciano, azul, roxo, rosa, vermelho, laranja, amarelo) monta os tons
@@ -790,7 +1060,9 @@ async function go(p) {
   terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.cellKey = ''; game.stop(true);
   player.x = 0; player.z = 0;
   player.y = p.alt ?? 1500;
-  arriving = (p.alt ?? 1500) < 20000; arriveT = 0; relAlt = p.rel ?? null; spawnMin = relAlt != null ? 40 : p.alt == null ? 250 : 60;
+  follow = null; watchPlane = null;
+  // junto de um avião em voo (p.fly): sem esperar o relevo carregar (o avião não espera)
+  arriving = !p.fly && (p.alt ?? 1500) < 20000; arriveT = 0; relAlt = p.rel ?? null; spawnMin = relAlt != null ? 40 : p.alt == null ? 250 : 60;
   aimTarget = p.tgt || null;
   if (aimTarget) { const t = frame.toLocal(aimTarget[0], aimTarget[1]); p.hd = Math.atan2(t.x, -t.z) / DEG; }
   rig.yaw = (p.hd || 0) * DEG; rig.pitch = p.alt > 100000 ? -0.28 : p.sky ? -0.42 : -0.12;
@@ -862,6 +1134,7 @@ function tick() {
 
   // chegada a um lugar: o jogador fica parado no ar até o relevo detalhado do ponto carregar. Sem isso, o relevo
   // provisório (de baixa resolução) podia ficar acima dele, fazê-lo "pousar" numa colina falsa e depois despencar.
+  if (arriving && watchPlane) { const q = planes.get(watchPlane), s = q && planes.state(q); if (s && aimTarget) { aimTarget[0] = s.lat; aimTarget[1] = s.lon; } }
   if (arriving) {
     arriveT += dt;
     terrain.needElev(player.x, player.z);
@@ -897,6 +1170,7 @@ function tick() {
       }
     }
   } else if (playing && !menuOpen) { const n = dt > 0.04 ? 2 : 1; for (let i = 0; i < n; i++) player.update(dt / n, inp, terrain, world, rig); } // subpassos mantêm a física estável em aparelhos lentos
+  if (follow) followPlane(dt);
   for (const ev of player.events) {
     if (ev === 'boom') { sound.boom(); effects.boom(player, player.forward(fwdV)); rig.shake = 0.6; toast('Barreira do som!'); }
     else if (ev === 'impact') { sound.impact(); effects.burst(player, env.snowy ? 'snow' : 'dust', 160, 1.2); rig.shake = 0.9; }
@@ -962,7 +1236,7 @@ function tick() {
   let line = ss.line;
   if (weather.snow > 0.03) line = Math.min(line, player.ground - 300);
   if (weather.precip === 'snow' || weather.temp < -2) line = Math.min(line, Math.max(player.ground, 0) - 200);
-  G.uSnowLine.value = lerp(G.uSnowLine.value, line, 0.05);
+  G.uSnowLine.value = lerp(G.uSnowLine.value, line, 1 - Math.exp(-dt * 2)); // pelo tempo (antes por quadro: em aparelho lento a neve do lugar anterior demorava a sumir)
   G.uAutumn.value = ss.autumn; G.uWinter.value = ss.winter * (weather.snow > 0.03 ? 0.3 : 1);
   env.snowy = player.ground > G.uSnowLine.value - 100;
 
@@ -1095,10 +1369,12 @@ function tick() {
   env.pr = pixelRatio;
   effects.update(dt, player, C, camera, avatar, env);
   landmarks.update(C, world.night.value);
+  planes.update(dt, C, ll.lat, ll.lon, camAlt, world.night.value, playing, env.light);
+  flT -= dt; if (flT <= 0) { flT = 1; if (menuOpen && !$('tab-voos').classList.contains('hidden')) renderFlights(); }
   objectives.update(dt, C, player, playing && !menuOpen);
   world.time.value = G.uTime.value;
   game.update(dt, C, landmarks, playing && !menuOpen);
-  if (playing) mini.draw(dt, pll.lat, pll.lon, player.yaw, Math.max(player.agl, 0), game.dest ? game.ll(game.dest) : null);
+  if (playing) mini.draw(dt, pll.lat, pll.lon, player.yaw, Math.max(player.agl, 0), game.dest ? game.ll(game.dest) : null, planes.on ? planes.list : null, planes.sel);
 
   // pós
   const sp = player.speed;
@@ -1192,4 +1468,4 @@ loop();
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0); rig.mode = 1;
 document.addEventListener('visibilitychange', () => { if (sound.ctx) { if (document.hidden) sound.ctx.suspend?.(); else sound.ctx.resume?.(); } }); // sem som com o jogo em segundo plano
-window.__jdm = { sound, setChar, showView, playHere, player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
+window.__jdm = { goPlace, planes, flyToPlane, follow: () => follow, sound, setChar, showView, playHere, player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
