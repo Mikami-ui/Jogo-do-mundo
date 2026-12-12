@@ -115,6 +115,7 @@
         <canvas id="wmap"></canvas>
         <div id="wmap-zoom"><button id="wmap-in" class="ib">+</button><button id="wmap-out" class="ib">−</button><button id="wmap-me" class="ib" title="Centralizar em mim">◎</button></div>
       </div>
+      <div class="wmap-fl"><span>Aviões no mapa:</span><div class="ctl seg fl-scope" id="wmap-scope" data-opts="near:Perto,state:Estado,country:País,world:Mundo"></div></div>
       <div id="wmap-info" class="note">Arraste para mover, use dois dedos ou a roda do mouse para aproximar. Toque num ponto para escolher um destino.</div>
       <div id="wmap-act" class="hidden">
         <button id="wmap-go" class="act">Voar para cá agora</button>
@@ -123,7 +124,7 @@
     </div>
     <div class="tab hidden" id="tab-voos">
       <label class="chk fl-on"><input type="checkbox" id="fl-on" checked> Aviões de verdade voando agora, em tamanho real</label>
-      <div class="ctl seg fl-scope" id="fl-scope" data-opts="near:Perto de mim (220 km),state:Estado inteiro"></div>
+      <div class="ctl seg fl-scope" id="fl-scope" data-opts="near:Perto (220 km),state:Estado,country:País,world:Mundo"></div>
       <div id="fl-status" class="note fl-status">—</div>
       <div class="search">
         <input id="fl-q" type="search" placeholder="Buscar voo, matrícula ou modelo (ex.: GLO1404, PR-XMA, A388)" autocomplete="off">
@@ -189,6 +190,7 @@
       <div class="row"><label>Estação do ano</label><div class="ctl seg" id="set-season" data-opts="auto:Auto,spring:Primavera,summer:Verão,autumn:Outono,winter:Inverno"></div></div>
       <div class="row"><label>Clima</label><div class="ctl seg" id="set-weather" data-opts="live:Ao vivo,clear:Limpo,cloudy:Nublado,rain:Chuva,snow:Neve,storm:Tempestade,fog:Neblina"></div></div>
       <div class="row"><label>Qualidade gráfica</label><div class="ctl seg" id="set-quality" data-opts="auto:Automática,baixa:Baixa,media:Média,alta:Alta"></div></div>
+      <div class="row"><label>Distância das casas, prédios e árvores</label><div class="ctl seg" id="set-dist" data-opts="0.5:50%,0.75:75%,1:Padrão,1.5:150%,2:200%"></div></div>
       <div class="row"><label>Imagens de satélite</label><div class="ctl seg" id="set-img" data-opts="esri:Esri (detalhada),s2:Sentinel-2"></div></div>
       <div class="row"><label>Chão de perto</label><div class="ctl seg" id="set-chao" data-opts="cores:Cores lisas,foto:Foto de satélite"></div></div>
       <div class="row"><label>Opções</label><div class="ctl">

@@ -631,37 +631,132 @@ function dotTexture() {
 }
 
 // ---------------- dados ----------------
-const API = 'https://api.adsb.lol/v2';
-// Duas fontes ao mesmo tempo (a que responder primeiro vale; as duas se completam):
-// 1) adsb.lol: traz o tipo de cada avião (A320, B789…), mas não manda o cabeçalho que libera o navegador a ler a
-//    resposta (CORS); por isso passa por um repassador público. Tenta direto uma vez por hora (se um dia liberarem,
-//    fica mais rápido) e depois só pelos repassadores, que às vezes demoram ou falham.
-// 2) OpenSky Network: o navegador lê direto (rápido), mas não diz o modelo do avião, só a categoria (leve, grande,
-//    pesado, helicóptero…). O tipo vem da memória: todo avião que o adsb.lol já identificou fica guardado no aparelho.
-const RELAYS = [
-  { n: 'direto', u: (url) => url },
-  { n: 'allorigins', u: (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url) },
-  // o allorigins falha à toa uma vez a cada duas ou três (erro 5xx), e quase sempre acerta na tentativa seguinte
-  { n: 'allorigins', u: (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url.replace(/_=\d+/, '_=' + (Date.now() % 1e7))) },
-  { n: 'codetabs', u: (url) => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(url) },
-];
-async function getJSON(url, tries, check = (j) => j && Array.isArray(j.ac)) {
-  let lastErr = null;
-  for (const R of tries) {
-    if (R.bad && performance.now() < R.bad) continue;
-    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), R.n === 'direto' ? 8000 : 20000);
-    try {
-      const r = await fetch(R.u(url), { signal: ac.signal, credentials: 'omit', cache: 'no-store' });
-      if (r.status === 429) { R.bad = performance.now() + 900000; throw new Error('limite de pedidos'); }
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json();
-      if (!check(j)) throw new Error('resposta sem aviões');
-      R.bad = 0; return { j, via: R.n };
-    } catch (e) { lastErr = e; if (!R.bad || R.bad < performance.now()) R.bad = performance.now() + (R.n === 'direto' ? 3.6e6 : 45000); } finally { clearTimeout(timer); }
-  }
-  throw lastErr || new Error('sem rede');
+// De onde vêm os aviões (o primeiro caminho que responder vale; as fontes se completam):
+// 1) OpenSky Network: o navegador lê direto. Uma chamada traz uma caixa inteira (perto, estado, país) ou o mundo todo,
+//    mas não diz o modelo do avião, só a categoria (leve, grande, pesado, helicóptero…).
+// 2) adsb.fi e adsb.lol: dizem o modelo e a matrícula, mas não liberam o navegador a ler a resposta (CORS); passam por
+//    um repassador público (allorigins), que às vezes demora, falha ou corta a resposta — por isso vão em corrida.
+// O modelo de quem vem só da OpenSky sai da memória do aparelho (aviões que o ADS-B já identificou) e de uma tabela com
+// ~80 mil aviões comerciais, executivos e militares (assets/actypes.bin, gerada por tools/actypes.py).
+const LOL = 'https://api.adsb.lol/v2', FI = 'https://opendata.adsb.fi/api/v2', OSK = 'https://opensky-network.org/api/states/all', AO = 'https://api.allorigins.win/';
+const VIA = {}; // saúde de cada caminho: evitar até (bad), acertos seguidos (ok), tempo médio (ms), falhas seguidas
+const health = (k) => VIA[k] || (VIA[k] = { bad: 0, ok: 0, ms: 4000, fails: 0 });
+const ADS = {
+  point: { fi: (la, lo, r) => `${FI}/lat/${la}/lon/${lo}/dist/${r}`, lol: (la, lo, r) => `${LOL}/point/${la}/${lo}/${r}` },
+  callsign: { fi: (q) => `${FI}/callsign/${q}`, lol: (q) => `${LOL}/callsign/${q}` },
+  reg: { fi: (q) => `${FI}/registration/${q}`, lol: (q) => `${LOL}/reg/${q}` },
+  hex: { fi: (q) => `${FI}/hex/${q}`, lol: (q) => `${LOL}/hex/${q}` },
+  type: { lol: (q) => `${LOL}/type/${q}` },
+};
+// resposta do ADS-B (os dois servidores usam nomes diferentes): { ac: [...], now: ms }
+function normAds(j) {
+  const ac = j && (j.ac || j.aircraft);
+  if (!Array.isArray(ac)) throw new Error('resposta sem aviões');
+  let now = +j.now; if (now && now < 1e11) now *= 1000;
+  return { ac, now: Number.isFinite(now) && Math.abs(now - Date.now()) < 120000 ? now : Date.now() };
 }
-const OSKY = [{ n: 'opensky', u: (url) => url }];
+// uma tentativa: pelo repassador (raw: a resposta como veio; get: dentro de {contents}) ou direto
+async function attempt(c, signal) {
+  const H = health(c.k), t0 = performance.now();
+  const u = c.how === 'raw' ? AO + 'raw?url=' + encodeURIComponent(c.url) : c.how === 'get' ? AO + 'get?url=' + encodeURIComponent(c.url) : c.url;
+  try {
+    const r = await fetch(u, { signal, credentials: 'omit', cache: 'no-store' });
+    if (r.status === 429) { H.bad = performance.now() + 60000; throw new Error('limite de pedidos'); }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    let tx = await r.text();
+    if (c.how === 'get') { const w = JSON.parse(tx); if (w.status && w.status.http_code >= 400) throw new Error('HTTP ' + w.status.http_code); tx = w.contents || ''; }
+    if (/^\s*rate limit/i.test(tx)) { H.bad = performance.now() + 600000; throw new Error('limite de pedidos'); }
+    const out = c.norm(JSON.parse(tx)); // resposta cortada no meio dá erro aqui
+    H.ok++; H.fails = 0; H.bad = 0; H.ms = H.ms * 0.6 + (performance.now() - t0) * 0.4;
+    return out;
+  } catch (e) {
+    if (c.lost) throw e; // perdeu a corrida para outro caminho: não conta como falha
+    // o repassador falha à toa e acerta na seguinte: pausa curta (5 s, 10 s, 20 s, no máximo 30 s)
+    H.fails++; H.ok = 0;
+    if (!(H.bad > performance.now())) H.bad = performance.now() + Math.min(5000 * 2 ** (H.fails - 1), 30000);
+    throw e;
+  }
+}
+// corrida: começa pelo caminho que anda melhor e, se ele demorar ou falhar, abre o seguinte; vale o primeiro que responder
+function race(cands, hedge = 1500, timeout = 12000) {
+  const now = performance.now();
+  let list = cands.filter((c) => !(health(c.k).bad > now));
+  if (!list.length) list = cands.slice().sort((a, b) => health(a.k).bad - health(b.k).bad); // todos em pausa: tenta assim mesmo, do que volta antes
+  list.sort((a, b) => (health(b.k).ok > 0) - (health(a.k).ok > 0) || health(a.k).ms - health(b.k).ms);
+  return new Promise((resolve, reject) => {
+    let i = 0, failed = 0, done = false, timer = 0, lastErr = null;
+    const running = [];
+    const next = () => {
+      clearTimeout(timer);
+      if (done || i >= list.length) return;
+      const c = { ...list[i++] }, ac = new AbortController(), to = setTimeout(() => ac.abort(), timeout);
+      running.push([c, ac]);
+      attempt(c, ac.signal).then((v) => {
+        if (done) return; done = true; clearTimeout(timer);
+        for (const [o, a] of running) if (o !== c) { o.lost = true; a.abort(); }
+        resolve({ ...v, via: c.n });
+      }, (e) => { lastErr = e; if (++failed >= list.length && !done) { done = true; reject(lastErr); } else next(); }).finally(() => clearTimeout(to));
+      if (!done) timer = setTimeout(next, hedge);
+    };
+    next();
+  });
+}
+function ads(kind, ...args) {
+  const P = ADS[kind], bust = kind === 'point' ? '?_=' + (Date.now() % 1e7) : '', cands = [];
+  for (const s of ['fi', 'lol']) if (P[s]) for (const how of ['raw', 'get']) cands.push({ k: s + how, n: s === 'fi' ? 'adsb.fi' : 'adsb.lol', how, url: P[s](...args) + bust, norm: normAds });
+  return race(cands, 1500, kind === 'point' ? 15000 : 10000);
+}
+// OpenSky: direto (bb = [sul, norte, oeste, leste]; sem bb = o mundo inteiro). O acesso sem conta tem uma cota diária
+// de créditos: caixa até 25 graus² custa 1, até 100 custa 2, até 400 custa 3, maior ou o mundo inteiro custa 4.
+const OS = { bad: 0, fails: 0, why: '', blocked: 0 };
+// se a OpenSky não deixar o navegador ler a resposta (CORS), o jogo para de tentar por 6 h (guardado no aparelho): cada
+// tentativa bloqueada ainda baixa a resposta e gasta a cota dela à toa
+try { const t = +localStorage.getItem('jdm-osky-off') || 0; if (Date.now() - t < 2.16e7) { OS.bad = performance.now() + (2.16e7 - (Date.now() - t)); OS.why = 'a OpenSky não deixa o navegador ler os dados'; } } catch (e) { /* sem memória */ }
+const oskyCost = (bb) => { if (!bb) return 4; const a = (bb[1] - bb[0]) * (bb[3] - bb[2]); return a <= 25 ? 1 : a <= 100 ? 2 : a <= 400 ? 3 : 4; };
+async function osky(bb) {
+  if (OS.bad > performance.now()) throw new Error(OS.why || 'OpenSky em pausa');
+  const url = OSK + (bb ? `?lamin=${bb[0].toFixed(2)}&lomin=${bb[2].toFixed(2)}&lamax=${bb[1].toFixed(2)}&lomax=${bb[3].toFixed(2)}&extended=1` : '?extended=1');
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), bb ? 15000 : 25000);
+  try {
+    const r = await fetch(url, { signal: ac.signal, credentials: 'omit', cache: 'no-store' });
+    if (r.status === 429) { OS.bad = performance.now() + 900000; OS.why = 'a OpenSky pediu uma pausa (limite diário de pedidos)'; throw new Error(OS.why); }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(); if (!j || !('states' in j)) throw new Error('resposta sem aviões');
+    OS.fails = 0; OS.blocked = 0; OS.why = ''; return fromOpenSky(j);
+  } catch (e) {
+    OS.fails++;
+    // "Failed to fetch" antes do tempo acabar: o navegador bloqueou (CORS) ou não há rede; duas vezes seguidas = bloqueio
+    if (e instanceof TypeError && !ac.signal.aborted && navigator.onLine !== false) {
+      if (++OS.blocked >= 2) { OS.bad = performance.now() + 2.16e7; OS.why = 'a OpenSky não deixa o navegador ler os dados'; try { localStorage.setItem('jdm-osky-off', String(Date.now())); } catch (e2) { /* sem memória */ } }
+    } else OS.blocked = 0;
+    if (OS.fails >= 3 && !(OS.bad > performance.now())) { OS.bad = performance.now() + Math.min(60000 * (OS.fails - 2), 600000); OS.why = OS.why || 'a OpenSky não respondeu'; }
+    throw e;
+  } finally { clearTimeout(to); }
+}
+// tabela de modelos (hex → modelo): ~100 KB comprimidos, baixada uma vez quando os aviões ligam
+let DBH = null, DBT = null, DBC = null, dbP = null, dbFail = 0;
+export function loadTypeDB() {
+  if (DBH) return Promise.resolve(true);
+  if (dbP) return dbP;
+  if (typeof DecompressionStream === 'undefined' || performance.now() < dbFail) return Promise.resolve(false);
+  return (dbP = (async () => {
+    const r = await fetch(new URL('assets/actypes.bin', document.baseURI)); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    if (String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'ACT1') throw new Error('tabela estranha');
+    const n = b[4] | (b[5] << 8), codes = []; let o = 6;
+    for (let i = 0; i < n; i++, o += 4) codes.push(String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]).trim());
+    const H = new Uint32Array(b.length >> 1), T = new Uint8Array(b.length >> 1); let k = 0, h = 0;
+    while (o < b.length) { let d = 0, s = 0, x; do { x = b[o++]; d += (x & 127) * 2 ** s; s += 7; } while (x & 128); h += d; H[k] = h; T[k++] = b[o++]; }
+    DBH = H.subarray(0, k); DBT = T.subarray(0, k); DBC = codes; return true;
+  })().catch(() => { dbFail = performance.now() + 120000; return false; }).finally(() => { dbP = null; }));
+}
+function dbType(hex) {
+  if (!DBH || !hex) return '';
+  const v = parseInt(hex, 16); if (!Number.isFinite(v)) return '';
+  let lo = 0, hi = DBH.length - 1;
+  while (lo <= hi) { const m = (lo + hi) >> 1, x = DBH[m]; if (x === v) return DBC[DBT[m]]; if (x < v) lo = m + 1; else hi = m - 1; }
+  return '';
+}
 // memória dos tipos (código hexadecimal do avião → modelo), para a OpenSky
 let TC = {};
 try { TC = JSON.parse(localStorage.getItem('jdm-actype') || '{}') || {}; } catch (e) { /* sem memória */ }
@@ -672,6 +767,7 @@ function rememberTypes(list) {
   const keys = Object.keys(TC); if (keys.length > 5000) for (const k of keys.slice(0, keys.length - 4000)) delete TC[k];
   try { localStorage.setItem('jdm-actype', JSON.stringify(TC)); } catch (e) { /* cheio */ }
 }
+const typeOf = (hex) => TC[hex] || dbType(hex);
 const OS_CAT = { 2: 'A1', 3: 'A2', 4: 'A3', 5: 'A4', 6: 'A5', 7: 'A6', 8: 'A7', 9: 'B1', 10: 'B2', 12: 'B4' };
 // vetor de estado da OpenSky → o mesmo formato do adsb.lol
 function fromOpenSky(j) {
@@ -680,7 +776,7 @@ function fromOpenSky(j) {
     const cat = v[17] | 0; if (cat >= 13) continue; // veículos de pista, obstáculos, drones
     if (!Number.isFinite(v[5]) || !Number.isFinite(v[6])) continue;
     const cs = (v[1] || '').trim(), hex = v[0];
-    out.push({ hex, flight: cs, t: TC[hex], lat: v[6], lon: v[5], alt_baro: v[8] ? 'ground' : Number.isFinite(v[7]) ? v[7] / FT : undefined,
+    out.push({ hex, flight: cs, t: typeOf(hex), lat: v[6], lon: v[5], alt_baro: v[8] ? 'ground' : Number.isFinite(v[7]) ? v[7] / FT : undefined,
       alt_geom: Number.isFinite(v[13]) && !v[8] ? v[13] / FT : undefined, gs: Number.isFinite(v[9]) ? v[9] / KT : undefined, track: Number.isFinite(v[10]) ? v[10] : undefined, geom_rate: Number.isFinite(v[11]) ? v[11] / FPM : 0,
       seen_pos: Math.max(0, t - (v[3] || v[4] || t)), category: OS_CAT[cat] || (/^[A-Z]{3}\d/.test(cs) ? 'A3' : 'A1') });
   }
@@ -691,12 +787,12 @@ export function airlineOf(cs) { const m = /^([A-Z]{3})\d/.exec(cs || ''); return
 function parse(a, now) {
   if (!Number.isFinite(a.lat) || !Number.isFinite(a.lon)) return null;
   const ground = a.alt_baro === 'ground';
-  if (/^C/.test(a.category || '') || (ground && !a.t && !a.flight && !TC[a.hex])) return null; // carros de pista e obstáculos (sem tipo, sem voo)
+  if (/^C/.test(a.category || '') || (ground && !a.t && !a.flight && !typeOf(a.hex))) return null; // carros de pista e obstáculos (sem tipo, sem voo)
   // altitude: a geométrica (GPS) quando vem; senão a barométrica (as duas diferem algumas centenas de metros, e cada
   // fonte manda uma: quem junta as duas é o merge, que guarda a diferença para não fazer o avião pular para cima e para baixo)
   const altG = Number.isFinite(a.alt_geom) ? a.alt_geom * FT : null, altB = Number.isFinite(a.alt_baro) ? a.alt_baro * FT : null;
   if (!ground && altG == null && altB == null) return null;
-  const cs = (a.flight || '').trim(), type = a.t || TC[a.hex] || '', ti = typeInfo(type, a.category), m = /^([A-Z]{3})\d/.exec(cs);
+  const cs = (a.flight || '').trim(), type = a.t || typeOf(a.hex) || '', ti = typeInfo(type, a.category), m = /^([A-Z]{3})\d/.exec(cs);
   const tail = m && AIR[m[1]] ? AIR[m[1]][1] : (LINERS.has(ti.fam) ? '#5c6470' : PALETTE[hashOf(a.hex || cs) % PALETTE.length]);
   return {
     hex: a.hex, cs, reg: a.r || '', type, ti, fam: ti.fam, tail: new THREE.Color(tail), desc: TYPES[type] ? ti.name : FAM_NAME[ti.fam],
@@ -727,14 +823,53 @@ export function coverPoints(R) {
   }
   return out.length ? out : [[((s + n) / 2).toFixed(2), ((w + e) / 2).toFixed(2), rnm]];
 }
+// país inteiro: células de ~600 km (cada uma cabe num círculo de 237 milhas náuticas) que tocam o contorno
+export function gridPoints(R) {
+  const [s, n, w, e] = R.bbox, cl = Math.max(Math.cos(((s + n) / 2) * DEG), 0.25);
+  const rows = Math.max(1, Math.ceil(((n - s) * 111.32) / 600)), cols = Math.max(1, Math.min(60, Math.ceil(((e - w) * 111.32 * cl) / 600)));
+  const ch = (n - s) / rows, cw = (e - w) / cols, out = [];
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const la = s + (i + 0.5) * ch, lo = w + (j + 0.5) * cw;
+    let hit = false; for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0, 0.5]) if (!hit && inRegion(R, la + a * ch, lo + b * cw)) hit = true;
+    if (hit) out.push([+la.toFixed(2), +lo.toFixed(2), 237]);
+  }
+  return out.length ? out : [[+((s + n) / 2).toFixed(2), +((w + e) / 2).toFixed(2), 237]];
+}
+// mundo inteiro sem a OpenSky: em volta dos aeroportos mais movimentados (círculos de 150 milhas náuticas)
+const HUBS = [[51.47, -0.45], [49.0, 2.55], [50.03, 8.57], [52.3, 4.76], [40.47, -3.56], [41.8, 12.25], [41.26, 28.74], [55.97, 37.41], [25.25, 55.36], [25.27, 51.61],
+  [30.12, 31.41], [28.56, 77.1], [19.09, 72.87], [13.69, 100.75], [1.36, 103.99], [22.31, 113.91], [31.14, 121.8], [40.08, 116.58], [37.46, 126.44], [35.55, 139.78],
+  [-33.94, 151.18], [-26.13, 28.24], [-23.43, -46.47], [-22.81, -43.25], [-34.82, -58.54], [-33.39, -70.79], [-12.02, -77.11], [4.7, -74.15], [19.44, -99.07], [25.79, -80.29],
+  [33.64, -84.43], [40.64, -73.78], [41.98, -87.9], [32.9, -97.04], [39.86, -104.67], [33.94, -118.41], [37.62, -122.38], [47.45, -122.31], [43.68, -79.63]].map(([a, b]) => [a, b, 150]);
+// os maiores aeroportos internacionais (onde mais aparecem A380, 747, 777, 787, A350): Dubai, Londres, Doha, Frankfurt,
+// Singapura, Hong Kong, Seul, Tóquio, Paris, Sydney, Nova York, Los Angeles, Amsterdã, Istambul, Bangkok, Pequim, São Paulo
+const INTL = [8, 0, 9, 2, 14, 15, 18, 19, 1, 20, 31, 35, 3, 6, 13, 17, 22];
+// a base de cada companhia (prefixo do voo): BAW procura primeiro em volta de Londres, UAE em Dubai, e assim por diante
+const HOME = (() => {
+  const o = {}, L = { 0: 'BAW VIR EZY SHT', 1: 'AFR', 2: 'DLH CFG EWG', 3: 'KLM TRA', 4: 'IBE VLG AEA', 5: 'ITY', 6: 'THY PGT', 7: 'AFL SDM', 8: 'UAE FDB ETD SVA',
+    9: 'QTR', 10: 'MSR', 11: 'AIC IGO VTI', 12: 'AXB', 13: 'THA AIQ', 14: 'SIA TGW', 15: 'CPA HKE EVA CAL', 16: 'CES CSH', 17: 'CCA CSN', 18: 'KAL AAR',
+    19: 'JAL ANA', 20: 'QFA VOZ JST', 21: 'SAA', 22: 'GLO TAM AZU LXP', 23: 'GLO', 24: 'ARG FBZ', 25: 'LAN SKU JAT', 26: 'LPE', 27: 'AVA', 28: 'AMX VOI VIV',
+    29: 'AAL', 30: 'DAL', 31: 'JBU', 32: 'UAL', 33: 'AAL SWA', 34: 'UAL FFT SWA', 35: 'ASA', 36: 'UAL', 37: 'ASA', 38: 'ACA WJA' };
+  for (const [i, v] of Object.entries(L)) for (const c of v.split(' ')) (o[c] = o[c] || []).push(HUBS[+i]);
+  return o;
+})();
+const BIG = new Set(['a380', 'jumbo', 'quad', 'b777', 'b787', 'a350', 'a330', 'b767', 'trijet', 'beluga', 'airlifter']);
+const kmTo = (la1, lo1, la2, lo2) => { const dl = (((lo2 - lo1 + 540) % 360) - 180) * Math.cos(((la1 + la2) / 2) * DEG); return Math.hypot(la2 - la1, dl) * 111.32; };
+// caixa de ±2° em volta do jogador (1 crédito da OpenSky)
+const nearBox = (lat, lon) => { const la = Math.round(lat * 2) / 2, lo = Math.round(lon * 2) / 2, dLon = Math.min(2 / Math.max(Math.cos(la * DEG), 0.2), 3.1); return [la - 2, la + 2, +(lo - dLon).toFixed(2), +(lo + dLon).toFixed(2)]; };
+const NUMF = new Intl.NumberFormat('pt-BR');
+const SCOPE_NAME = { near: 'em até 220 km', state: 'no estado inteiro', country: 'no país inteiro', world: 'no mundo inteiro' };
 export class Planes {
   constructor(scene, frame, terrain, camera) {
     this.frame = frame; this.terrain = terrain; this.camera = camera;
     this.map = new Map(); this.on = true; this.status = 'Aviões ao vivo: aguardando o início do voo';
-    this.src = { A: { busy: false, lastT: -1e9, center: null, fails: 0, okAt: 0, every: 15000 }, B: { busy: false, lastT: -1e9, center: null, fails: 0, okAt: 0, every: 20000 } };
-    this.sel = null; this.list = []; this.uTime = { value: 0 };
-    // alcance: 'near' (até 220 km de quem joga) ou 'state' (todos os aviões do estado onde a pessoa está)
-    this.scope = 'near'; this.region = null; this.regionT = 0; this.regionBusy = false; this.regionFail = 0; this.fN = 0;
+    // A: ADS-B em volta do jogador; W: ADS-B no resto do estado/país/mundo (em grade); B: OpenSky (a caixa toda numa chamada);
+    // L: OpenSky em volta do jogador quando o alcance é grande e o ADS-B não responde
+    const job = () => ({ busy: false, lastT: -1e9, center: null, fails: 0, okAt: 0 });
+    this.src = { A: job(), W: job(), B: job(), L: job() };
+    this.sel = null; this.list = []; this.near = []; this.uTime = { value: 0 };
+    this.world = { rows: null, t: 0, now: 0, p: null }; this.hubT = new Map(); this.hubC = new Map(); // fotografia do mundo inteiro (OpenSky), para a busca e o alcance "Mundo"
+    // alcance: 'near' (até 220 km de quem joga), 'state' (o estado inteiro), 'country' (o país inteiro) ou 'world'
+    this.scope = 'near'; this.region = null; this.regs = {}; this.regionT = 0; this.regionBusy = false; this.regionFail = 0; this.fN = 0; this.me = null;
     this.group = new THREE.Group(); this.group.name = 'planes'; scene.add(this.group);
     this.mat = planeMaterial(this.uTime);
     this.fams = {}; this.famList = []; // cada família só é montada quando aparece o primeiro avião dela (são 36)
@@ -770,21 +905,32 @@ export class Planes {
     return F;
   }
   setScope(v) {
-    this.scope = v === 'state' ? 'state' : 'near';
-    this.src.A.lastT = this.src.B.lastT = -1e9; this.src.A.regionKey = this.src.B.regionKey = null;
-    if (this.scope === 'state' && this.region) this.purge(); else if (this.scope === 'near') this.purgeFar = true;
+    this.scope = ['state', 'country', 'world'].includes(v) ? v : 'near';
+    for (const S of Object.values(this.src)) { S.lastT = -1e9; S.key = null; S.center = null; }
+    this.region = this.scope === 'state' || this.scope === 'country' ? this.regs[this.scope] || null : null;
+    this.regionFail = 0; this.regionT = 0;
+    if (this.region) this.purge(); else if (this.scope === 'near') this.purgeFar = true;
   }
-  // tira da lista quem está fora do estado (menos o avião escolhido e o que o jogador acompanha)
-  purge() { const R = this.region; if (!R) return; for (const [h, p] of this.map) if (h !== this.sel && h !== this.pin && !inRegion(R, p.lat, p.lon)) this.map.delete(h); }
+  // tira da lista quem está fora do estado/país (menos o avião escolhido e o que o jogador acompanha)
+  purge() { const R = this.region; if (!R) return; for (const [h, p] of this.map) if (h !== this.sel && h !== this.pin && !inRegion(R, p.lat, p.lon)) this.map.delete(h); this.dirty = true; }
   async loadRegion(lat, lon) {
-    this.regionBusy = true;
+    const lvl = this.scope; this.regionBusy = true;
     try {
-      const r = await regionOf(lat, lon);
-      if (r) { const changed = !this.region || this.region.name !== r.name; this.region = r; this.regionFail = 0; if (changed && this.scope === 'state') { this.src.A.lastT = this.src.B.lastT = -1e9; this.purge(); } }
-      else this.regionFail++;
+      const r = await regionOf(lat, lon, lvl);
+      if (r) {
+        this.regs[lvl] = r; this.regionFail = 0;
+        if (this.scope === lvl) { const changed = !this.region || this.region.name !== r.name; this.region = r; if (changed) { this.src.W.lastT = this.src.B.lastT = -1e9; this.purge(); } }
+      } else this.regionFail++;
     } catch (e) { this.regionFail++; } finally { this.regionBusy = false; this.regionT = performance.now(); }
   }
-  setOn(v) { this.on = v; if (!v) { this.group.visible = false; for (const d of this.pool) d.style.display = 'none'; this.status = 'Aviões ao vivo desligados'; } else { this.group.visible = true; this.src.A.lastT = this.src.B.lastT = -1e9; } }
+  // está dentro do alcance escolhido? (para a busca mostrar primeiro o que é do estado/país/perto)
+  inScope(p) {
+    const sc = this.scope, lat = p.s ? p.s.lat : p.lat, lon = p.s ? p.s.lon : p.lon;
+    if (sc === 'world') return true;
+    if (sc === 'near') return !!this.me && kmTo(this.me.lat, this.me.lon, lat, lon) <= 220;
+    return !!this.region && inRegion(this.region, lat, lon);
+  }
+  setOn(v) { this.on = v; if (!v) { this.group.visible = false; for (const d of this.pool) d.style.display = 'none'; this.status = 'Aviões ao vivo desligados'; } else { this.group.visible = true; for (const S of Object.values(this.src)) S.lastT = -1e9; } }
   // Onde o último dado diz que o avião está agora: segue pelo rumo e pela velocidade e, se está virando, faz uma curva
   // que vai se desfazendo (no máximo 60° até o próximo dado) — nunca um círculo sem fim. (A versão anterior seguia a
   // curva adivinhada por até 40 s sem parar; com o ruído dos rumos e duas fontes misturadas, isso fazia o avião andar
@@ -890,19 +1036,20 @@ export class Planes {
   clock() { return this._now || (this._now = Date.now()); }
   state(p, now) { return p.D || this.target(p, now); }
   get(hex) { return this.map.get(hex) || null; }
-  adopt(p) { if (!p) return null; const o = this.map.get(p.hex); if (o) return o; p.trk = p.trk ?? 0; p.gs = p.gs ?? 0; p.seenT = Date.now(); this.map.set(p.hex, p); return p; }
+  adopt(p) { if (!p) return null; const o = this.map.get(p.hex); if (o) return o; p.trk = p.trk ?? 0; p.gs = p.gs ?? 0; p.seenT = Date.now(); this.map.set(p.hex, p); this.dirty = true; return p; }
   merge(list, now, src = 'A') {
-    const cnow = Date.now(), key = 'seen' + src, R = this.scope === 'state' ? this.region : null;
+    const cnow = Date.now(), key = 'seen' + src, R = this.scope === 'state' || this.scope === 'country' ? this.region : null;
+    this.dirty = true;
     for (const a of list) {
       const p = parse(a, now); if (!p || !p.hex) continue;
       const o = this.map.get(p.hex);
-      if (R && !inRegion(R, p.lat, p.lon)) { if (o && p.hex !== this.sel && p.hex !== this.pin) this.map.delete(p.hex); continue; } // fora do estado
+      if (R && !inRegion(R, p.lat, p.lon)) { if (o && p.hex !== this.sel && p.hex !== this.pin) this.map.delete(p.hex); continue; } // fora do estado/país
       if (!o) {
         if (p.altG != null && p.altB != null) p.gOff = p.altG - p.altB;
         p.trk = p.trk ?? 0; p.gs = p.gs ?? 0; if (p.rate != null) p.rateT = p.t0; p.hist = [{ t: p.t0, trk: p.trk }];
         p.seenT = cnow; p[key] = cnow; this.map.set(p.hex, p); continue;
       }
-      o.seenT = cnow; o[key] = cnow;
+      o.seenT = cnow; o[key] = cnow; o.miss = 0;
       if (p.t0 <= o.t0 + 300) continue; // o mesmo dado (ou mais velho) que a outra fonte já trouxe
       if (p.altG != null && p.altB != null) o.gOff = p.altG - p.altB;
       const alt = p.ground ? null : p.altG ?? (p.altB != null ? p.altB + (o.gOff ?? 0) : null);
@@ -922,93 +1069,149 @@ export class Planes {
       if (!keepType) Object.assign(o, { type: p.type, ti: p.ti, fam: p.fam, tail: p.tail, desc: p.desc });
     }
   }
-  // Quem sai da lista: só o avião que as fontes que o conheciam já responderam várias vezes sem ele (pousou e desligou,
-  // saiu do alcance). Falha do repassador não apaga ninguém (antes, 50 s sem resposta e todos sumiam). O avião
+  // Quem sai da lista: o avião que a fonte respondeu duas vezes sem ele (e que ninguém vê há mais de 1 min), para a área que ela cobre (pousou e desligou,
+  // saiu do alcance) — a não ser que a outra fonte o tenha visto há pouco. Falha do repassador não apaga ninguém. Quem
+  // ninguém cobre mais some depois de 3 min (5 min no país e no mundo, que são atualizados aos poucos). O avião
   // escolhido e o que o jogador acompanha em formação ficam até 15 min seguindo reto sem dado novo.
-  expire(now) {
+  sweep(area, start, src) {
+    const key = 'seen' + src, other = src === 'A' ? 'seenB' : 'seenA', cnow = Date.now();
     for (const [h, p] of this.map) {
-      const keep = h === this.sel || h === this.pin;
-      let known = 0, gone = true;
-      for (const k of ['A', 'B']) { const s = p['seen' + k]; if (!s) continue; known++; if ((this.src[k].okT || 0) - s < 40000) gone = false; }
-      if (!known) gone = now - (p.seenT || 0) > 60000;
-      if ((gone && !keep) || now - (p.seenT || 0) > (keep ? 900000 : 180000)) this.map.delete(h);
+      if (h === this.sel || h === this.pin || (p[key] || 0) >= start) continue;
+      if (area.c) { if (kmTo(area.c[0], area.c[1], p.lat, p.lon) > area.c[2]) continue; }
+      else if (area.b) { const [s, n, w, e] = area.b; if (p.lat < s || p.lat > n || p.lon < w || p.lon > e) continue; }
+      if (cnow - (p[other] || 0) < 45000) continue;
+      if ((p.miss = (p.miss || 0) + 1) >= 2 && cnow - (p.seenT || 0) > 60000) { this.map.delete(h); this.dirty = true; }
     }
   }
-  // fonte 1: adsb.lol (pelo repassador); fonte 2: OpenSky (direto)
+  expire(now) {
+    const lim = this.scope === 'world' ? 420000 : this.scope === 'country' ? 300000 : 180000;
+    for (const [h, p] of this.map) { const keep = h === this.sel || h === this.pin; if (now - (p.seenT || 0) > (keep ? 900000 : lim)) { this.map.delete(h); this.dirty = true; } }
+  }
+  // ADS-B em volta do jogador (raio de 120 milhas náuticas), em todos os alcances: é o que deixa certos os aviões em 3D
   async refreshA(lat, lon) {
-    const S = this.src.A; S.busy = true;
+    const S = this.src.A; S.busy = true; const start = Date.now();
     const la = Math.round(lat * 2) / 2, lo = Math.round(lon * 2) / 2; // posição arredondada (meio grau) no pedido
     try {
-      const { j, via } = await getJSON(`${API}/point/${la}/${lo}/120?_=${Date.now() % 1e7}`, RELAYS);
-      rememberTypes(j.ac);
-      S.okT = Date.now(); this.merge(j.ac, Number.isFinite(j.now) && Math.abs(j.now - Date.now()) < 120000 ? j.now : Date.now(), 'A');
-      Object.assign(S, { center: { lat: la, lon: lo }, via, fails: 0, okAt: performance.now(), n: j.ac.length });
+      const d = await ads('point', la, lo, 120);
+      rememberTypes(d.ac); this.merge(d.ac, d.now, 'A'); this.sweep({ c: [la, lo, 120 * 1.852 * 0.92] }, start, 'A');
+      Object.assign(S, { center: { lat: la, lon: lo }, via: d.via, fails: 0, okAt: performance.now(), n: d.ac.length });
     } catch (e) { S.fails++; S.err = String(e && e.message || e); } finally { S.busy = false; S.lastT = performance.now(); }
   }
-  async refreshB(lat, lon) {
-    const S = this.src.B; S.busy = true;
-    const la = Math.round(lat * 2) / 2, lo = Math.round(lon * 2) / 2, dLon = Math.min(2 / Math.max(Math.cos(la * DEG), 0.2), 3.1);
-    const url = `https://opensky-network.org/api/states/all?lamin=${la - 2}&lomin=${(lo - dLon).toFixed(2)}&lamax=${la + 2}&lomax=${(lo + dLon).toFixed(2)}&extended=1`;
-    try {
-      const { j } = await getJSON(url, OSKY, (r) => r && 'states' in r);
-      const d = fromOpenSky(j);
-      S.okT = Date.now(); this.merge(d.ac, Math.abs(d.now - Date.now()) < 120000 ? d.now : Date.now(), 'B');
-      Object.assign(S, { center: { lat: la, lon: lo }, via: 'opensky', fails: 0, okAt: performance.now(), n: d.ac.length });
-    } catch (e) { S.fails++; S.err = String(e && e.message || e); } finally { S.busy = false; S.lastT = performance.now(); }
-  }
-  // estado inteiro: o adsb.lol responde por círculo (até 250 milhas náuticas), então o estado é coberto por uma grade de
-  // círculos (São Paulo e Rio Grande do Sul: 2 a 4 pedidos; no máximo 12), dois de cada vez, a cada 30 s
-  async refreshStateA(R) {
-    const S = this.src.A; S.busy = true; const start = Date.now(), pts = coverPoints(R), q = pts.slice();
-    let ok = 0, n = 0, via = null, err = null;
+  // ADS-B no resto: estado (todos os círculos, dois de cada vez), país (4 círculos por vez, do mais perto para o mais
+  // longe, em rodízio) e mundo (só se a OpenSky não responder: em volta dos maiores aeroportos, 3 por vez)
+  async refreshW(R, lat, lon) {
+    const S = this.src.W, sc = this.scope; S.busy = true;
+    let pts;
+    if (sc === 'state') pts = coverPoints(R);
+    else {
+      if (sc === 'country') { if (S.gridKey !== R.name) { S.grid = gridPoints(R); S.gridKey = R.name; S.rr = 0; } pts = S.grid; } else pts = HUBS;
+      pts = pts.slice().sort((a, b) => kmTo(lat, lon, a[0], a[1]) - kmTo(lat, lon, b[0], b[1]));
+      const k = sc === 'world' ? 3 : 4, out = []; for (let i = 0; i < Math.min(k, pts.length); i++) out.push(pts[((S.rr || 0) + i) % pts.length]);
+      S.rr = ((S.rr || 0) + k) % pts.length; pts = out;
+    }
+    const q = pts.slice(); let ok = 0, n = 0, via = null, err = null;
     const worker = async () => {
       while (q.length) {
-        const [la, lo, rnm] = q.shift();
+        const [la, lo, rnm] = q.shift(), start = Date.now();
         try {
-          const { j, via: v } = await getJSON(`${API}/point/${la}/${lo}/${rnm}?_=${Date.now() % 1e7}`, RELAYS);
-          if (this.scope !== 'state') break; // a pessoa voltou para "perto de mim" enquanto baixava
-          rememberTypes(j.ac); this.merge(j.ac, Number.isFinite(j.now) && Math.abs(j.now - Date.now()) < 120000 ? j.now : Date.now(), 'A');
-          ok++; n += j.ac.length; via = v;
+          const d = await ads('point', la, lo, rnm);
+          if (sc === 'world') this.hubT.set(pts.find((h) => h[0] === la && h[1] === lo) || [la, lo], Date.now());
+          if (this.scope !== sc) break; // a pessoa trocou o alcance enquanto baixava
+          rememberTypes(d.ac); this.merge(d.ac, d.now, 'A'); this.sweep({ c: [+la, +lo, rnm * 1.852 * 0.92] }, start, 'A');
+          ok++; n += d.ac.length; via = d.via;
         } catch (e) { err = e; }
       }
     };
     try {
       await Promise.all([worker(), worker()]);
-      if (ok === pts.length) S.okT = start; // só com o estado todo respondido alguém pode sair da lista por não aparecer
-      if (ok) Object.assign(S, { center: null, via, fails: 0, okAt: performance.now(), n, regionKey: R.name, parts: ok + '/' + pts.length });
+      if (ok) Object.assign(S, { via, fails: 0, okAt: performance.now(), n, key: R ? R.name : sc, parts: ok + '/' + pts.length });
       else { S.fails++; S.err = String(err && err.message || err); }
     } finally { S.busy = false; S.lastT = performance.now(); }
   }
-  async refreshStateB(R) {
-    const S = this.src.B; S.busy = true; const start = Date.now(), [s, n, w, e] = R.bbox;
-    const url = `https://opensky-network.org/api/states/all?lamin=${s.toFixed(2)}&lomin=${w.toFixed(2)}&lamax=${n.toFixed(2)}&lomax=${e.toFixed(2)}&extended=1`;
+  // OpenSky: a caixa toda numa chamada (perto, estado, país) ou o mundo inteiro
+  async refreshB(bb, key, lat, lon, S = this.src.B) {
+    const sc = this.scope; S.busy = true; const start = Date.now();
     try {
-      const { j } = await getJSON(url, OSKY, (r) => r && 'states' in r);
-      const d = fromOpenSky(j);
-      if (this.scope !== 'state') return;
-      this.merge(d.ac, Math.abs(d.now - Date.now()) < 120000 ? d.now : Date.now(), 'B'); S.okT = start;
-      Object.assign(S, { center: null, via: 'opensky', fails: 0, okAt: performance.now(), n: d.ac.length, regionKey: R.name });
+      let d;
+      if (bb) d = await osky(bb);
+      else { const rows = await this.worldRows(45000); if (S.mergedT === this.world.t) return; S.mergedT = this.world.t; d = { ac: rows, now: this.world.now }; }
+      if (this.scope !== sc) return;
+      this.merge(d.ac, Math.abs(d.now - Date.now()) < 120000 ? d.now : Date.now(), 'B'); this.sweep(bb ? { b: bb } : {}, start, 'B');
+      Object.assign(S, { center: { lat, lon }, key, via: 'OpenSky', fails: 0, okAt: performance.now(), n: d.ac.length });
     } catch (e) { S.fails++; S.err = String(e && e.message || e); } finally { S.busy = false; S.lastT = performance.now(); }
   }
-  // busca no mundo inteiro: por voo (callsign), matrícula, código hexadecimal ou tipo (A388, B748…)
-  async search(q) {
-    q = q.trim().toUpperCase().replace(/\s+/g, ''); if (!q) return [];
-    const urls = [];
-    if (/^[A-Z0-9]{2,4}$/.test(q) && TYPES[q]) urls.push(`${API}/type/${q}`);
-    if (/^[A-Z0-9]{3,8}$/.test(q)) urls.push(`${API}/callsign/${q}`);
-    if (/^[A-Z0-9-]{3,8}$/.test(q)) urls.push(`${API}/reg/${q}`);
-    if (/^[0-9A-F]{6}$/.test(q)) urls.push(`${API}/hex/${q.toLowerCase()}`);
-    const out = new Map(), now = Date.now();
-    for (const u of urls) {
-      try { const { j } = await getJSON(u, RELAYS); rememberTypes(j.ac); for (const a of j.ac) { const p = parse(a, now); if (p && !out.has(p.hex)) out.set(p.hex, this.map.get(p.hex) || p); } } catch (e) { /* tenta o próximo */ }
-      if (out.size) break;
-    }
-    return [...out.values()];
+  // fotografia do mundo inteiro (uma chamada à OpenSky, ~10 mil aviões); reaproveitada por até maxAge ms
+  async worldRows(maxAge = 90000) {
+    const W = this.world;
+    if (W.rows && Date.now() - W.t < maxAge) return W.rows;
+    if (!W.p) W.p = loadTypeDB().then(() => osky(null)).then((d) => { W.rows = d.ac; W.now = d.now; W.t = Date.now(); return d.ac; }).finally(() => { W.p = null; });
+    return W.p;
   }
-  async byTypes(codes) {
-    const out = [], now = Date.now();
-    for (const c of codes) { try { const { j } = await getJSON(`${API}/type/${c}`, RELAYS); rememberTypes(j.ac); for (const a of j.ac) { const p = parse(a, now); if (p) out.push(this.map.get(p.hex) || p); } } catch (e) { /* segue */ } }
-    return out;
+  // deixa a busca pronta (baixa a tabela de modelos e a fotografia do mundo, se estiver velha)
+  warm() { if (!this.on) return; loadTypeDB(); this.worldRows(180000).catch(() => {}); }
+  // Busca rápida: na hora, o que já está carregado; ao mesmo tempo, a fotografia do mundo inteiro (OpenSky + tabela de
+  // modelos) e o adsb.fi/adsb.lol pelo repassador. Cada resposta que chega já aparece (onUpdate); no máximo 14 s.
+  // q: voo (GLO1404 ou só GLO), matrícula, hex, modelo (A388) ou companhia; codes: lista de modelos (botões rápidos)
+  async find(q, codes, onUpdate) {
+    q = (q || '').trim().toUpperCase();
+    const out = new Map(), Qc = q.replace(/[\s-]+/g, '');
+    const heli = !!codes && codes.some((c) => /^heli/.test((TYPES[c] || {}).fam || ''));
+    const set = codes ? new Set(codes) : TYPES[Qc] ? new Set([Qc]) : null;
+    const text = (cs, reg, hex, t, name) => `${cs} ${reg} ${(hex || '').toUpperCase()} ${t} ${name} ${airlineOf(cs)}`.toUpperCase();
+    const okPlane = (p) => codes ? set.has(p.type) || (heli && /^heli/.test(p.fam)) : !!q && (text(p.cs, p.reg, p.hex, p.type, p.desc).includes(q) || (Qc.length >= 3 && (p.cs + (p.reg || '').replace(/-/g, '') + p.type).includes(Qc)));
+    const okRow = (a) => {
+      const t = a.t || typeOf(a.hex), cs = (a.flight || '').trim();
+      if (codes) return set.has(t) || (heli && a.category === 'A7');
+      return text(cs, a.r || '', a.hex, t, (TYPES[t] || {}).name || '').includes(q) || (Qc.length >= 3 && (cs + (a.r || '').replace(/-/g, '') + t).includes(Qc));
+    };
+    const add = (p) => { if (p && p.hex && !out.has(p.hex)) out.set(p.hex, this.map.get(p.hex) || p); };
+    let emit = () => onUpdate?.([...out.values()], '');
+    if (!codes && q.length < 2) return [];
+    for (const p of this.map.values()) if (okPlane(p)) add(p);
+    emit();
+    // sem a fotografia do mundo (a OpenSky costuma não deixar o navegador ler), procura em volta dos maiores aeroportos,
+    // 3 de cada vez (modelos grandes: primeiro os internacionais; o resto: primeiro os mais perto) e para com 40 achados
+    let stop = false, hubsDone = 0, hubsN = 0, okN = 0, errN = 0;
+    const scanHubs = async () => {
+      const me = this.me || { lat: 0, lon: 0 }, big = set && [...set].some((c) => BIG.has((TYPES[c] || {}).fam));
+      const near = HUBS.slice().sort((a, b) => kmTo(me.lat, me.lon, a[0], a[1]) - kmTo(me.lat, me.lon, b[0], b[1]));
+      // texto (voo, companhia): intercala os mais perto com os internacionais (GLO acha perto; BAW e UAE, em Londres e Dubai)
+      const home = HOME[(/^[A-Z]{3}/.exec(Qc) || [''])[0]] || [];
+      const order = big ? INTL.map((i) => HUBS[i]) : [...home, near[0], HUBS[INTL[0]], HUBS[INTL[1]], near[1], HUBS[INTL[2]], HUBS[INTL[3]], near[2], ...INTL.slice(4).map((i) => HUBS[i]), ...near.slice(3, 5)];
+      // os aeroportos que o alcance Mundo carregou há menos de 3 min já estão na memória (e já entraram na busca acima)
+      const q = [...new Set(order)].filter((h) => !(Date.now() - (this.hubT.get(h) || 0) < 180000)).slice(0, 12); hubsN = q.length;
+      const fresh = (h) => Date.now() - (this.hubC.get(h)?.t || 0) < 120000; q.sort((a, b) => fresh(b) - fresh(a)); // os guardados primeiro
+      const worker = async () => {
+        while (q.length && !stop && out.size < 40) {
+          const h = q.shift(), [la, lo] = h, c = this.hubC.get(h);
+          try {
+            // a resposta de cada aeroporto fica guardada 2 min: a busca seguinte (BAW, depois VIR) sai na hora
+            const d = c && Date.now() - c.t < 120000 ? c.d : await ads('point', la, lo, 150);
+            if (d !== c?.d) { this.hubC.set(h, { t: Date.now(), d }); rememberTypes(d.ac); }
+            okN++; for (const a of d.ac) if (okRow(a)) add(parse(a, d.now));
+          } catch (e) { errN++; }
+          hubsDone++; emit();
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+    };
+    // a fotografia do mundo e, se ela falhar ou demorar mais de 4 s, a varredura dos aeroportos (uma vez só)
+    let scan = null; const hubs = () => scan || (scan = codes || !/^[0-9A-F]{6}$/.test(Qc) ? scanHubs() : Promise.resolve());
+    let gotWorld = false;
+    const world = this.worldRows(180000).then((rows) => { gotWorld = true; okN++; const now = this.world.now; for (const a of rows) if (okRow(a)) add(parse(a, now)); }, () => hubs());
+    const jobs = [world, new Promise((r) => setTimeout(r, 4000)).then(() => (gotWorld ? null : hubs()))];
+    const remote = (kind, v) => jobs.push(ads(kind, v).then((d) => { okN++; rememberTypes(d.ac); for (const a of d.ac) if (!codes || okRow(a)) add(parse(a, d.now)); }, (e) => { errN++; throw e; }));
+    if (!codes) {
+      if (/^[A-Z0-9]{3,8}$/.test(Qc)) remote('callsign', Qc);
+      if (/^[A-Z0-9]{2,6}-?[A-Z0-9]{1,5}$/.test(q) && /\d|-/.test(q)) remote('reg', q);
+      if (/^[0-9A-F]{6}$/.test(Qc)) remote('hex', Qc.toLowerCase());
+    }
+    if (set) for (const c of [...set].slice(0, 2)) remote('type', c);
+    emit = () => onUpdate?.([...out.values()], hubsN ? `procurando em volta dos maiores aeroportos (${hubsDone} de ${hubsN})` : '');
+    for (const j of jobs) j.then(emit, () => {});
+    await Promise.race([Promise.allSettled(jobs), new Promise((r) => setTimeout(r, 40000))]);
+    stop = true; this.lastFind = { ok: okN, err: errN };
+    return [...out.values()];
   }
   // posição na cena: igual ao relevo (até 20 km plano; depois, rumo e distância de verdade na esfera) e curvatura da Terra
   place(lat, lon, h, C, camLat, camLon, out) {
@@ -1032,38 +1235,55 @@ export class Planes {
     if (!this.on) return;
     const pnow = performance.now();
     if (this.time - (this.gcT || 0) > 2) { this.gcT = this.time; this.expire(now); }
-    // baixa os aviões perto de onde o jogador está (a cada 15–20 s, ou já se ele foi para longe)
-    let okAt = 0, fails = 0, vias = [];
-    // estado inteiro: descobre o estado (e troca quando o jogador vai para outro)
-    const wantState = this.scope === 'state';
-    if (wantState && active && camAlt < 80000 && !this.regionBusy && pnow - this.regionT > (this.regionFail ? 20000 : 5000) && (!this.region || !inRegion(this.region, camLat, camLon))) this.loadRegion(camLat, camLon);
-    const R = wantState && this.region && inRegion(this.region, camLat, camLon) ? this.region : null;
-    for (const k of ['A', 'B']) {
-      const S = this.src[k];
-      const moved = R ? (S.regionKey === R.name ? 0 : 1e9) : S.center ? Math.hypot(camLat - S.center.lat, (camLon - S.center.lon) * Math.cos(camLat * DEG)) * 111 : 1e9;
-      // depois de uma falha tenta de novo logo (o repassador falha à toa e acerta na seguinte); espera no máximo 45 s
-      const every = R ? 30000 : S.every, wait = S.fails ? Math.min(every * (1 + (S.fails - 1) * 0.5), 45000) : every;
-      if (active && !S.busy && camAlt < 80000 && (pnow - S.lastT > wait || (moved > 45 && pnow - S.lastT > 4000))) {
-        if (R) k === 'A' ? this.refreshStateA(R) : this.refreshStateB(R);
-        else k === 'A' ? this.refreshA(camLat, camLon) : this.refreshB(camLat, camLon);
-      }
-      if (S.okAt > okAt) okAt = S.okAt;
-      if (S.okAt && pnow - S.okAt < 90000) vias.push(k === 'A' ? 'adsb.lol' : 'OpenSky'); else if (S.fails) fails++;
+    if (active && !this.dbAsked) { this.dbAsked = true; loadTypeDB(); }
+    this.me = { lat: camLat, lon: camLon };
+    const sc = this.scope, needR = sc === 'state' || sc === 'country', wide = sc === 'country' || sc === 'world';
+    const altOK = camAlt < 80000 || wide; // país e mundo continuam atualizando lá do alto (para o mapa)
+    // estado/país: descobre o contorno (e troca quando o jogador vai para outro)
+    if (needR && active && altOK && !this.regionBusy && pnow - this.regionT > (this.regionFail ? 20000 : 5000) && (!this.region || !inRegion(this.region, camLat, camLon))) this.loadRegion(camLat, camLon);
+    const R = needR && this.region && inRegion(this.region, camLat, camLon) ? this.region : null;
+    const { A, W, B, L } = this.src;
+    if (active && altOK && (!needR || R)) {
+      const movedKm = (S) => (S.center ? kmTo(camLat, camLon, S.center.lat, S.center.lon) : 1e9);
+      // depois de uma falha tenta de novo logo (o repassador falha à toa e acerta na seguinte); espera no máximo 60 s
+      const due = (S, every) => !S.busy && pnow - S.lastT > (S.fails ? Math.min(every * (1 + (S.fails - 1) * 0.5), 60000) : every);
+      // 1) ADS-B em volta do jogador (a cada 15–20 s, ou já se ele foi para longe)
+      if (camAlt < 80000 && !A.busy && (due(A, sc === 'near' ? 15000 : 20000) || (movedKm(A) > 45 && pnow - A.lastT > 4000))) this.refreshA(camLat, camLon);
+      // 2) ADS-B no resto do estado/país (no mundo, só se a OpenSky não estiver respondendo)
+      if ((sc === 'state' || sc === 'country') && (due(W, sc === 'state' ? 40000 : 30000) || (W.key !== R.name && !W.busy && pnow - W.lastT > 4000))) this.refreshW(R, camLat, camLon);
+      if (sc === 'world' && (B.fails >= 1 || OS.bad > pnow) && due(W, 30000)) this.refreshW(null, camLat, camLon);
+      // 3) OpenSky: intervalo conforme o custo da caixa (para a cota diária durar): perto 24 s, estado 30–72 s, país e mundo ~90 s
+      const bb = sc === 'near' ? nearBox(camLat, camLon) : sc === 'world' ? null : R.bbox, key = sc === 'near' ? 'near' : sc === 'world' ? 'world' : R.name;
+      const every = sc === 'near' ? 24000 : sc === 'world' ? 90000 : Math.max(30000, oskyCost(bb) * 24000);
+      if (due(B, every) || (!B.busy && pnow - B.lastT > 4000 && (B.key !== key || (sc === 'near' && movedKm(B) > 45)))) this.refreshB(bb, key, camLat, camLon);
+      // 4) alcance grande e o ADS-B perto não responde: a caixa pequena da OpenSky em volta do jogador, a cada 45 s
+      else if (sc !== 'near' && camAlt < 80000 && A.fails >= 2 && (due(L, 45000) || (!L.busy && movedKm(L) > 45 && pnow - L.lastT > 4000))) this.refreshB(nearBox(camLat, camLon), 'near', camLat, camLon, L);
     }
+    let okAt = 0, fails = 0; const vias = new Set();
+    for (const S of [A, W, B, L]) { if (S.okAt > okAt) okAt = S.okAt; if (S.okAt && pnow - S.okAt < 120000) vias.add(S.via); else if (S.fails) fails++; }
     const n = this.map.size, age = okAt ? Math.round((pnow - okAt) / 1000) : null;
+    const where = sc === 'world' && !(B.okAt && pnow - B.okAt < 240000) && W.okAt ? `em volta dos maiores aeroportos (o mundo inteiro de uma vez vem da OpenSky, mas ${OS.why ? OS.why.replace(/^a OpenSky /, 'ela ') : 'ela não respondeu'})`
+      : R ? `${SCOPE_NAME[sc]} (${R.name})` : SCOPE_NAME[sc];
+    const regWord = sc === 'country' ? 'do país' : 'do estado';
     this.status = !active ? 'Aviões ao vivo: comece a jogar para ver os voos perto de você'
-      : camAlt >= 80000 ? 'Aviões ao vivo: alto demais (os aviões aparecem abaixo de 80 km)'
-      : wantState && !R ? (this.regionFail ? 'Não foi possível descobrir o estado agora · tentando de novo…' : 'Procurando o contorno do estado…')
-      : okAt && R ? `${n} aviões no estado inteiro (${R.name}) · atualizado há ${age} s · dados: ${vias.join(' + ') || '—'}`
-      : okAt ? `${n} aviões em até 220 km · atualizado há ${age} s · dados: ${vias.join(' + ') || '—'}`
-      : fails >= 2 ? 'Não foi possível baixar os voos agora · tentando de novo…' : 'Baixando os voos perto de você…';
-    // estados e distâncias
-    const list = this.list; list.length = 0;
+      : !altOK ? 'Aviões ao vivo: alto demais (os aviões aparecem abaixo de 80 km; no alcance País ou Mundo o mapa continua atualizando)'
+      : needR && !R ? (this.regionFail ? `Não foi possível descobrir o contorno ${regWord} agora · tentando de novo…` : `Procurando o contorno ${regWord}…`)
+      : okAt ? `${NUMF.format(n)} aviões ${where} · atualizado há ${age} s · dados: ${[...vias].join(' + ') || '—'}`
+      : fails >= 2 ? `Não foi possível baixar os voos agora${OS.why ? ' (' + OS.why + ')' : ''} · tentando de novo…` : sc === 'world' ? 'Baixando os voos do mundo inteiro…' : 'Baixando os voos…';
     this.fN++;
-    if (this.purgeFar) { this.purgeFar = false; for (const [h, p] of this.map) if (h !== this.sel && h !== this.pin && p.dh > 240000) this.map.delete(h); } // voltou para "perto de mim"
-    for (const p of this.map.values()) {
-      // longe (o estado inteiro pode ter centenas de aviões): a posição é atualizada só a cada 8 quadros
-      if (p.s && p.dh > 250000 && p.hex !== this.sel && p.hex !== this.pin && ((this.fN + (p.k ??= (Math.random() * 8) | 0)) & 7)) { list.push(p); continue; }
+    if (this.purgeFar) { this.purgeFar = false; for (const [h, p] of this.map) if (h !== this.sel && h !== this.pin && kmTo(camLat, camLon, p.lat, p.lon) > 240) this.map.delete(h); this.dirty = true; } // voltou para "perto de mim"
+    // A lista toda (para o mapa e a aba Voos) é refeita e ordenada pela distância de vez em quando (com milhares de
+    // aviões, no máximo uma vez por segundo); nessa hora separa os "quentes" (até 300 km, o escolhido e o acompanhado),
+    // que são atualizados a cada quadro. Os de longe (no país ou no mundo podem ser milhares) vão em rodízio, ~1/40 da
+    // lista por quadro, sem percorrer a lista inteira todo quadro.
+    let list = this.list, hot = this.hot || (this.hot = []);
+    const N = this.map.size, since = this.time - (this.sortT || 0);
+    if ((this.dirty && since > (N > 2000 ? 1 : N > 300 ? 0.5 : 0)) || since > (N > 2000 ? 1.5 : 0.5)) {
+      this.dirty = false; this.sortT = this.time; list = this.list = [...this.map.values()]; hot = this.hot = [];
+      for (const p of list) { p.km = kmTo(camLat, camLon, p.lat, p.lon); if (p.km < 300 || p.hex === this.sel || p.hex === this.pin) hot.push(p); }
+      list.sort((a, b) => a.km - b.km);
+    }
+    const upd = (p) => {
       const s = this.display(p, now); p.s = s;
       const aoff = altOffset(s.lat, s.lon);
       let y = s.alt != null ? s.alt + aoff : null;
@@ -1072,8 +1292,8 @@ export class Planes {
       // perto: confere o chão (avião no chão fica sobre ele; voando baixo não atravessa o morro)
       if (dh < 25000 && (p.gT == null || this.time - p.gT > 0.7)) { p.gT = this.time; const g = this.terrain.heightAt(L.x, L.z); p.gh = g.ok ? g.h : null; }
       if (dh >= 25000) p.gh = null;
-      const M = this.fam(p.fam).M;
-      const gY = p.gh != null ? p.gh + M.ground * (p.ti.H / M.ref.H) : null; // altura do avião com as rodas no chão
+      let gY = null; // altura do avião com as rodas no chão (o modelo da família só é montado quando o avião está perto)
+      if (p.gh != null) { const M = this.fam(p.fam).M; gY = p.gh + M.ground * (p.ti.H / M.ref.H); }
       if (p.gh != null) { p.landAlt = p.gh - aoff; p.landAt = now; } else if (p.landAt && now - p.landAt > 120000) p.landAlt = null;
       if (s.ground || y == null) y = gY;
       else if (gY != null) y = Math.max(y, gY);
@@ -1090,15 +1310,23 @@ export class Planes {
       else if (p.agl != null && p.agl > 8) p.wasAir = true;
       p.y = y; p.gearDown = s.ground || (y != null && (p.gh != null ? y - p.gh < 900 : s.alt < 700) && s.vr <= 1);
       p.d = y == null ? 1e12 : Math.hypot(dh, y - camAlt);
-      list.push(p);
+    };
+    for (const p of hot) upd(p);
+    const nl = list.length;
+    if (nl > hot.length) {
+      const budget = Math.min(nl, Math.max(120, Math.ceil(nl / 40))); let c = (this.cur || 0) % nl;
+      for (let k = 0; k < budget; k++) { const p = list[c]; c = c + 1 === nl ? 0 : c + 1; if (!(p.km < 300 || p.hex === this.sel || p.hex === this.pin)) upd(p); }
+      this.cur = c;
     }
-    list.sort((a, b) => a.d - b.d);
+    const near = this.near; near.length = 0;
+    for (const p of hot) if (p.d < 232000) near.push(p);
+    near.sort((a, b) => a.d - b.d);
     // instâncias
     for (const F of this.famList) F.n = 0;
     const P = this.pts.attributes.position.array, Cc = this.pts.attributes.color.array; let np = 0, nt = 0;
     const day = 1 - night, blink = (this.time % 1.1) < 0.07, beacon = (this.time % 1.3) < 0.12;
     const pushPt = (v, r, g, b) => { if (np >= this.NP) return; P[np * 3] = v.x; P[np * 3 + 1] = v.y; P[np * 3 + 2] = v.z; Cc[np * 3] = r; Cc[np * 3 + 1] = g; Cc[np * 3 + 2] = b; np++; };
-    for (const p of list) {
+    for (const p of near) {
       if (p.y == null || p.d > 230000) continue;
       const s = p.s, F = this.fam(p.fam), M = F.M, ti = p.ti;
       this.place(s.lat, s.lon, p.y, C, camLat, camLon, tmpP);
@@ -1156,7 +1384,7 @@ export class Planes {
   labels(camAlt) {
     if (!this.labelEl) return;
     const cam = this.camera, W = innerWidth, Hh = innerHeight, chosen = [];
-    for (const p of this.list) {
+    for (const p of this.near) {
       if (chosen.length >= this.pool.length) break;
       if (!p.pos || p.y == null) continue;
       const isSel = p.hex === this.sel;

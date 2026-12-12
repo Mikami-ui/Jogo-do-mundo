@@ -70,32 +70,45 @@ export async function reverseGeocode(lat, lon, zoom = 10) {
   const parts = [local && city !== name ? city : null, !local && a.county !== name ? a.county : null, a.state !== name ? a.state : null, a.country !== name ? a.country : null].filter(Boolean);
   return { name, sub: parts.join(' · ') };
 }
-// estado (ou província/região) onde fica um ponto: nome, caixa e contorno simplificado (para a opção de ver os aviões
-// do estado inteiro). Guarda no aparelho por 30 dias: o contorno de um estado não muda.
-export async function regionOf(lat, lon) {
+// estado (ou província/região) — ou o país, com lvl = 'country' — onde fica um ponto: nome, caixa e contorno
+// simplificado (para as opções de ver os aviões do estado ou do país inteiro). Guarda no aparelho por 30 dias: o
+// contorno de um estado não muda.
+export async function regionOf(lat, lon, lvl = 'state') {
   let cache = {};
   try { cache = JSON.parse(localStorage.getItem('jdm-regions') || '{}') || {}; } catch (e) { /* sem cache */ }
-  for (const r of Object.values(cache)) if (Date.now() - r.t < 2.6e9 && inRegion(r, lat, lon)) return r;
-  const d = await nominatim(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=5&polygon_geojson=1&polygon_threshold=0.01&accept-language=pt-BR`);
+  for (const r of Object.values(cache)) if ((r.lvl || 'state') === lvl && Date.now() - r.t < 2.6e9 && inRegion(r, lat, lon)) return r;
+  const C = lvl === 'country';
+  const d = await nominatim(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=${C ? 3 : 5}&polygon_geojson=1&polygon_threshold=${C ? 0.04 : 0.01}&accept-language=pt-BR`);
   if (!d || d.error || !d.boundingbox) return null;
   const a = d.address || {}, g = d.geojson || {};
   const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-  // só os contornos de fora (sem os buracos), com no máximo ~400 pontos cada, arredondados a 0,01° (~1 km)
-  const rings = polys.map((P) => { const R = P[0], step = Math.max(1, Math.ceil(R.length / 400)); return R.filter((_, i) => i % step === 0).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]); }).filter((R) => R.length > 3);
+  // só os contornos de fora (sem os buracos), com no máximo ~400 pontos cada, arredondados a 0,01° (~1 km); num país
+  // cheio de ilhas, só os 40 maiores (para a conta de "está dentro?" continuar rápida com milhares de aviões)
+  let rings = polys.map((P) => { const R = P[0], step = Math.max(1, Math.ceil(R.length / 400)); return R.filter((_, i) => i % step === 0).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]); }).filter((R) => R.length > 3);
+  if (rings.length > 40) { const size = (R) => { let s = 90, n = -90, w = 180, e = -180; for (const [x, y] of R) { s = Math.min(s, y); n = Math.max(n, y); w = Math.min(w, x); e = Math.max(e, x); } return (n - s) * (e - w); }; rings = rings.map((R) => [size(R), R]).sort((x, y) => y[0] - x[0]).slice(0, 40).map((x) => x[1]); }
   const [s, n, w, e] = d.boundingbox.map(Number);
-  const r = { name: a.state || a.province || a.region || d.name || a.country || 'região', country: a.country || '', bbox: [s, n, w, e], rings, t: Date.now() };
+  const name = C ? a.country || d.name || 'país' : a.state || a.province || a.region || d.name || a.country || 'região';
+  const r = { name, lvl, country: a.country || '', bbox: [s, n, w, e], rings, t: Date.now() };
   if (rings.length && !inRegion(r, lat, lon)) r.rings = []; // contorno estranho: fica só a caixa
-  try { cache[r.name + '|' + r.country] = r; const keys = Object.keys(cache); if (keys.length > 12) delete cache[keys[0]]; localStorage.setItem('jdm-regions', JSON.stringify(cache)); } catch (e) { /* cheio */ }
+  try { cache[lvl + '|' + r.name + '|' + r.country] = r; const keys = Object.keys(cache); if (keys.length > 12) delete cache[keys[0]]; localStorage.setItem('jdm-regions', JSON.stringify(cache)); } catch (e) { /* cheio */ }
   return r;
 }
-// ponto dentro do estado: dentro da caixa e (se há contorno) dentro de algum dos contornos (regra par-ímpar)
+// ponto dentro do estado/país: dentro da caixa e (se há contorno) dentro de algum dos contornos (regra par-ímpar); cada
+// contorno tem a sua caixa, conferida antes (rápido mesmo com muitos contornos)
+const RB = new WeakMap();
 export function inRegion(r, lat, lon) {
   const [s, n, w, e] = r.bbox; if (lat < s || lat > n || lon < w || lon > e) return false;
   if (!r.rings || !r.rings.length) return true;
+  let bb = RB.get(r);
+  if (!bb) { bb = r.rings.map((R) => { let s = 90, n = -90, w = 180, e = -180; for (const [x, y] of R) { s = Math.min(s, y); n = Math.max(n, y); w = Math.min(w, x); e = Math.max(e, x); } return [s, n, w, e]; }); RB.set(r, bb); }
   let inside = false;
-  for (const R of r.rings) for (let i = 0, j = R.length - 1; i < R.length; j = i++) {
-    const [xi, yi] = R[i], [xj, yj] = R[j];
-    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+  for (let k = 0; k < r.rings.length; k++) {
+    const B = bb[k]; if (lat < B[0] || lat > B[1] || lon < B[2] || lon > B[3]) continue;
+    const R = r.rings[k];
+    for (let i = 0, j = R.length - 1; i < R.length; j = i++) {
+      const [xi, yi] = R[i], [xj, yj] = R[j];
+      if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+    }
   }
   return inside;
 }

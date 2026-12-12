@@ -316,6 +316,9 @@ kbd { font: 600 12px Inter; border: 1px solid var(--line); border-bottom-width: 
 .fl-on { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-weight: 600; }
 .fl-status { margin: 4px 0 10px; min-height: 1.2em; }
 .fl-scope { margin: 8px 0 2px; }
+.wmap-fl { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 8px 0 0; font-size: 12.5px; color: var(--dim); }
+.wmap-fl .fl-scope { margin: 0; }
+.fl-sep { font-size: 11.5px; letter-spacing: .04em; color: var(--dim); margin: 8px 2px 0; }
 .pchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
 .pchips button { background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; color: var(--ink); font-size: 12.5px; font-weight: 600; transition: border-color .2s, background .2s, transform .2s var(--ease); }
 .pchips button:hover { border-color: rgba(var(--acc-rgb), .6); }

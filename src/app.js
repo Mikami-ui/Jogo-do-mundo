@@ -190,7 +190,7 @@ const PLACES = [
 ];
 
 // ---------------- ajustes ----------------
-const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', planes: true, char: 'm', full: true, boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
+const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', planes: true, char: 'm', full: true, boost: 1, bld: true, dist: '1', lbl: true, snd: true, inv: false, blur: true, sens: 1 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jdm-settings') || '{}') }; } catch (e) { /* sem storage */ }
 const saveS = () => { try { localStorage.setItem('jdm-settings', JSON.stringify(S)); } catch (e) { /* ok */ } };
@@ -278,7 +278,9 @@ world.onCellBuilt = (c, ax, az, size) => terrain.refreshTrees(ax, az, size); // 
 function applyQuality() {
   terrain.setQuality(Q);
   world.setQuality(Q);
-  world.radius = 1; world.bDist = { baixa: 200, media: 380, alta: 650 }[Q]; world.pDist = { baixa: 110, media: 190, alta: 300 }[Q]; // distâncias medidas até a borda do quarteirão
+  // distância de desenho escolhida pelo jogador (Padrão = 1, a de sempre): casas, prédios, objetos e árvores
+  const dk = clamp(+S.dist || 1, 0.5, 2);
+  world.radius = 1; world.bDist = { baixa: 200, media: 380, alta: 650 }[Q] * dk; world.pDist = { baixa: 110, media: 190, alta: 300 }[Q] * dk; // distâncias medidas até a borda do quarteirão
   const sh = SHADOW[Q];
   renderer.shadowMap.enabled = !!sh; sunLight.castShadow = !!sh;
   if (sh) {
@@ -289,7 +291,9 @@ function applyQuality() {
     G.uShadowTexel.value = 1 / sh.size;
   } else { G.uShadowOn.value = 0; G.uShadowMap.value = null; }
   terrain.shadowRange = sh ? sh.range : 0;
-  trees.setQuality(Q, !!sh); terrain.treeDist = trees.farR;
+  trees.setQuality(Q, !!sh);
+  if (dk !== 1) { trees.farR = Math.round(trees.farR * dk); trees.U.uFarR.value = trees.farR; trees.nearR = Math.round(trees.nearR * Math.min(dk, 1.4)); }
+  terrain.treeDist = trees.farR;
   scene.traverse((o) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
   post.mat.uniforms.uSamples.value = Q === 'baixa' ? 1 : Q === 'media' ? 6 : 10;
   resize();
@@ -694,6 +698,7 @@ function seg(id, key, onChange) {
 seg('set-ts', 'ts');
 seg('set-season', 'season');
 seg('set-weather', 'weather', () => applyWeather());
+seg('set-dist', 'dist', () => applyQuality());
 seg('set-quality', 'quality', (v) => { try { localStorage.removeItem('jdm-safe'); } catch (e) { /* ok */ } Q = v === 'auto' ? (isTouch ? 'media' : 'alta') : v; applyQuality(); });
 seg('set-img', 'img', (v) => { terrain.setImagery(v); globe.loadTextures(v); updateCredits(); });
 seg('set-chao', 'chao', (v) => { G.uFlat.value = v === 'foto' ? 0 : 1; }); // chão de perto: cores lisas por tipo ou a foto
@@ -867,6 +872,8 @@ wmap.marks = () => {
   if (playing) out.push({ type: 'me', lat: ll.lat, lon: ll.lon, hd: player.yaw });
   return out;
 };
+// trocou o alcance com o mapa aberto: aproxima ou afasta para mostrar a área toda
+function wmapZoomFor(v) { if ($('tab-mapa').classList.contains('hidden')) return; const ll = here(); wmap.center(ll.lat, ll.lon, { near: 7, state: 5.5, country: 4, world: 1.6 }[v]); }
 $('wmap-in').onclick = () => wmap.zoomBy(1); $('wmap-out').onclick = () => wmap.zoomBy(-1);
 $('wmap-me').onclick = () => { const ll = here(); wmap.center(ll.lat, ll.lon); };
 $('wmap-go').onclick = () => { if (pickPlane) { flyToPlane(pickPlane); pickPlane = null; return; } if (!pick) return; const L = landmarkNear(pick.lat, pick.lon); go(L ? viewOf(L.name, L.lat, L.lon, landmarks.view(L)) : { n: pick.name, lat: pick.lat, lon: pick.lon, alt: null, hd: Math.round(player.yaw / DEG) }); }; // monumento escolhido no mapa: chega na frente dele
@@ -894,14 +901,14 @@ function renderChallenges() {
 $('ch-rings').onclick = () => { if (playing) { game.startRings(); toggleMenu(false); } };
 $('ch-stop').onclick = () => { game.stop(); renderChallenges(); };
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.tab === 'mapa') requestAnimationFrame(() => { const ll = here(); wmap.center(ll.lat, ll.lon, wmap.zoom < 4 ? 8 : wmap.zoom); });
+  if (b.dataset.tab === 'mapa') requestAnimationFrame(() => { const ll = here(), sc = planes.scope; wmap.center(ll.lat, ll.lon, sc === 'world' || sc === 'country' ? Math.min(wmap.zoom, sc === 'world' ? 1.6 : 4) : wmap.zoom < 4 ? 8 : wmap.zoom); });
   if (b.dataset.tab === 'desafios') renderChallenges();
   if (b.dataset.tab === 'lugares') renderFavs();
-  if (b.dataset.tab === 'voos') renderFlights();
+  if (b.dataset.tab === 'voos') { renderFlights(); planes.warm(); }
 }));
 renderFavs();
 // ---------------- voos ao vivo ----------------
-let flT = 0, flSearch = null;
+let flT = 0, wmT = 0, flSearch = null;
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PLANE_SVG = '<svg viewBox="0 0 24 24"><path d="M12 1.8c.8 0 1.3.9 1.3 2.1v5.3l7.9 4.7v2.1l-7.9-2.4v4.7l2.3 1.7v1.6L12 20.6l-3.6 1v-1.6l2.3-1.7v-4.7l-7.9 2.4v-2.1l7.9-4.7V3.9c0-1.2.5-2.1 1.3-2.1z" fill="currentColor"/></svg>';
 function flDist(q) { // distância do jogador até o avião (km, na esfera)
@@ -921,40 +928,64 @@ function flRow(q) {
 function renderFlights() {
   $('fl-status').textContent = planes.status;
   $('fl-on').checked = planes.on;
-  const st = planes.scope === 'state' && planes.region;
-  $('fl-lbl').textContent = st ? `No estado: ${planes.region.name}` : 'Perto de você';
-  const el = $('fl-list'), near = planes.on ? planes.list.filter((q) => q.s).slice(0, st ? 60 : 30) : [];
-  $('fl-n').textContent = near.length ? `(${planes.list.length})` : '';
+  const sc = planes.scope, R = (sc === 'state' || sc === 'country') && planes.region;
+  $('fl-lbl').textContent = R ? `${sc === 'country' ? 'No país' : 'No estado'}: ${R.name} · os mais perto primeiro` : sc === 'world' ? 'No mundo inteiro · os mais perto primeiro' : 'Perto de você';
+  const el = $('fl-list'), near = planes.on ? planes.list.filter((q) => q.s).slice(0, sc === 'near' ? 30 : 60) : [];
+  $('fl-n').textContent = near.length ? `(${NUM.format(planes.list.length)})` : '';
   el.innerHTML = '';
   if (!planes.on) el.innerHTML = '<button disabled class="fl">Aviões ao vivo desligados.</button>';
   else if (!near.length) el.innerHTML = `<button disabled class="fl">${playing ? 'Nenhum avião por perto ainda — os dados chegam em alguns segundos.' : 'Comece a jogar para ver os voos perto de você.'}</button>`;
   for (const q of near) el.appendChild(flRow(q));
-  if (flSearch) { const r = $('fl-results'); r.innerHTML = ''; if (flSearch.msg) r.innerHTML = `<button disabled class="fl">${esc(flSearch.msg)}</button>`; for (const q of flSearch.list) r.appendChild(flRow(q)); }
-}
-async function flightSearch(q, codes) {
-  const id = {}; flSearch = { list: [], msg: 'Buscando no mundo inteiro…', id }; renderFlights();
-  let list = [];
-  if (codes) list = await planes.byTypes(codes);
-  else {
-    const Q = q.trim().toUpperCase(); if (!Q) { flSearch = null; $('fl-results').innerHTML = ''; return; }
-    const local = planes.list.filter((p) => (p.cs + ' ' + p.reg + ' ' + p.type + ' ' + p.desc + ' ' + airlineOf(p.cs)).toUpperCase().includes(Q));
-    flSearch.list = local.slice(0, 15); renderFlights();
-    list = local.concat((await planes.search(Q)).filter((p) => !local.includes(p)));
+  if (flSearch) {
+    const r = $('fl-results'); r.innerHTML = '';
+    if (flSearch.msg) r.innerHTML = `<button disabled class="fl">${esc(flSearch.msg)}</button>`;
+    for (const q of flSearch.list) r.appendChild(flRow(q));
+    if (flSearch.out?.length) { const h = document.createElement('div'); h.className = 'fl-sep'; h.textContent = `Fora do alcance escolhido (${SCOPE_LBL[planes.scope]}):`; r.appendChild(h); for (const q of flSearch.out) r.appendChild(flRow(q)); }
   }
-  if (flSearch?.id !== id) return; // outra busca começou
-  list.sort((a, b) => (a.ground - b.ground) || (flDist(a) - flDist(b)));
-  flSearch = { list: list.slice(0, 20), msg: list.length ? '' : 'Nenhum voo encontrado agora (o voo precisa estar transmitindo ADS-B).', id };
-  renderFlights();
+}
+const SCOPE_LBL = { near: 'perto de você', state: 'no estado', country: 'no país', world: 'no mundo' };
+// busca: na hora, o que já está carregado; depois, conforme as fontes respondem (fotografia do mundo inteiro, adsb.fi,
+// adsb.lol), a lista vai se completando. Primeiro o que está dentro do alcance escolhido (perto, estado, país, mundo);
+// o resto aparece embaixo, separado.
+let lastSearch = null;
+async function flightSearch(q, codes) {
+  const Q = (q || '').trim().toUpperCase();
+  if (!codes && !Q) { flSearch = null; lastSearch = null; $('fl-results').innerHTML = ''; return; }
+  lastSearch = [q, codes];
+  const id = {}, t0 = performance.now(), where = SCOPE_LBL[planes.scope];
+  flSearch = { list: [], out: [], msg: `Buscando ${where}…`, id }; renderFlights();
+  const show = (all, done, note = '') => {
+    if (flSearch?.id !== id) return; // outra busca começou
+    const key = (a) => (a.ground - (planes.sel === a.hex ? 9 : 0)) * 1e6 + flDist(a);
+    const ins = [], out = [];
+    for (const p of all) (planes.inScope(p) ? ins : out).push(p);
+    ins.sort((a, b) => key(a) - key(b)); out.sort((a, b) => key(a) - key(b));
+    const secs = ((performance.now() - t0) / 1000).toFixed(1).replace('.', ',');
+    const msg = !done ? (ins.length ? '' : `Buscando ${where}${note ? ' · ' + note : ''}…`)
+      : ins.length ? '' : out.length ? `Nenhum ${where} agora.` : planes.lastFind && !planes.lastFind.ok && planes.lastFind.err ? 'Os servidores de voos não responderam agora · tente de novo em alguns segundos.' : 'Nenhum voo encontrado agora (o voo precisa estar transmitindo ADS-B).';
+    flSearch = { list: ins.slice(0, 30), out: out.slice(0, ins.length ? 10 : 20), msg, id, info: `${ins.length + out.length} em ${secs} s` };
+    renderFlights();
+  };
+  const all = await planes.find(Q, codes, (l, note) => show(l, false, note));
+  show(all, true);
 }
 $('fl-go').onclick = () => flightSearch($('fl-q').value);
 $('fl-q').onkeydown = (e) => { if (e.key === 'Enter') flightSearch(e.target.value); };
 document.querySelectorAll('#tab-voos .fl-quick button').forEach((b) => (b.onclick = () => { sound.init(); sound.uiTap(); flightSearch('', b.dataset.types.split(',')); }));
 const setPlanesOn = (v) => { S.planes = v; saveS(); planes.setOn(v); $('fl-on').checked = v; $('set-planes').checked = v; if (!v) follow = null; renderFlights(); };
 $('fl-on').onchange = (e) => setPlanesOn(e.target.checked);
-// alcance dos voos: perto de quem joga (220 km) ou todos do estado onde está
-if (S.flScope !== 'state') S.flScope = 'near';
+// alcance dos voos (lista, mapa e busca): perto de quem joga (220 km), o estado, o país ou o mundo inteiro; a escolha é
+// a mesma na aba Voos e no Mapa
+if (!['near', 'state', 'country', 'world'].includes(S.flScope)) S.flScope = 'near';
 planes.setScope(S.flScope);
-seg('fl-scope', 'flScope', (v) => { sound.uiTap?.(); planes.setScope(v); renderFlights(); });
+const setScope = (v) => {
+  sound.uiTap?.(); planes.setScope(v);
+  for (const id of ['fl-scope', 'wmap-scope']) $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === v));
+  if (flSearch && lastSearch) flightSearch(...lastSearch); // refaz a busca no alcance novo
+  renderFlights(); wmapZoomFor(v);
+};
+seg('fl-scope', 'flScope', setScope); seg('wmap-scope', 'flScope', setScope);
+$('fl-q').addEventListener('focus', () => planes.warm());
 $('set-planes').checked = planes.on; $('set-planes').onchange = (e) => setPlanesOn(e.target.checked);
 // ir até um avião: em voo, chega atrás e ao lado dele, na mesma velocidade, e voa em formação até o jogador pilotar;
 // no chão (pátio, pista), chega olhando para ele
@@ -1399,6 +1430,7 @@ function tick() {
   if (!follow) planes.pin = null;
   planes.update(dt, C, ll.lat, ll.lon, camAlt, world.night.value, playing, env.light);
   flT -= dt; if (flT <= 0) { flT = 1; if (menuOpen && !$('tab-voos').classList.contains('hidden')) renderFlights(); }
+  wmT -= dt; if (wmT <= 0) { wmT = 2; if (menuOpen && planes.on && !$('tab-mapa').classList.contains('hidden')) wmap.draw(); } // aviões andando no mapa
   objectives.update(dt, C, player, playing && !menuOpen);
   world.time.value = G.uTime.value;
   game.update(dt, C, landmarks, playing && !menuOpen);
@@ -1496,4 +1528,4 @@ loop();
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0); rig.mode = 1;
 document.addEventListener('visibilitychange', () => { if (sound.ctx) { if (document.hidden) sound.ctx.suspend?.(); else sound.ctx.resume?.(); } }); // sem som com o jogo em segundo plano
-window.__jdm = { goPlace, planes, flyToPlane, follow: () => follow, sound, setChar, showView, playHere, player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
+window.__jdm = { goPlace, planes, wmap, flyToPlane, follow: () => follow, sound, setChar, showView, playHere, player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
