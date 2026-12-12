@@ -909,7 +909,7 @@ function tick() {
     player.x = 0; player.z = 0;
     for (const tr of [effects.trailL, effects.trailR]) for (const p of tr.pts) { p.x -= ox; p.z -= oz; }
     for (let i = 0; i < effects.NP; i++) { effects.pw[i * 3] -= ox; effects.pw[i * 3 + 2] -= oz; }
-    effects.ringPos.x -= ox; effects.ringPos.z -= oz; game.shift(ox, oz);
+    game.shift(ox, oz);
   }
 
   if (!playing) { // atrás do menu: a câmera gira devagar em volta do personagem, que aparece à direita da tela

@@ -5,11 +5,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, lerp } from './geo.js';
+import { armorFemale, helmetFemale } from './armor.js';
 
 const CDN = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/';
 export const HEROES = {
   m: { name: 'Masculino', urls: ['assets/hero-m.glb', CDN + 'Soldier.glb'], h: 1.83, tint: 'armor', pack: 0.2 },
-  f: { name: 'Feminino', urls: ['assets/hero-f.glb', CDN + 'Michelle.glb'], h: 1.7, tint: 'pants', pack: 0.14 },
+  f: { name: 'Feminino', urls: ['assets/hero-f.glb', CDN + 'Michelle.glb'], h: 1.7, tint: 'armorF', pack: 0.15 },
   r: { name: 'Robô', urls: ['assets/hero.glb', CDN + 'Xbot.glb'], h: 1.8, tint: 'robot', pack: 0.15 },
 };
 // animações de chão do robô, usadas por quem não tem as próprias (o modelo feminino só tem uma dança)
@@ -21,12 +22,12 @@ const NEXT = { SP: 'Spine2', HD: 'HeadTop_End', LA: 'LeftForeArm', LF: 'LeftHand
 // direções no espaço do corpo em pé: X = esquerda do personagem, Y = cabeça, Z = frente
 const mirror = (p) => { const o = { ...p }; for (const k of ['A', 'F', 'U', 'L']) if (p['L' + k] && !p['R' + k]) o['R' + k] = [-p['L' + k][0], p['L' + k][1], p['L' + k][2]]; return o; };
 const POSES = {
-  cruise: mirror({ SP: [0, 1, -0.06], HD: [0, 0.7, -0.71], LA: [0.4, -0.9, -0.12], LF: [0.3, -0.95, -0.06], LU: [0.09, -1, -0.02], LL: [0.09, -1, -0.06] }),
+  cruise: mirror({ SP: [0, 1, -0.06], HD: [0, 0.7, -0.71], LA: [0.24, -0.96, -0.12], LF: [0.18, -0.98, -0.06], LU: [0.09, -1, -0.02], LL: [0.09, -1, -0.06] }),
   turbo: mirror({ SP: [0, 1, -0.05], HD: [0, 0.62, -0.78], LA: [0.13, 1, 0.1], LF: [0.05, 1, 0.08], LU: [0.07, -1, -0.02], LL: [0.07, -1, -0.04] }),
   // voo de super-herói: um braço à frente (punho fechado), o outro junto ao corpo
-  hero: { SP: [0, 1, -0.05], HD: [0, 0.66, -0.75], RA: [-0.1, 1, 0.12], RF: [-0.04, 1, 0.1], LA: [0.32, -0.94, -0.1], LF: [0.24, -0.97, -0.04], LU: [0.07, -1, -0.02], LL: [0.07, -1, -0.05], RU: [-0.05, -1, 0.06], RL: [-0.04, -0.94, -0.33] },
+  hero: { SP: [0, 1, -0.05], HD: [0, 0.66, -0.75], RA: [-0.1, 1, 0.12], RF: [-0.04, 1, 0.1], LA: [0.22, -0.96, -0.1], LF: [0.16, -0.98, -0.04], LU: [0.07, -1, -0.02], LL: [0.07, -1, -0.05], RU: [-0.05, -1, 0.06], RL: [-0.04, -0.94, -0.33] },
   glide: mirror({ SP: [0, 1, -0.1], HD: [0, 0.68, -0.73], LA: [0.86, -0.5, -0.05], LF: [0.9, -0.42, -0.02], LU: [0.33, -0.94, -0.03], LL: [0.3, -0.95, -0.08] }),
-  hover: { SP: [0, 1, 0.04], HD: [0, 1, 0.1], LA: [0.4, -0.9, 0.12], LF: [0.3, -0.86, 0.42], RA: [-0.4, -0.9, 0.12], RF: [-0.3, -0.86, 0.42], LU: [0.1, -0.95, 0.3], LL: [0.07, -0.86, -0.5], RU: [-0.12, -0.99, 0.04], RL: [-0.1, -0.98, -0.16] },
+  hover: { SP: [0, 1, 0.04], HD: [0, 1, 0.1], LA: [0.24, -0.96, 0.06], LF: [0.2, -0.88, 0.42], RA: [-0.24, -0.96, 0.06], RF: [-0.2, -0.88, 0.42], LU: [0.1, -0.95, 0.3], LL: [0.07, -0.86, -0.5], RU: [-0.12, -0.99, 0.04], RL: [-0.1, -0.98, -0.16] },
   fall: mirror({ SP: [0, 1, 0.12], HD: [0, 0.95, 0.3], LA: [0.72, 0.6, 0.34], LF: [0.45, 0.85, 0.28], LU: [0.26, -0.9, 0.34], LL: [0.2, -0.7, -0.68] }),
   jump: { SP: [0, 1, 0.1], HD: [0, 1, 0.05], LA: [0.5, -0.5, 0.7], LF: [0.3, 0.1, 0.95], RA: [-0.55, -0.75, -0.35], RF: [-0.4, -0.8, 0.45], LU: [0.1, -0.7, 0.7], LL: [0.08, -0.8, -0.6], RU: [-0.1, -0.98, -0.12], RL: [-0.1, -0.85, -0.52] },
   // mortal: encolhido, abraçando os joelhos
@@ -122,7 +123,7 @@ export class Hero {
     this.wing = new THREE.Mesh(this.wingGeo, this.wingMat); this.wing.frustumCulled = false; this.wing.visible = false;
     this.root.add(this.wing);
     this.inv = new THREE.Matrix4();
-    this.uSuit = { value: new THREE.Color(this.colors.suit) };
+    this.uSuit = { value: new THREE.Color(this.colors.suit) }; this.uAcc = { value: new THREE.Color(this.colors.acc) };
     this.setKind(HEROES[kind] ? kind : 'm');
   }
   get kind() { return this._kind; }
@@ -177,13 +178,16 @@ export class Hero {
     model.updateMatrixWorld(true);
     // materiais
     const mats = { suit: [], acc: [], tint: [], visor: [] };
+    let AF = null; // armadura feminina (placas tiradas da própria malha)
+    if (def.tint === 'armorF') model.traverse((o) => { if (o.isSkinnedMesh && !AF) AF = armorFemale(o, bones, def.h, { suit: this.uSuit, acc: this.uAcc }); });
     model.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
       if (def.tint === 'robot') { const joints = /Joints/i.test(m.name); m.roughness = joints ? 0.35 : 0.5; m.metalness = joints ? 0.3 : 0.12; (joints ? mats.acc : mats.suit).push(m); return; }
       if (/visor/i.test(m.name + o.name)) { m.metalness = 0.6; m.roughness = 0.2; mats.visor.push(m); return; }
+      if (def.tint === 'armorF' && AF) { m.metalness = 0.3; m.roughness = 0.5; m.onBeforeCompile = AF.compile; m.customProgramCacheKey = () => 'hero-armorF'; mats.tint.push(m); return; }
       m.metalness = def.tint === 'armor' ? 0.35 : Math.min(m.metalness ?? 0, 0.1); m.roughness = def.tint === 'armor' ? 0.45 : 0.62;
-      const glsl = TINT_GLSL[def.tint];
+      const glsl = TINT_GLSL[def.tint] || TINT_GLSL.pants;
       m.onBeforeCompile = (sh) => { sh.uniforms.uSuit = this.uSuit; sh.fragmentShader = 'uniform vec3 uSuit;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + glsl); };
       m.customProgramCacheKey = () => 'hero-' + def.tint;
       mats.tint.push(m);
@@ -194,6 +198,9 @@ export class Hero {
       const b = bones[LIMBS[k]], child = bones[NEXT[k]];
       rest[k] = { bone: b, q: b.quaternion.clone(), dir: child.position.clone().normalize().applyQuaternion(b.quaternion) };
     }
+    // tronco e ombros na pose de descanso (retos): nas poses procedurais eles saem da animação de parado, que é torta
+    // (peso numa perna, um ombro mais baixo) — os braços saíam de ombros desnivelados e a mochila ficava de lado
+    const neutral = ['Hips', 'Spine', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder'].filter((n) => bones[n]).map((n) => ({ bone: bones[n], q: bones[n].quaternion.clone() }));
     const mixer = new THREE.AnimationMixer(model);
     const act = {};
     for (const n of ['idle', 'walk', 'run']) {
@@ -214,6 +221,7 @@ export class Hero {
     const sp = bones.Spine2, at = new THREE.Matrix4().compose(wp(sp).add(new THREE.Vector3(0, 0.06, -def.pack)), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.matrixWorld.clone().invert().multiply(at).decompose(pack.position, pack.quaternion, pack.scale);
     sp.add(pack);
+    if (def.tint === 'armorF' && AF) helmetFemale(bones, mats, accMat);
     const flames = [];
     for (const n of ['LeftLeg', 'RightLeg']) {
       // chama na ponta da canela, apontando na direção da perna
@@ -228,12 +236,12 @@ export class Hero {
       bone.add(fl); flames.push(fl);
     }
     body.rotation.y = Math.PI; // o jogo usa -Z como frente
-    return { kind, body, model, bones, mats, rest, mixer, act, flames, accMat };
+    return { kind, body, model, bones, mats, rest, neutral, mixer, act, flames, accMat };
   }
   setColors(suit, acc, wing) {
     this.colors = { suit, acc, wing };
     this.fallback?.setColors(suit, acc, wing);
-    this.uSuit.value.set(suit);
+    this.uSuit.value.set(suit); this.uAcc.value.set(acc);
     this.wingMat.color.set(wing);
     if (!this.ready) return;
     const M = this.C.mats;
@@ -300,6 +308,7 @@ export class Hero {
       C.body.updateWorldMatrix(true, false);
       C.body.getWorldQuaternion(this.mq); // espaço do corpo (+Z = frente)
       const flut = Math.sin(this.t * 23) * 0.02 * clamp(s.speed / 60, 0, 1);
+      if (pose || this.w > 0.003) for (const N of C.neutral) N.bone.quaternion.slerp(N.q, this.w);
       for (const key of ORDER) {
         let target = pose && pose[key], wt = this.w;
         if (waving && (key === 'RA' || key === 'RF')) { target = key === 'RA' ? POSES.wave.RA : [-0.3 + Math.sin(this.t * 9) * 0.38, 0.9, 0.12]; wt = Math.max(wt, Math.min(1, this.waveT * 3, (2.4 - this.waveT) * 4)); }

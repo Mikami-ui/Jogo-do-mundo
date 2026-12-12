@@ -61,46 +61,55 @@ class Trail {
   clear() { this.pts.length = 0; }
 }
 
+// barreira do som: efeito desenhado na TELA INTEIRA (não é mais um cone 3D — a câmera ficava dentro da boca do cone e
+// aparecia uma "borda" de polígonos). Névoa de vapor em volta do herói perto de Mach 1, riscos de velocidade saindo do centro
+// acima de Mach 1 e a onda do estrondo atravessando a tela no instante em que passa a barreira.
 const SHOCK_VERT = /* glsl */`
-#include <common>
-#include <logdepthbuf_pars_vertex>
-varying vec3 vN; varying vec3 vV; varying vec2 vUv;
-void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
-  gl_Position = projectionMatrix * mv;
-  #include <logdepthbuf_vertex>
-}`;
+varying vec2 vUv;
+void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const SHOCK_FRAG = /* glsl */`
-#include <common>
-#include <logdepthbuf_pars_fragment>
-uniform float uI; uniform float uT; uniform vec3 uCol;
-varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+uniform float uMist; uniform float uStreak; uniform float uRing; uniform float uT; uniform float uAsp; uniform vec2 uC; uniform vec3 uCol;
+varying vec2 vUv;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-  return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+// ruído que dá a volta no ângulo sem emenda (per = número de células numa volta)
+float pn(vec2 p, float per){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  float i0 = mod(i.x, per), i1 = mod(i.x + 1.0, per);
+  return mix(mix(h21(vec2(i0, i.y)), h21(vec2(i1, i.y)), f.x), mix(h21(vec2(i0, i.y+1.0)), h21(vec2(i1, i.y+1.0)), f.x), f.y); }
 void main(){
-  #include <logdepthbuf_fragment>
-  float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
-  float n = vn(vec2(vUv.x*24.0, vUv.y*6.0 - uT*30.0));
-  float swirl = vn(vec2(vUv.x*8.0 + vUv.y*6.0 + uT*4.0, vUv.y*3.0));
-  float a = uI * (0.25 + fr*0.9) * (0.5 + n*0.7) * smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.55, vUv.y) * (0.6 + swirl*0.6);
-  gl_FragColor = vec4(uCol, a);
+  vec2 d = (vUv - uC) * vec2(uAsp, 1.0);
+  float r = length(d) + 1e-4;
+  float u = atan(d.y, d.x) / 6.2831853 + 0.5;
+  float lr = log(r);
+  float s1 = pn(vec2(u*64.0, lr*2.0 - uT*6.0), 64.0);
+  float s2 = pn(vec2(u*150.0, lr*4.0 - uT*11.0), 150.0);
+  float streak = smoothstep(0.55, 0.95, s1*0.55 + s2*0.55);
+  float m1 = pn(vec2(u*12.0, lr*1.5 - uT*2.5), 12.0);
+  float m2 = pn(vec2(u*28.0 + 7.0, lr*3.0 - uT*4.0), 28.0);
+  float mist = m1*0.65 + m2*0.35;
+  float hole = smoothstep(0.06, 0.40, r);
+  float edge = smoothstep(0.12, 0.95, r);
+  float a = hole * (uMist * mist * (0.5 + 0.7*edge) + uStreak * streak * (0.25 + 0.9*edge));
+  float ring = 0.0, flash = 0.0;
+  if (uRing > 0.0 && uRing < 1.0) {
+    float R = uRing * 1.9, w = 0.035 + uRing * 0.09;
+    ring = exp(-pow((r - R) / w, 2.0)) * (1.0 - uRing) * (0.6 + 0.4*m2);
+    flash = max(0.0, 1.0 - uRing * 5.0) * 0.35;
+  }
+  gl_FragColor = vec4(uCol, clamp(a + ring*0.75 + flash, 0.0, 0.9));
 }`;
 
 export class Effects {
   constructor(scene) {
     this.scene = scene;
     this.trailL = new Trail(scene); this.trailR = new Trail(scene); this.tint = new THREE.Color(1, 1, 1);
-    // cone de vapor / choque
-    const cg = new THREE.CylinderGeometry(0.15, 3.2, 7, 32, 8, true);
-    cg.translate(0, -3.2, 0); cg.rotateX(-Math.PI / 2); // ponta na cabeça, abre para trás (+Z local)
-    this.shockMat = new THREE.ShaderMaterial({ vertexShader: SHOCK_VERT, fragmentShader: SHOCK_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uI: { value: 0 }, uT: { value: 0 }, uCol: { value: new THREE.Color(1, 1, 1) } } });
-    this.shock = new THREE.Mesh(cg, this.shockMat); this.shock.frustumCulled = false; this.shock.renderOrder = 8;
+    // barreira do som em tela inteira (triângulo que cobre a tela; desenhado por cima de tudo, sem teste de profundidade)
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    this.shockMat = new THREE.ShaderMaterial({ vertexShader: SHOCK_VERT, fragmentShader: SHOCK_FRAG, transparent: true, depthTest: false, depthWrite: false,
+      uniforms: { uMist: { value: 0 }, uStreak: { value: 0 }, uRing: { value: 0 }, uT: { value: 0 }, uAsp: { value: 1 }, uC: { value: new THREE.Vector2(0.5, 0.5) }, uCol: { value: new THREE.Color(1, 1, 1) } } });
+    this.shock = new THREE.Mesh(sg, this.shockMat); this.shock.frustumCulled = false; this.shock.renderOrder = 30; this.shock.visible = false;
     scene.add(this.shock);
-    // anel do estrondo sônico
-    this.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
-    this.ring.frustumCulled = false; this.ring.renderOrder = 8; scene.add(this.ring);
-    this.ringT = 99; this.ringPos = { x: 0, y: 0, z: 0 }; this.ringDir = new THREE.Vector3();
+    this.ringT = 99; this.heroScr = new THREE.Vector3();
     // ondas de energia dos poderes (pouso de super-herói, pulo duplo, investida, decolagem): anéis que se abrem e somem
     this.energy = new THREE.Color(0x3dff8a);
     const wg = new THREE.RingGeometry(0.78, 1, 64, 1);
@@ -162,7 +171,7 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
       if (!w && k < 1) { const q = (this.pi + this.NP - 1) % this.NP; this.pgrow[q] *= k * 0.5; this.psz[q] *= k * k * 0.5; this.pa[q] = 0.4; this.pl[q] = this.pmax[q] = this.pl[q] * (0.5 + 0.5 * k); }
     }
   }
-  boom(p, f) { this.ringT = 0; this.ringPos = { x: p.x, y: p.y, z: p.z }; this.ringDir.copy(f); }
+  boom() { this.ringT = 0; }
   // anel de energia: centro (x, y, z) no mundo, normal n (chão = para cima), raio final r1 em dur segundos
   wave(x, y, z, n, r1, dur = 0.5, a = 1) {
     const w = this.waves[this.wi]; this.wi = (this.wi + 1) % this.waves.length;
@@ -187,30 +196,22 @@ vec2 c = gl_PointCoord-0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragCo
       if (vis) tr.push({ x: h.x + C.x, y: h.y, z: h.z + C.z }); else tr.clear();
       tr.update(C, camera.position, str, env.light, this.tint);
     }
-    // cone de choque/vapor
+    // barreira do som (tela inteira): névoa perto de Mach 1, riscos acima, onda do estrondo
+    const flyM = p.mode === 'fly' || p.mode === 'glide' ? 1 : 0;
     const near1 = Math.exp(-((m - 1) ** 2) / 0.006);
-    const sup = clamp((m - 1.05) / 2, 0, 1) * 0.55;
-    const I = (near1 * 0.9 + sup) * clamp(rho * 1.5, 0, 1) * (p.mode === 'fly' || p.mode === 'glide' ? 1 : 0);
-    this.shockMat.uniforms.uI.value = I; this.shockMat.uniforms.uT.value = this.t;
-    this.shockMat.uniforms.uCol.value.setRGB(env.light, env.light, env.light);
-    this.shock.visible = I > 0.01;
-    if (this.shock.visible) {
-      this.shock.position.set(p.x - C.x + f.x * 1.3, p.y + f.y * 1.3, p.z - C.z + f.z * 1.3);
-      this.shock.lookAt(this.shock.position.clone().sub(f));
-      const st = 1 + clamp(m - 1, 0, 4) * 0.35;
-      this.shock.scale.set(1 / Math.sqrt(st), 1 / Math.sqrt(st), st);
-    }
-    // anel
+    const sup = clamp((m - 1.05) / 2, 0, 1);
+    const air = clamp(rho * 1.5, 0, 1) * flyM;
     this.ringT += dt;
-    const ro = this.ring.material;
-    ro.opacity = this.ringT < 1.2 ? (1 - this.ringT / 1.2) * 0.7 : 0;
-    this.ring.visible = ro.opacity > 0.01;
-    if (this.ring.visible) {
-      const r = 2 + this.ringT * 60;
-      this.ring.scale.setScalar(r);
-      this.ring.position.set(this.ringPos.x - C.x, this.ringPos.y, this.ringPos.z - C.z);
-      this.ring.lookAt(this.ring.position.clone().add(this.ringDir));
-      ro.color.setRGB(env.light, env.light, env.light);
+    const U = this.shockMat.uniforms;
+    U.uMist.value = near1 * 0.55 * air;
+    U.uStreak.value = (near1 * 0.3 + sup * 0.6) * air;
+    U.uRing.value = this.ringT < 1 ? Math.max(this.ringT, 1e-4) : 0;
+    U.uT.value = this.t; U.uAsp.value = camera.aspect || 1;
+    U.uCol.value.setRGB(env.light, env.light, env.light);
+    this.shock.visible = U.uMist.value > 0.01 || U.uStreak.value > 0.01 || U.uRing.value > 0;
+    if (this.shock.visible) {
+      const h = this.heroScr.set(p.x - C.x, p.y + 0.3, p.z - C.z).project(camera);
+      if (h.z < 1 && Math.abs(h.x) < 1.5 && Math.abs(h.y) < 1.5) U.uC.value.set(h.x * 0.5 + 0.5, h.y * 0.5 + 0.5); else U.uC.value.set(0.5, 0.5);
     }
     // ondas de energia
     for (const w of this.waves) {
