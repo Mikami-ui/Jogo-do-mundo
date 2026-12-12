@@ -5,7 +5,7 @@ import { Frame, DEG, RE, clamp, lerp, smooth, sunPosition, moonPosition, sunDirL
 import { sunTransmitJS, skyRadianceJS } from './atmosphere.js';
 import { Terrain, IMAGERY, altOffset } from './terrain.js';
 import { Globe, Sky } from './globe.js';
-import { Clouds, Precip } from './clouds.js';
+import { Clouds, Precip, CloudDeck } from './clouds.js';
 import { Avatar, Player, CameraRig, BOOSTS } from './player.js';
 import { Hero, HEROES } from './hero.js';
 import { Effects } from './effects.js';
@@ -19,7 +19,7 @@ import { Physics } from './collision.js';
 import { Objectives, OBJECTIVE_TYPES } from './objectives.js';
 import { Landmarks } from './landmarks.js';
 import { Game, fmtTime as fmtDur } from './game.js';
-import { MiniMap, WorldMap } from './map.js';
+import { MiniMap, WorldMap, setMapAccent } from './map.js';
 import { lonToMx, latToMy } from './geo.js';
 import { WMO, WEATHER_PRESETS, fetchWeather, reverseGeocode, searchPlaces, Sound } from './services.js';
 
@@ -51,7 +51,7 @@ const PLACES = [
 ];
 
 // ---------------- ajustes ----------------
-const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', char: 'm', full: true, boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
+const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', char: 'm', full: true, boost: 1, bld: true, lbl: true, snd: true, inv: false, blur: true, sens: 1 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jdm-settings') || '{}') }; } catch (e) { /* sem storage */ }
 const saveS = () => { try { localStorage.setItem('jdm-settings', JSON.stringify(S)); } catch (e) { /* ok */ } };
@@ -108,6 +108,7 @@ const terrain = new Terrain(renderer, scene, frame, G);
 const globe = new Globe(scene, G);
 const sky = new Sky(scene, G);
 const clouds = new Clouds(scene, G, frame);
+const deck = new CloudDeck(scene, G); // céu encoberto (nublado, chuva, tempestade): camada contínua
 const precip = new Precip(scene);
 const effects = new Effects(scene);
 const buildings = new Buildings(scene, frame, terrain);
@@ -573,12 +574,16 @@ function applyWeather() {
   const w = WMO[weather.code] || WMO[0];
   weather.desc = w[0]; weather.precip = w[1]; weather.intensity = w[2];
   weather.thunder = weather.code >= 95;
-  const cov = weather.cover / 100;
+  let cov = weather.cover / 100;
+  // tempo fechado é céu cheio de nuvens: "Nublado" (encoberto) ao menos 90%, chuva/neve/garoa 94%, trovoada 100%
+  // (o serviço às vezes manda chuva com 50–60% de nuvens e o céu ficava azul com chuva caindo)
+  if (weather.code === 3) cov = Math.max(cov, 0.9);
+  if (weather.precip === 'rain' || weather.precip === 'snow') cov = Math.max(cov, weather.thunder ? 1 : 0.94);
   // base das nuvens pelo ponto de orvalho (aprox.)
   const lcl = clamp(25 * (100 - weather.rh), 250, 2600);
   weather.base = Math.max(player.ground, 0) + lcl + 200;
   weather.cov = cov;
-  clouds.set(cov, weather.base, clamp((cov - 0.6) * 2, 0, 1) + (weather.intensity > 0 ? 0.3 : 0));
+  clouds.set(cov, weather.base, clamp((cov - 0.6) * 2, 0, 1) + (weather.intensity > 0 ? 0.3 : 0) + (weather.thunder ? 0.25 : 0));
   globe.cloudMat.uniforms.uCover.value = cov;
   if (playing && prev && prev !== weather.desc && toastT <= 0) toast('Clima: ' + weather.desc); // não cobre um aviso que ainda está na tela
 }
@@ -711,7 +716,30 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 }));
 renderFavs();
 // personagem
-function applyLook() { avatar.setColors(S.suit, S.acc, S.helmet); effects.tint.set(S.trail); effects.energy.set(S.acc); } // a interface fica sempre verde
+function applyLook() { avatar.setColors(S.suit, S.acc, S.helmet); effects.tint.set(S.trail); effects.energy.set(S.acc); applyUi(S.ui); }
+// cor da interface: a partir da cor escolhida (verde, ciano, azul, roxo, rosa, vermelho, laranja, amarelo) monta os tons
+// claros e escuros que o CSS usa (botões, menus, bússola, brilhos) e o destaque do minimapa
+function applyUi(hex) {
+  hex = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#2fe37a';
+  const R = parseInt(hex.slice(1, 3), 16) / 255, Gc = parseInt(hex.slice(3, 5), 16) / 255, Bc = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(R, Gc, Bc), mn = Math.min(R, Gc, Bc), d = mx - mn;
+  const H = d === 0 ? 0 : mx === R ? ((Gc - Bc) / d + 6) % 6 / 6 : mx === Gc ? ((Bc - R) / d + 2) / 6 : ((R - Gc) / d + 4) / 6;
+  const rgb = (s, l) => { const k = (n) => (n + H * 12) % 12, a = s * Math.min(l, 1 - l); return [0, 8, 4].map((n) => Math.round((l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))) * 255)); };
+  const css = (s, l) => `rgb(${rgb(s, l).join(', ')})`, trip = (s, l) => rgb(s, l).join(', ');
+  const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), lum = 0.2126 * lin(R) + 0.7152 * lin(Gc) + 0.0722 * lin(Bc);
+  const set = (k, v) => document.documentElement.style.setProperty(k, v);
+  set('--acc', hex); set('--acc-rgb', [R, Gc, Bc].map((v) => Math.round(v * 255)).join(', '));
+  set('--acc2', css(0.79, 0.4)); set('--acc2-rgb', trip(0.79, 0.4));
+  set('--accd', css(0.81, 0.23));
+  // texto sobre o botão principal: escuro nas cores claras (verde, amarelo, ciano), claro nas escuras (azul, roxo, vermelho)
+  const dark = lum > 0.33;
+  set('--acc-ink', dark ? css(0.83, 0.07) : '#fbfbff'); set('--acc-ink-rgb', dark ? trip(0.83, 0.07) : '251, 251, 255');
+  set('--acc-hi', css(0.85, 0.61)); set('--acc-hi2', css(1, 0.75)); set('--acc-hi3', css(1, 0.82)); set('--acc-hi3-rgb', trip(1, 0.82));
+  set('--acc-pale', css(1, 0.81)); set('--acc-pale2', css(1, 0.89)); set('--acc-dk', css(0.83, 0.42)); set('--acc-mid', css(0.74, 0.47)); set('--acc-lt', css(1, 0.69));
+  set('--acc-deep-rgb', trip(0.82, 0.13));
+  setMapAccent(css(0.8, 0.36));
+}
+
 document.querySelectorAll('.sw').forEach((el) => {
   const key = el.dataset.key;
   for (const c of el.dataset.opts.split(',')) {
@@ -1019,7 +1047,7 @@ function tick() {
   terrain.update(camera, C, camAlt, G.uMaxDist.value);
   globe.update(ll.lat, ll.lon, camAlt);
   sky.update(camera);
-  { const wd2 = (weather.windDir + 180) * DEG, ws2 = weather.wind / 3.6; clouds.update(dt, C, { x: Math.sin(wd2) * ws2, z: -Math.cos(wd2) * ws2 }); }
+  { const wd2 = (weather.windDir + 180) * DEG, ws2 = weather.wind / 3.6; clouds.update(dt, C, { x: Math.sin(wd2) * ws2, z: -Math.cos(wd2) * ws2 }); deck.update(dt, C, weather.cov ?? 0, weather.base ?? 2000, clouds.mat.uniforms.uDark.value); }
   G.uCirrus.value = smooth(0.08, 0.45, weather.cov) * (1 - smooth(0.75, 0.97, weather.cov)) * 0.85; // véus altos com céu parcialmente nublado
   buildings.snowRoof = world.snowRoof = env.snowy;
   // casas, água e nomes: OpenFreeMap; se indisponível, prédios pelo Overpass

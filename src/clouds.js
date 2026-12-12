@@ -18,16 +18,16 @@ void main(){
   wp.y -= drop;
   vec4 mv = viewMatrix * vec4(wp, 1.0);
   float s = sz.x;
-  mv.xy += position.xy * s;
+  mv.xy += position.xy * s * 1.3;
   gl_Position = projectionMatrix * mv;
   #include <logdepthbuf_vertex>
   // eixos da câmera no mundo: dão a altura de cada ponto do tufo (base reta) e a direção da luz do sol nele
   vR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   vF = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
-  vWY = wp.y + (vR.y * position.x + vU.y * position.y) * s;
+  vWY = wp.y + (vR.y * position.x + vU.y * position.y) * s * 1.3;
   vBase = cl.x - drop; vTop = cl.y - drop;
-  vC = position.xy * 2.0; vSeed = sz.y;
+  vC = position.xy * 2.6; vSeed = sz.y;
   vec3 rel = wp - vec3(0.0, uCamAlt, 0.0);
   float L = length(rel);
   vView = rel / L;
@@ -57,6 +57,7 @@ void main(){
   float edge = r + (n - 0.5)*0.55 + (n2 - 0.5)*0.35*up;
   float a = smoothstep(1.0, 0.55 - 0.25*(1.0 - up), edge);
   a *= smoothstep(vBase - 4.0, vBase + 18.0, vWY); // base reta
+  a *= 1.0 - smoothstep(1.02, 1.28, max(abs(vC.x), abs(vC.y))); // some antes da borda do quadrado (sem corte reto)
   if (a < 0.01) discard;
   // luz: o lado virado para o sol mais claro, a base cinza (a própria nuvem faz sombra), brilho na borda contra o sol
   vec2 cc = clamp(vC, -1.0, 1.0);
@@ -152,6 +153,87 @@ export class Clouds {
     const alt = this.G.uCamAlt.value;
     this.mat.uniforms.uOpacity.value = 1 - Math.min(Math.max((alt - 14000) / 8000, 0), 1);
     this.mesh.visible = this.puffs.length > 0 && this.mat.uniforms.uOpacity.value > 0.01;
+  }
+}
+
+// Camada contínua de nuvens (céu encoberto, chuva, tempestade): um teto que acompanha a câmera, com o desenho preso ao
+// mundo e levado pelo vento. Visto de baixo é cinza (mais escuro na tempestade); de cima, branco iluminado pelo sol.
+const DECK_VERT = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_vertex>
+${ATMO_GLSL}
+uniform float uDeckY; uniform float uR; uniform vec2 uWorld;
+varying vec2 vW; varying vec3 vAer; varying vec3 vT; varying float vD; varying vec3 vView;
+void main(){
+  vec3 wp = vec3(position.x * uR, uDeckY, position.y * uR);
+  float d = length(wp.xz);
+  wp.y -= d*d/(2.0*ATM_R);
+  vD = d; vW = wp.xz + uWorld;
+  vec4 mv = viewMatrix * vec4(wp, 1.0);
+  gl_Position = projectionMatrix * mv;
+  #include <logdepthbuf_vertex>
+  vec3 rel = wp - vec3(0.0, uCamAlt, 0.0); float L = length(rel); vView = rel / L;
+  vec3 T; vAer = aerial(uCamAlt, wp.y, L, dot(vView, uSunDir), uSunDir.y, T); vT = T;
+}`;
+const DECK_FRAG = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+${ATMO_GLSL}
+uniform float uCov; uniform float uDark; uniform float uDeckY; uniform float uR; uniform float uA; uniform vec3 uMoon;
+varying vec2 vW; varying vec3 vAer; varying vec3 vT; varying float vD; varying vec3 vView;
+float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+void main(){
+  #include <logdepthbuf_fragment>
+  vec2 q = vW / 2600.0;
+  float n = vn(q)*0.5 + vn(q*2.3 + 3.1)*0.28 + vn(q*5.7 + 7.7)*0.14 + vn(q*13.0)*0.08;
+  // cobertura: com 100% fecha tudo; abaixo disso abre buracos onde o ruído é baixo
+  float dens = smoothstep(1.0 - uCov - 0.12, 1.0 - uCov + 0.22, n);
+  float a = dens * uA * (1.0 - smoothstep(uR*0.72, uR*0.98, vD));
+  if (a < 0.01) discard;
+  bool above = uCamAlt > uDeckY;
+  vec3 ts = sunTransmit(uDeckY, uSunDir.y);
+  float sunUp = smoothstep(-0.08, 0.25, uSunDir.y);
+  vec3 col;
+  if (above) {
+    // topo: branco ao sol, relevo suave pelo ruído
+    col = ts*SUNK*(0.55 + 0.35*n)*sunUp + uAmbient*1.1 + uMoon*0.8;
+  } else {
+    // base: cinza, manchas mais escuras onde a nuvem é mais grossa; tempestade quase chumbo
+    float thick = 0.6 + 0.4*n;
+    col = (ts*SUNK*0.14*sunUp + uAmbient*0.95) * (1.15 - 0.5*thick) * (1.0 - 0.55*clamp(uDark - 0.5, 0.0, 1.0)) + uMoon*0.4;
+  }
+  col = col*vT + vAer;
+  gl_FragColor = vec4(col, a);
+}`;
+export class CloudDeck {
+  constructor(scene, G) {
+    this.G = G;
+    const g = new THREE.CircleGeometry(1, 96, 0, Math.PI * 2);
+    // anéis mais densos perto do centro (a curvatura da Terra precisa de vértices longe)
+    const sub = new THREE.RingGeometry(0.02, 1, 96, 24);
+    this.mat = new THREE.ShaderMaterial({ vertexShader: DECK_VERT, fragmentShader: DECK_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { ...G, uDeckY: { value: 2000 }, uR: { value: 34000 }, uWorld: { value: new THREE.Vector2() }, uCov: { value: 0 }, uDark: { value: 0 }, uA: { value: 0 } } });
+    g.dispose();
+    this.mesh = new THREE.Mesh(sub, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.mesh.visible = false;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.0205, 24), this.mat); hole.frustumCulled = false; hole.renderOrder = 3; this.mesh.add(hole);
+    scene.add(this.mesh);
+    this.a = 0;
+  }
+  // cov 0..1 (já com o mínimo do tempo ruim), base da nuvem (m), dark (0..1,3)
+  update(dt, C, cov, base, dark, frame) {
+    const target = THREE.MathUtils.smoothstep(cov, 0.62, 0.92);
+    this.a += (target - this.a) * Math.min(1, dt * 0.8);
+    const U = this.mat.uniforms;
+    U.uA.value = this.a; U.uCov.value = Math.min(1, cov + 0.04); U.uDark.value = dark;
+    U.uDeckY.value = base + 260;
+    U.uWorld.value.set(C.x - this.G.uCloudOff.value.x, C.z - this.G.uCloudOff.value.y);
+    const alt = this.G.uCamAlt.value;
+    // dentro da camada (perto do teto) ela some um pouco, para não virar um plano cortando a tela
+    const inside = 1 - THREE.MathUtils.smoothstep(Math.abs(alt - U.uDeckY.value), 25, 160) ;
+    U.uA.value *= 1 - inside * 0.85;
+    this.mesh.visible = U.uA.value > 0.01 && alt < 16000;
   }
 }
 
