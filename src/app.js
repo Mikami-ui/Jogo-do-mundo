@@ -965,24 +965,33 @@ function flyToPlane(q) {
   const dE = -back * Math.sin(t) + right * Math.cos(t), dS = back * Math.cos(t) + right * Math.sin(t);
   go({ n: name, s: sub, lat: s.lat - dS / 111320, lon: s.lon + dE / (111320 * Math.cos(s.lat * DEG)), alt: s.alt + up, hd: s.trk, spd: s.gs, fly: true,
     msg: `Voando junto com ${name} (${q.desc}) · mexa no analógico para sair da formação` });
-  follow = { hex: q.hex, name, back, right, up, t: 0 };
+  follow = { hex: q.hex, name, back, right, up, t: 0, fix: q.fix };
   rig.yaw = t - Math.atan2(right, back) * 0.75; rig.pitch = -0.06; // a câmera já olha para o avião
 }
 // formação: o jogador acompanha o avião (mesma velocidade, rumo e subida) até mexer nos controles
 function followPlane(dt) {
   const q = planes.get(follow.hex);
   const steer = !menuOpen && (Math.abs(inp.mx) > 0.12 || Math.abs(inp.my) > 0.12 || inp.turbo || inp.brake || inp.up !== 0);
-  if (!playing || !q || !planes.on || player.mode !== 'fly' || steer) { if (playing && q && steer) toast('Fora da formação · voo livre'); follow = null; return; }
-  const s = planes.state(q);
+  if (!playing || !q || !planes.on || player.mode !== 'fly' || steer) {
+    if (playing && steer) toast('Fora da formação · voo livre'); else if (playing && !q) toast(`${follow.name} saiu do alcance dos receptores`);
+    follow = null; planes.pin = null; return;
+  }
+  planes.pin = q.hex; // não sai da lista enquanto o jogador voa junto
+  const s = planes.display(q); // a mesma posição suave em que o avião é desenhado neste quadro
+  if (q.fix !== follow.fix) { follow.fix = q.fix; toast('Sinal do radar voltou · posição do avião corrigida', 3); }
   if (s.ground || s.alt == null) { toast(`${follow.name} pousou`); follow = null; return; }
   const t = s.trk * DEG, fx = Math.sin(t), fz = -Math.cos(t), rx = Math.cos(t), rz = Math.sin(t);
   const L = frame.toLocal(s.lat, s.lon);
+  // a câmera gira junto com o avião: quando ele faz uma curva (ou o radar corrige o rumo), a vista que o jogador escolheu
+  // continua a mesma em relação a ele, em vez de ficar parada e o avião parecer andar de lado ou para trás na tela
+  if (follow.trk != null) { const d = t - follow.trk; rig.yaw += d - Math.PI * 2 * Math.round(d / (Math.PI * 2)); }
+  follow.trk = t;
   const tx = L.x - follow.back * fx + follow.right * rx, tz = L.z - follow.back * fz + follow.right * rz, ty = s.alt + altOffset(s.lat, s.lon) + follow.up;
   follow.t += dt; const k = follow.t < 2 ? 1 - Math.exp(-dt * 4) : 1;
   player.x += (tx - player.x) * k; player.z += (tz - player.z) * k; player.y += (ty - player.y) * k;
-  const pitch = Math.atan2(s.vr, Math.max(s.gs, 1));
+  const pitch = Math.atan2(s.vr, Math.max(s.v, 1));
   player.dir.set(fx * Math.cos(pitch), Math.sin(pitch), fz * Math.cos(pitch));
-  player.vx = fx * s.gs; player.vz = fz * s.gs; player.vy = s.vr; player.speed = Math.hypot(s.gs, s.vr);
+  player.vx = fx * s.v; player.vz = fz * s.v; player.vy = s.vr; player.speed = Math.hypot(s.v, s.vr);
   player.yaw = t; player.pitch = pitch; player.hover = false; player.landing = false;
 }
 // personagem
@@ -1369,6 +1378,7 @@ function tick() {
   env.pr = pixelRatio;
   effects.update(dt, player, C, camera, avatar, env);
   landmarks.update(C, world.night.value);
+  if (!follow) planes.pin = null;
   planes.update(dt, C, ll.lat, ll.lon, camAlt, world.night.value, playing, env.light);
   flT -= dt; if (flT <= 0) { flT = 1; if (menuOpen && !$('tab-voos').classList.contains('hidden')) renderFlights(); }
   objectives.update(dt, C, player, playing && !menuOpen);
