@@ -41,6 +41,18 @@ const POSES = {
   wave: { RA: [-0.62, 0.74, 0.25], RF: [-0.3, 0.95, 0.1] },
 };
 const ease = (t) => t * t * (3 - 2 * t);
+// crawl, braço esquerdo (o direito é o espelho): [fase 0..1, braço, antebraço]. Z negativo = costas, ou seja, acima
+// da água quando o corpo está deitado; Z positivo = para o fundo
+const SWIM_KEYS = [
+  [0.00, [0.12, 1, 0.1], [0.1, 1, 0.08]], // entrada: braço estendido à frente
+  [0.12, [0.1, 0.93, 0.36], [0.05, 0.72, 0.69]], // pegada: o antebraço desce primeiro (cotovelo alto)
+  [0.28, [0.08, 0.45, 0.9], [-0.04, -0.05, 1]], // puxada: mão embaixo do peito, antebraço na vertical
+  [0.45, [0.18, -0.55, 0.82], [0.1, -0.86, 0.5]], // empurrada: a mão passa pela barriga
+  [0.55, [0.3, -0.93, 0.22], [0.28, -0.96, -0.04]], // saída: mão junto da coxa
+  [0.7, [0.74, -0.35, -0.56], [0.36, -0.6, 0.72]], // volta por cima: o cotovelo sobe para o lado, a mão solta embaixo
+  [0.86, [0.58, 0.48, -0.64], [0.28, 0.6, 0.75]], // cotovelo alto passando pelo ombro, mão rente à água
+  [1.00, [0.12, 1, 0.1], [0.1, 1, 0.08]],
+];
 
 // cores do traje nos personagens com textura: o masculino recebe a cor em toda a armadura (preservando os detalhes da
 // textura); no feminino a calça amarela troca de cor e o resto (pele, cabelo, blusa) fica como é
@@ -110,7 +122,7 @@ export class Hero {
     this.fallback = fallback; // boneco simples, mostrado até o modelo carregar (ou se não carregar)
     if (fallback) this.root.add(fallback.root);
     this.ready = false; this.t = 0; this.w = 0; this.prone = 0; this.cur = {}; this.phase = 0; this.waveT = 0;
-    this.flipT = 0; this.flipDur = 0.62; this.superT = 0; this.dashT = 0; this.rollT = 0; this.popT = 1; this.lean = 0; this.crouch = 0; this.spin = 0;
+    this.flipT = 0; this.flipDur = 0.62; this.roll = 0; this.sink = 0; this.swimMix = 0; this.swimRoll = 0; this.swimSink = 0; this.swimProne = 1; this.breath = 0; this.breathSide = 1; this.strokeN = 0; this.strokeSide = 1; this.halfK = 0; this.superT = 0; this.dashT = 0; this.rollT = 0; this.popT = 1; this.lean = 0; this.crouch = 0; this.spin = 0;
     this.handL = new THREE.Vector3(); this.handR = new THREE.Vector3();
     this.colors = { suit: '#1c3f9e', acc: '#ff6a1a', wing: '#eeeeee' };
     this.q1 = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.mq = new THREE.Quaternion(); this.v1 = new THREE.Vector3(); this.v2 = new THREE.Vector3();
@@ -274,7 +286,7 @@ export class Hero {
       if (s.hover) { pose = POSES.hover; prone = 0.1 + clamp(s.speed / 14, 0, 1) * 0.35; }
       else { pose = s.turbo > 0.5 ? (s.speed > 600 ? POSES.turbo : POSES.hero) : POSES.cruise; prone = 1; }
     } else if (s.mode === 'glide') { pose = POSES.glide; w = 1; prone = 1; }
-    else if (s.mode === 'swim') { pose = this.swimPose(dt, s); w = 1; prone = 0.9; }
+    else if (s.mode === 'swim') { pose = this.swimPose(dt, s); w = 1; prone = this.swimProne; }
     else if (this.superT > 0) { pose = POSES.superland; w = Math.min(1, this.superT * 5); }
     else if (s.landing > 0.05) { pose = POSES.land; w = s.landing; }
     else if (this.flipT > 0) { pose = POSES.tuck; w = 1; }
@@ -297,8 +309,13 @@ export class Hero {
     this.tilt.rotation.x = -Math.PI / 2 * this.prone - runLean + fx;
     this.spin = this.rollT > 0 ? Math.PI * 2 * ease(1 - this.rollT / 0.5) : 0;
     this.tilt.rotation.z = this.lean + this.spin;
+    // nado: o tronco rola em volta do próprio eixo a cada braçada e, parado, o corpo afunda até os ombros
+    const swimming = s.mode === 'swim';
+    this.roll = lerp(this.roll, swimming ? this.swimRoll : 0, k(swimming ? 14 : 6));
+    this.sink = lerp(this.sink, swimming ? this.swimSink : 0, k(4));
+    this.tilt.rotation.y = this.roll;
     this.crouch = lerp(this.crouch, this.superT > 0 ? 0.5 : 0, k(this.superT > 0 ? 30 : 7));
-    this.tilt.position.y = -this.crouch;
+    this.tilt.position.y = -this.crouch + this.sink;
     // aparece com um pulinho ao trocar de personagem
     this.popT = Math.min(1, this.popT + dt * 2.6);
     const u = this.popT - 1, pop = 1 + 2.70158 * u * u * u + 1.70158 * u * u; // sai do zero e passa um pouco do tamanho
@@ -326,6 +343,8 @@ export class Hero {
         R.bone.quaternion.slerp(this.q2, wt);
       }
     }
+    // nado: a cabeça gira para o lado na hora de respirar
+    if (s.mode === 'swim' && this.breath > 0.01 && C.bones.Head) C.bones.Head.rotateY(-this.breath * this.breathSide * 1.1 * this.w);
     // chamas do turbo
     for (const f of C.flames) { f.material.opacity = s.turbo * (0.55 + Math.random() * 0.4); f.scale.set(f.baseScale, f.baseScale * (0.5 + s.turbo * (1.1 + Math.random() * 0.8)), f.baseScale); f.visible = s.turbo > 0.02; }
     C.accMat.emissiveIntensity = 0.9 + s.turbo * 1.6 + Math.sin(this.t * 3) * 0.1;
@@ -342,13 +361,50 @@ export class Hero {
       this.wingGeo.attributes.position.needsUpdate = true; this.wingGeo.computeVertexNormals();
     }
   }
-  // nado crawl: braços alternados em círculo, pernas batendo
+  // Nado. Andando: crawl — braço entra estendido à frente, o antebraço desce (cotovelo alto) e puxa por baixo do peito
+  // até a coxa, sai e volta por cima da água com o cotovelo alto e a mão solta; o tronco rola para o lado do braço que
+  // puxa, a cabeça vira para respirar a cada 3 braçadas (um lado e depois o outro) e as pernas batem 6 vezes por ciclo.
+  // Parado: em pé com a água nos ombros, remando com as mãos e pedalando com as pernas. Um mistura no outro pela velocidade.
   swimPose(dt, s) {
-    this.phase += dt * (2.2 + clamp(s.speed, 0, 5) * 1.5);
-    const p = this.phase, idle = s.speed < 0.3;
-    const arm = (side, ph) => { const a = idle ? 0.9 + Math.sin(p * 0.8 + ph) * 0.25 : ph; return idle ? [side * 0.75, 0.55 + Math.sin(a) * 0.1, 0.25] : [side * 0.28, Math.cos(a), Math.sin(a) * 0.95]; };
-    const leg = (side, ph) => [side * 0.1, -1, Math.sin(ph) * (idle ? 0.12 : 0.3)];
-    return { fast: !idle, SP: [0, 1, -0.08], HD: [0, 0.8, -0.6], LA: arm(1, p), LF: arm(1, p - 0.5), RA: arm(-1, p + Math.PI), RF: arm(-1, p + Math.PI - 0.5),
-      LU: leg(1, p * 2.6), LL: leg(1, p * 2.6 - 0.7), RU: leg(-1, p * 2.6 + Math.PI), RL: leg(-1, p * 2.6 + Math.PI - 0.7) };
+    const sp = clamp(s.speed, 0, 6), TAU = Math.PI * 2;
+    this.swimMix = lerp(this.swimMix, clamp((sp - 0.25) / 0.9, 0, 1), 1 - Math.exp(-dt * 2.5));
+    const m = this.swimMix;
+    this.phase += dt * TAU * lerp(0.42, 0.55 + sp * 0.12, m); // ciclos por segundo (uma braçada de cada lado por ciclo)
+    const p = this.phase, uL = ((p / TAU) % 1 + 1) % 1, uR = (uL + 0.5) % 1;
+    // braçada: quadros-chave de braço (A) e antebraço (F) no espaço do corpo em pé (X = esquerda, Y = cabeça, Z = peito)
+    const K = SWIM_KEYS, sm = (t) => t * t * (3 - 2 * t);
+    const stroke = (u, side) => {
+      let i = 0; while (i < K.length - 2 && u >= K[i + 1][0]) i++;
+      const a = K[i], b = K[i + 1], t = sm((u - a[0]) / (b[0] - a[0]));
+      const L = (x, y) => [side * (x[0] + (y[0] - x[0]) * t), x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t];
+      return [L(a[1], b[1]), L(a[2], b[2])];
+    };
+    const [LAc, LFc] = stroke(uL, 1), [RAc, RFc] = stroke(uR, -1);
+    // pernada de 6 batidas: a coxa sobe e desce pouco, a canela dobra na subida e estica na batida
+    const kp = p * 3, kick = (side, off) => [[side * 0.07, -1, 0.16 * Math.sin(kp + off)], [side * 0.05, -1, -0.12 + 0.24 * Math.sin(kp + off - 1)]];
+    const [LUc, LLc] = kick(1, 0), [RUc, RLc] = kick(-1, Math.PI);
+    // em pé na água: mãos remando para dentro e para fora, pernas pedalando em círculo (uma de cada vez)
+    const q = p * 2, sc = Math.sin(q), pe = p * 1.7;
+    const tread = {
+      SP: [0, 1, 0.06], HD: [0, 1, 0.02],
+      LA: [0.66, -0.42, 0.62], LF: [0.3 + 0.45 * sc, -0.18, 0.86], RA: [-0.66, -0.42, 0.62], RF: [-0.3 - 0.45 * sc, -0.18, 0.86],
+      LU: [0.3, -0.72, 0.62], LL: [0.22 + 0.28 * Math.cos(pe), -0.9, -0.2 + 0.3 * Math.sin(pe)],
+      RU: [-0.3, -0.72, 0.62], RL: [-0.22 - 0.28 * Math.cos(pe + Math.PI), -0.9, -0.2 + 0.3 * Math.sin(pe + Math.PI)],
+    };
+    const crawl = { SP: [0, 1, -0.02], HD: [0, 0.97, 0.12], LA: LAc, LF: LFc, RA: RAc, RF: RFc, LU: LUc, LL: LLc, RU: RUc, RL: RLc };
+    const out = { fast: true };
+    for (const key of ORDER) { const a = tread[key], b = crawl[key]; out[key] = [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m]; }
+    // respiração: a cada 3 braçadas, durante a volta do braço daquele lado, o corpo rola mais e a cabeça vira
+    const hk = Math.floor(p / Math.PI), v = p / Math.PI - hk;
+    if (hk !== this.halfK) { this.halfK = hk; if (m > 0.5) { this.strokeN++; this.strokeSide = hk % 2 ? -1 : 1; } } // mão entrando na água (par: a esquerda)
+    const breathing = hk % 3 === 0, side = hk % 2 ? 1 : -1; // meia volta par: o braço direito é o que volta por cima
+    const bt = breathing ? Math.sin(Math.PI * v) ** 2 * m : 0;
+    this.breath = bt; this.breathSide = side;
+    // rolamento: ombro do braço que puxa desce (até ~35°), mais um pouco ao respirar
+    const r = Math.sin(TAU * (uL - 0.05)) * 0.5 * m;
+    this.swimRoll = -r + side * 0.2 * bt;
+    this.swimProne = lerp(0.12, 1, m);
+    this.swimSink = lerp(-0.42 + Math.sin(q) * 0.03, Math.sin(p * 2) * 0.025, m);
+    return out;
   }
 }

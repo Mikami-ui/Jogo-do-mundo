@@ -70,6 +70,35 @@ export async function reverseGeocode(lat, lon, zoom = 10) {
   const parts = [local && city !== name ? city : null, !local && a.county !== name ? a.county : null, a.state !== name ? a.state : null, a.country !== name ? a.country : null].filter(Boolean);
   return { name, sub: parts.join(' · ') };
 }
+// estado (ou província/região) onde fica um ponto: nome, caixa e contorno simplificado (para a opção de ver os aviões
+// do estado inteiro). Guarda no aparelho por 30 dias: o contorno de um estado não muda.
+export async function regionOf(lat, lon) {
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem('jdm-regions') || '{}') || {}; } catch (e) { /* sem cache */ }
+  for (const r of Object.values(cache)) if (Date.now() - r.t < 2.6e9 && inRegion(r, lat, lon)) return r;
+  const d = await nominatim(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=5&polygon_geojson=1&polygon_threshold=0.01&accept-language=pt-BR`);
+  if (!d || d.error || !d.boundingbox) return null;
+  const a = d.address || {}, g = d.geojson || {};
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  // só os contornos de fora (sem os buracos), com no máximo ~400 pontos cada, arredondados a 0,01° (~1 km)
+  const rings = polys.map((P) => { const R = P[0], step = Math.max(1, Math.ceil(R.length / 400)); return R.filter((_, i) => i % step === 0).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]); }).filter((R) => R.length > 3);
+  const [s, n, w, e] = d.boundingbox.map(Number);
+  const r = { name: a.state || a.province || a.region || d.name || a.country || 'região', country: a.country || '', bbox: [s, n, w, e], rings, t: Date.now() };
+  if (rings.length && !inRegion(r, lat, lon)) r.rings = []; // contorno estranho: fica só a caixa
+  try { cache[r.name + '|' + r.country] = r; const keys = Object.keys(cache); if (keys.length > 12) delete cache[keys[0]]; localStorage.setItem('jdm-regions', JSON.stringify(cache)); } catch (e) { /* cheio */ }
+  return r;
+}
+// ponto dentro do estado: dentro da caixa e (se há contorno) dentro de algum dos contornos (regra par-ímpar)
+export function inRegion(r, lat, lon) {
+  const [s, n, w, e] = r.bbox; if (lat < s || lat > n || lon < w || lon > e) return false;
+  if (!r.rings || !r.rings.length) return true;
+  let inside = false;
+  for (const R of r.rings) for (let i = 0, j = R.length - 1; i < R.length; j = i++) {
+    const [xi, yi] = R[i], [xj, yj] = R[j];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
 // busca: pontos turísticos, montanhas, cidades e lugares históricos vêm antes de lojas e supermercados
 // (ex.: "Pão de Açúcar" → o morro do Rio, não o mercado); nome curto: lugar, cidade, estado, país
 const BONUS = { natural: 0.06, tourism: 0.06, historic: 0.06, man_made: 0.03, waterway: 0.03, place: 0.03, boundary: 0.02, leisure: 0.02 };

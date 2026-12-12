@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { DEG, RE, clamp, smooth } from './geo.js';
 import { altOffset } from './terrain.js';
+import { regionOf, inRegion } from './services.js';
 
 const KT = 0.514444, FT = 0.3048, FPM = 0.00508;
 
@@ -711,12 +712,29 @@ export const fmtAlt = (m) => (m == null ? 'no chão' : m >= 1000 ? new Intl.Numb
 // ---------------- avião animado no mundo ----------------
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpV = new THREE.Vector3();
 const CAP = 40; // aviões desenhados por família (os mais próximos)
+// grade de círculos que cobre a caixa do estado (só os que tocam o contorno), com o raio que cobre cada célula
+export function coverPoints(R) {
+  const [s, n, w, e] = R.bbox, cl = Math.cos(((s + n) / 2) * DEG);
+  const hKm = (n - s) * 111.32, wKm = (e - w) * 111.32 * cl;
+  let rows = Math.max(1, Math.ceil(hKm / 640)), cols = Math.max(1, Math.ceil(wKm / 640));
+  while (rows * cols > 12) { if (rows > cols) rows--; else cols--; }
+  const ch = (n - s) / rows, cw = (e - w) / cols, rnm = Math.min(250, Math.ceil(Math.hypot(hKm / rows, wKm / cols) / 2 / 1.852 + 8));
+  const out = [];
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const la = s + (i + 0.5) * ch, lo = w + (j + 0.5) * cw;
+    let hit = false; for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0, 0.5]) if (!hit && inRegion(R, la + a * ch, lo + b * cw)) hit = true;
+    if (hit || rows * cols === 1) out.push([la.toFixed(2), lo.toFixed(2), rnm]);
+  }
+  return out.length ? out : [[((s + n) / 2).toFixed(2), ((w + e) / 2).toFixed(2), rnm]];
+}
 export class Planes {
   constructor(scene, frame, terrain, camera) {
     this.frame = frame; this.terrain = terrain; this.camera = camera;
     this.map = new Map(); this.on = true; this.status = 'Aviões ao vivo: aguardando o início do voo';
     this.src = { A: { busy: false, lastT: -1e9, center: null, fails: 0, okAt: 0, every: 15000 }, B: { busy: false, lastT: -1e9, center: null, fails: 0, okAt: 0, every: 20000 } };
     this.sel = null; this.list = []; this.uTime = { value: 0 };
+    // alcance: 'near' (até 220 km de quem joga) ou 'state' (todos os aviões do estado onde a pessoa está)
+    this.scope = 'near'; this.region = null; this.regionT = 0; this.regionBusy = false; this.regionFail = 0; this.fN = 0;
     this.group = new THREE.Group(); this.group.name = 'planes'; scene.add(this.group);
     this.mat = planeMaterial(this.uTime);
     this.fams = {}; this.famList = []; // cada família só é montada quando aparece o primeiro avião dela (são 36)
@@ -751,14 +769,42 @@ export class Planes {
     F = this.fams[k] = { im, M, tail, gear, n: 0 }; this.famList.push(F);
     return F;
   }
+  setScope(v) {
+    this.scope = v === 'state' ? 'state' : 'near';
+    this.src.A.lastT = this.src.B.lastT = -1e9; this.src.A.regionKey = this.src.B.regionKey = null;
+    if (this.scope === 'state' && this.region) this.purge(); else if (this.scope === 'near') this.purgeFar = true;
+  }
+  // tira da lista quem está fora do estado (menos o avião escolhido e o que o jogador acompanha)
+  purge() { const R = this.region; if (!R) return; for (const [h, p] of this.map) if (h !== this.sel && h !== this.pin && !inRegion(R, p.lat, p.lon)) this.map.delete(h); }
+  async loadRegion(lat, lon) {
+    this.regionBusy = true;
+    try {
+      const r = await regionOf(lat, lon);
+      if (r) { const changed = !this.region || this.region.name !== r.name; this.region = r; this.regionFail = 0; if (changed && this.scope === 'state') { this.src.A.lastT = this.src.B.lastT = -1e9; this.purge(); } }
+      else this.regionFail++;
+    } catch (e) { this.regionFail++; } finally { this.regionBusy = false; this.regionT = performance.now(); }
+  }
   setOn(v) { this.on = v; if (!v) { this.group.visible = false; for (const d of this.pool) d.style.display = 'none'; this.status = 'Aviões ao vivo desligados'; } else { this.group.visible = true; this.src.A.lastT = this.src.B.lastT = -1e9; } }
   // Onde o último dado diz que o avião está agora: segue pelo rumo e pela velocidade e, se está virando, faz uma curva
   // que vai se desfazendo (no máximo 60° até o próximo dado) — nunca um círculo sem fim. (A versão anterior seguia a
   // curva adivinhada por até 40 s sem parar; com o ruído dos rumos e duas fontes misturadas, isso fazia o avião andar
   // em círculos, dar meia-volta e voltar.)
   target(p, now = Date.now()) {
-    const dt = clamp((now - p.t0) / 1000, 0, 900), gs = p.gs || 0;
+    let dt = clamp((now - p.t0) / 1000, 0, 900), gs = p.gs || 0;
     let n = 0, e = 0, trk = p.trk || 0, rt = 0;
+    // pouso previsto: na aproximação final os receptores costumam perder o avião antes do chão. Em vez de seguir
+    // deslizando na velocidade de aproximação (antes ele "pousava" a 250 km/h e atravessava o aeroporto), toca o chão
+    // quando a descida chega na altura do terreno e freia na pista (≈2 m/s², até parar)
+    const hL = p.alt != null && p.landAlt != null ? p.alt - p.landAlt : null; let landT = 0;
+    if (!p.ground && hL != null && hL < 450 && p.vr < -0.8 && gs > 25 && gs < 110) {
+      const tl = Math.max(0, hL / -p.vr) + 5; // +5 s: o arredondamento antes do toque
+      landT = tl;
+      if (dt > tl) {
+        const tr = dt - tl, B = 2, stop = gs / B, roll = tr < stop ? gs * tr - 0.5 * B * tr * tr : gs * gs / (2 * B);
+        const d = gs * tl + roll, a = trk * DEG;
+        return { lat: p.lat + Math.cos(a) * d / 111320, lon: p.lon + Math.sin(a) * d / (111320 * Math.cos(p.lat * DEG)), alt: null, trk, gs: Math.max(0, gs - B * tr), vr: 0, ground: true, rt: 0, landed: true };
+      }
+    }
     const rate = !p.ground && gs > 1 && p.rate != null && Math.abs(p.rate) > 0.1 && Math.abs(p.rate) < 5 ? p.rate : 0;
     if (rate) {
       const TAU = 10, turn = (t) => clamp(rate * TAU * (1 - Math.exp(-t / TAU)), -60, 60);
@@ -768,7 +814,7 @@ export class Planes {
       const rest = dt - tEnd; if (rest > 0) { n += Math.cos(trk * DEG) * gs * rest; e += Math.sin(trk * DEG) * gs * rest; }
     } else { const d = gs * dt; n = Math.cos(trk * DEG) * d; e = Math.sin(trk * DEG) * d; }
     const lat = p.lat + n / 111320, lon = p.lon + e / (111320 * Math.cos(p.lat * DEG));
-    let alt = p.alt; if (alt != null) alt = Math.max(alt + p.vr * Math.min(dt, 30), -50);
+    let alt = p.alt; if (alt != null) alt = landT ? Math.max(alt + p.vr * dt, p.landAlt) : Math.max(alt + p.vr * Math.min(dt, 30), -50);
     return { lat, lon, alt, trk: ((trk % 360) + 360) % 360, gs, vr: p.vr, ground: p.ground, rt };
   }
   // O que aparece na tela: um "piloto" que persegue a posição prevista acima. Nunca dá ré, não faz zigue-zague e não
@@ -787,7 +833,25 @@ export class Planes {
     // erro de vários km (o avião fez uma curva enquanto os receptores estavam sem sinal): corrige de uma vez e conta,
     // para quem voa junto ser avisado
     if (Math.hypot(en, ee) > Math.max(4000, T.gs * 25)) { p.fix = (p.fix || 0) + 1; return snap(); }
-    if (T.ground || T.gs < 8) { // no chão (taxiando) ou pairando: vai direto ao ponto, sem pressa
+    if (!T.ground) { D.air = true; D.ground0 = 0; } else if (D.air) { D.air = false; if (D.v > 12) D.ground0 = now; } // acabou de tocar o chão: começa a rolagem
+    if (T.ground && D.ground0) { // rolagem na pista: segue reto no rumo e só freia (nunca acelera nem dá ré)
+      const h = D.trk * DEG, along = en * Math.cos(h) + ee * Math.sin(h), ce = -en * Math.sin(h) + ee * Math.cos(h);
+      const want = clamp(T.gs + along / 4, 0, D.v); // à frente do dado: freia mais; atrás: mantém
+      D.v = Math.max(want, D.v - 4.5 * dt); D.rate = 0;
+      const dh = ((T.trk - D.trk + 540) % 360) - 180; D.trk = (D.trk + clamp(dh, -3 * dt, 3 * dt) + 360) % 360;
+      const lat = clamp(ce * (1 - Math.exp(-dt / 2)), -2 * dt, 2 * dt), a = D.trk * DEG; // corrige o lado devagar (≤2 m/s)
+      D.lat += (Math.cos(a) * D.v * dt - Math.sin(a) * lat) / 111320; D.lon += (Math.sin(a) * D.v * dt + Math.cos(a) * lat) / (111320 * cosL);
+      if (Math.hypot(en, ee) > 600 || D.v < 7 || (T.gs < 15 && D.v <= T.gs + 1 && Math.abs(along) < 40)) D.ground0 = 0; // já freou: taxiando
+    } else if (T.ground) { // taxiando: anda como um veículo até o ponto (vira para ele e segue em frente, sem ré nem
+      // deslizar de lado; se o dado novo ficou para trás, para e espera em vez de voltar de ré a 100 km/h)
+      const dist = Math.hypot(en, ee), wantH = dist > 25 ? Math.atan2(ee, en) / DEG : T.trk;
+      const dh = ((wantH - D.trk + 540) % 360) - 180;
+      D.trk = (D.trk + clamp(dh, -20 * dt, 20 * dt) + 360) % 360;
+      const al = Math.cos((((wantH - D.trk + 540) % 360) - 180) * DEG);
+      const v = dist > 2 ? clamp(Math.max(T.gs, dist / 3), 0, Math.max(15, T.gs * 1.5)) * Math.max(0, al) : 0;
+      D.v += (v - D.v) * Math.min(1, dt * 1.5); D.rate = 0; D.ground0 = 0;
+      const a = D.trk * DEG; D.lat += Math.cos(a) * D.v * dt / 111320; D.lon += Math.sin(a) * D.v * dt / (111320 * cosL);
+    } else if (T.gs < 8) { // pairando (helicóptero): vai direto ao ponto, sem pressa
       const k = 1 - Math.exp(-dt / 1.2), dh = ((T.trk - D.trk + 540) % 360) - 180;
       D.lat += (T.lat - D.lat) * k; D.lon += (T.lon - D.lon) * k;
       D.trk = (D.trk + clamp(dh, -25 * dt, 25 * dt) + 360) % 360; D.v = T.gs; D.rate = 0;
@@ -811,13 +875,15 @@ export class Planes {
       const dir = Math.abs(p.rate || 0) > 0.3 ? Math.sign(p.rate) : D.dir && now - D.dirT < 20000 ? D.dir : 0;
       if (dir && Math.sign(rr) === -dir && Math.abs(dh) < 20) rr = 0;
       D.rate += (rr - D.rate) * Math.min(1, dt * (2 + 2 * g));
-      D.trk = (((D.trk + D.rate * dt) % 360) + 360) % 360; D.v = v;
+      // baixo (aproximação): a velocidade muda no máximo 3 m/s² (antes pulava de 74 para 48 m/s num quadro com o dado novo)
+      const low = p.landAlt != null && D.alt != null && D.alt - p.landAlt < 400;
+      D.trk = (((D.trk + D.rate * dt) % 360) + 360) % 360; D.v = low && D.v ? D.v + clamp(v - D.v, -3 * dt, 3 * dt) : v;
       const a = D.trk * DEG, sh = Math.sin(h), chh = Math.cos(h);
-      D.lat += (Math.cos(a) * v - sh * drift) * dt / 111320; D.lon += (Math.sin(a) * v + chh * drift) * dt / (111320 * cosL);
+      D.lat += (Math.cos(a) * D.v - sh * drift) * dt / 111320; D.lon += (Math.sin(a) * D.v + chh * drift) * dt / (111320 * cosL);
     }
     if (T.alt == null) { D.alt = null; D.vr = 0; }
     else if (D.alt == null) { D.alt = T.alt; D.vr = T.vr; }
-    else { const lim = Math.max(12, Math.abs(T.vr) * 1.5); D.vr = T.vr + clamp((T.alt - D.alt) / 5, -lim, lim); D.alt += D.vr * dt; }
+    else { const lim = Math.max(12, Math.abs(T.vr) * 1.5), vrT = T.vr + clamp((T.alt - D.alt) / 5, -lim, lim); D.vr += (vrT - D.vr) * Math.min(1, dt / 1.5); D.alt += D.vr * dt; } // razão de subida sem degraus a cada dado
     return D;
   }
   // mesmo relógio para o quadro inteiro (a formação e o desenho do avião usam a mesma posição)
@@ -826,10 +892,11 @@ export class Planes {
   get(hex) { return this.map.get(hex) || null; }
   adopt(p) { if (!p) return null; const o = this.map.get(p.hex); if (o) return o; p.trk = p.trk ?? 0; p.gs = p.gs ?? 0; p.seenT = Date.now(); this.map.set(p.hex, p); return p; }
   merge(list, now, src = 'A') {
-    const cnow = Date.now(), key = 'seen' + src;
+    const cnow = Date.now(), key = 'seen' + src, R = this.scope === 'state' ? this.region : null;
     for (const a of list) {
       const p = parse(a, now); if (!p || !p.hex) continue;
       const o = this.map.get(p.hex);
+      if (R && !inRegion(R, p.lat, p.lon)) { if (o && p.hex !== this.sel && p.hex !== this.pin) this.map.delete(p.hex); continue; } // fora do estado
       if (!o) {
         if (p.altG != null && p.altB != null) p.gOff = p.altG - p.altB;
         p.trk = p.trk ?? 0; p.gs = p.gs ?? 0; if (p.rate != null) p.rateT = p.t0; p.hist = [{ t: p.t0, trk: p.trk }];
@@ -889,6 +956,40 @@ export class Planes {
       Object.assign(S, { center: { lat: la, lon: lo }, via: 'opensky', fails: 0, okAt: performance.now(), n: d.ac.length });
     } catch (e) { S.fails++; S.err = String(e && e.message || e); } finally { S.busy = false; S.lastT = performance.now(); }
   }
+  // estado inteiro: o adsb.lol responde por círculo (até 250 milhas náuticas), então o estado é coberto por uma grade de
+  // círculos (São Paulo e Rio Grande do Sul: 2 a 4 pedidos; no máximo 12), dois de cada vez, a cada 30 s
+  async refreshStateA(R) {
+    const S = this.src.A; S.busy = true; const start = Date.now(), pts = coverPoints(R), q = pts.slice();
+    let ok = 0, n = 0, via = null, err = null;
+    const worker = async () => {
+      while (q.length) {
+        const [la, lo, rnm] = q.shift();
+        try {
+          const { j, via: v } = await getJSON(`${API}/point/${la}/${lo}/${rnm}?_=${Date.now() % 1e7}`, RELAYS);
+          if (this.scope !== 'state') break; // a pessoa voltou para "perto de mim" enquanto baixava
+          rememberTypes(j.ac); this.merge(j.ac, Number.isFinite(j.now) && Math.abs(j.now - Date.now()) < 120000 ? j.now : Date.now(), 'A');
+          ok++; n += j.ac.length; via = v;
+        } catch (e) { err = e; }
+      }
+    };
+    try {
+      await Promise.all([worker(), worker()]);
+      if (ok === pts.length) S.okT = start; // só com o estado todo respondido alguém pode sair da lista por não aparecer
+      if (ok) Object.assign(S, { center: null, via, fails: 0, okAt: performance.now(), n, regionKey: R.name, parts: ok + '/' + pts.length });
+      else { S.fails++; S.err = String(err && err.message || err); }
+    } finally { S.busy = false; S.lastT = performance.now(); }
+  }
+  async refreshStateB(R) {
+    const S = this.src.B; S.busy = true; const start = Date.now(), [s, n, w, e] = R.bbox;
+    const url = `https://opensky-network.org/api/states/all?lamin=${s.toFixed(2)}&lomin=${w.toFixed(2)}&lamax=${n.toFixed(2)}&lomax=${e.toFixed(2)}&extended=1`;
+    try {
+      const { j } = await getJSON(url, OSKY, (r) => r && 'states' in r);
+      const d = fromOpenSky(j);
+      if (this.scope !== 'state') return;
+      this.merge(d.ac, Math.abs(d.now - Date.now()) < 120000 ? d.now : Date.now(), 'B'); S.okT = start;
+      Object.assign(S, { center: null, via: 'opensky', fails: 0, okAt: performance.now(), n: d.ac.length, regionKey: R.name });
+    } catch (e) { S.fails++; S.err = String(e && e.message || e); } finally { S.busy = false; S.lastT = performance.now(); }
+  }
   // busca no mundo inteiro: por voo (callsign), matrícula, código hexadecimal ou tipo (A388, B748…)
   async search(q) {
     q = q.trim().toUpperCase().replace(/\s+/g, ''); if (!q) return [];
@@ -933,23 +1034,36 @@ export class Planes {
     if (this.time - (this.gcT || 0) > 2) { this.gcT = this.time; this.expire(now); }
     // baixa os aviões perto de onde o jogador está (a cada 15–20 s, ou já se ele foi para longe)
     let okAt = 0, fails = 0, vias = [];
+    // estado inteiro: descobre o estado (e troca quando o jogador vai para outro)
+    const wantState = this.scope === 'state';
+    if (wantState && active && camAlt < 80000 && !this.regionBusy && pnow - this.regionT > (this.regionFail ? 20000 : 5000) && (!this.region || !inRegion(this.region, camLat, camLon))) this.loadRegion(camLat, camLon);
+    const R = wantState && this.region && inRegion(this.region, camLat, camLon) ? this.region : null;
     for (const k of ['A', 'B']) {
       const S = this.src[k];
-      const moved = S.center ? Math.hypot(camLat - S.center.lat, (camLon - S.center.lon) * Math.cos(camLat * DEG)) * 111 : 1e9;
+      const moved = R ? (S.regionKey === R.name ? 0 : 1e9) : S.center ? Math.hypot(camLat - S.center.lat, (camLon - S.center.lon) * Math.cos(camLat * DEG)) * 111 : 1e9;
       // depois de uma falha tenta de novo logo (o repassador falha à toa e acerta na seguinte); espera no máximo 45 s
-      const wait = S.fails ? Math.min(S.every * (1 + (S.fails - 1) * 0.5), 45000) : S.every;
-      if (active && !S.busy && camAlt < 80000 && (pnow - S.lastT > wait || (moved > 45 && pnow - S.lastT > 4000))) (k === 'A' ? this.refreshA(camLat, camLon) : this.refreshB(camLat, camLon));
+      const every = R ? 30000 : S.every, wait = S.fails ? Math.min(every * (1 + (S.fails - 1) * 0.5), 45000) : every;
+      if (active && !S.busy && camAlt < 80000 && (pnow - S.lastT > wait || (moved > 45 && pnow - S.lastT > 4000))) {
+        if (R) k === 'A' ? this.refreshStateA(R) : this.refreshStateB(R);
+        else k === 'A' ? this.refreshA(camLat, camLon) : this.refreshB(camLat, camLon);
+      }
       if (S.okAt > okAt) okAt = S.okAt;
       if (S.okAt && pnow - S.okAt < 90000) vias.push(k === 'A' ? 'adsb.lol' : 'OpenSky'); else if (S.fails) fails++;
     }
     const n = this.map.size, age = okAt ? Math.round((pnow - okAt) / 1000) : null;
     this.status = !active ? 'Aviões ao vivo: comece a jogar para ver os voos perto de você'
       : camAlt >= 80000 ? 'Aviões ao vivo: alto demais (os aviões aparecem abaixo de 80 km)'
+      : wantState && !R ? (this.regionFail ? 'Não foi possível descobrir o estado agora · tentando de novo…' : 'Procurando o contorno do estado…')
+      : okAt && R ? `${n} aviões no estado inteiro (${R.name}) · atualizado há ${age} s · dados: ${vias.join(' + ') || '—'}`
       : okAt ? `${n} aviões em até 220 km · atualizado há ${age} s · dados: ${vias.join(' + ') || '—'}`
       : fails >= 2 ? 'Não foi possível baixar os voos agora · tentando de novo…' : 'Baixando os voos perto de você…';
     // estados e distâncias
     const list = this.list; list.length = 0;
+    this.fN++;
+    if (this.purgeFar) { this.purgeFar = false; for (const [h, p] of this.map) if (h !== this.sel && h !== this.pin && p.dh > 240000) this.map.delete(h); } // voltou para "perto de mim"
     for (const p of this.map.values()) {
+      // longe (o estado inteiro pode ter centenas de aviões): a posição é atualizada só a cada 8 quadros
+      if (p.s && p.dh > 250000 && p.hex !== this.sel && p.hex !== this.pin && ((this.fN + (p.k ??= (Math.random() * 8) | 0)) & 7)) { list.push(p); continue; }
       const s = this.display(p, now); p.s = s;
       const aoff = altOffset(s.lat, s.lon);
       let y = s.alt != null ? s.alt + aoff : null;
@@ -959,8 +1073,21 @@ export class Planes {
       if (dh < 25000 && (p.gT == null || this.time - p.gT > 0.7)) { p.gT = this.time; const g = this.terrain.heightAt(L.x, L.z); p.gh = g.ok ? g.h : null; }
       if (dh >= 25000) p.gh = null;
       const M = this.fam(p.fam).M;
-      if (s.ground || y == null) y = p.gh != null ? p.gh + M.ground * (p.ti.H / M.ref.H) : null;
-      else if (p.gh != null) y = Math.max(y, p.gh + M.ground * (p.ti.H / M.ref.H));
+      const gY = p.gh != null ? p.gh + M.ground * (p.ti.H / M.ref.H) : null; // altura do avião com as rodas no chão
+      if (p.gh != null) { p.landAlt = p.gh - aoff; p.landAt = now; } else if (p.landAt && now - p.landAt > 120000) p.landAlt = null;
+      if (s.ground || y == null) y = gY;
+      else if (gY != null) y = Math.max(y, gY);
+      // arredondamento (flare): nos últimos ~12 m a descida vai diminuindo até tocar a pista a menos de 1 m/s, em vez de
+      // bater no chão na razão de descida da aproximação (ou cair de uma vez quando o dado passa a dizer "no chão")
+      const yPrev = p.yS;
+      if (y != null && gY != null && yPrev != null && Math.abs(yPrev - y) < 400 && dt > 0) {
+        const h = yPrev - gY, diff = y - yPrev;
+        if (diff < 0 && h < 30) y = yPrev + Math.max(diff, -(0.5 + Math.max(h, 0) * 0.3) * dt);
+      }
+      p.vyS = yPrev != null && y != null && dt > 0 ? (p.vyS || 0) + (clamp((y - yPrev) / dt, -40, 40) - (p.vyS || 0)) * Math.min(1, dt * 3) : 0;
+      p.yS = y; p.agl = y != null && gY != null ? y - gY : null;
+      if (p.agl != null && p.agl < 0.3 && p.wasAir && dt > 0) { p.touchT = this.time; p.wasAir = false; } // toque na pista
+      else if (p.agl != null && p.agl > 8) p.wasAir = true;
       p.y = y; p.gearDown = s.ground || (y != null && (p.gh != null ? y - p.gh < 900 : s.alt < 700) && s.vr <= 1);
       p.d = y == null ? 1e12 : Math.hypot(dh, y - camAlt);
       list.push(p);
@@ -977,8 +1104,14 @@ export class Planes {
       this.place(s.lat, s.lon, p.y, C, camLat, camLon, tmpP);
       p.pos = p.pos || new THREE.Vector3(); p.pos.copy(tmpP);
       // atitude: proa no rumo, nariz pela razão de subida (um pouco para cima na aproximação), asa inclinada na curva
-      const pitch = s.ground ? 0 : Math.atan2(s.vr, Math.max(s.gs, 30)) + (p.gearDown ? 0.05 : 0.02);
-      const bankT = s.ground ? 0 : clamp(Math.atan(s.v * s.rate * DEG / 9.81), -0.55, 0.55); // inclina na curva que está fazendo na tela
+      // perto do chão a atitude segue a descida que aparece na tela: nariz levanta no arredondamento (~6°), toca com as
+      // rodas de trás e só depois abaixa o nariz na rolagem
+      const low = p.agl != null && p.agl < 60, onRw = p.agl != null ? p.agl < 0.3 : s.ground;
+      const fl = low && !onRw && p.gearDown ? clamp(1.2 - p.agl / 14, 0, 1) : 0;
+      const pitchT = onRw ? (this.time - (p.touchT ?? -9) < 2.5 ? 0.09 : 0) : Math.atan2(low ? p.vyS : s.vr, Math.max(s.gs, 30)) + (p.gearDown ? 0.05 : 0.02) + fl * 0.1;
+      p.pitch = p.pitch == null ? pitchT : p.pitch + (pitchT - p.pitch) * Math.min(1, dt * (onRw ? 1.6 : 2.5));
+      const pitch = p.pitch;
+      const bankT = s.ground || onRw ? 0 : clamp(Math.atan(s.v * s.rate * DEG / 9.81), -0.55, 0.55); // inclina na curva que está fazendo na tela
       p.bank = (p.bank || 0) + (bankT - (p.bank || 0)) * Math.min(1, dt * 1.5);
       tmpE.set(pitch, -s.trk * DEG, -p.bank, 'YXZ'); tmpQ.setFromEuler(tmpE);
       const sx = ti.S / M.ref.S, sz = ti.L / M.ref.L, sy = ti.H / M.ref.H; tmpS.set(sx, sy, sz);
@@ -994,6 +1127,9 @@ export class Planes {
         if (night > 0.5) { if (blink) pushPt(tmpP, 3.0 * f, 3.0 * f, 3.0 * f); else if (beacon) pushPt(tmpP, 2.2 * f, 0.2 * f, 0.15 * f); else pushPt(tmpP, 0.9 * f, 0.9 * f, 0.85 * f); }
         else pushPt(tmpP, 0.92 * light * f + 0.05, 0.93 * light * f + 0.05, 0.95 * light * f + 0.06);
       }
+      // fumacinha dos pneus no toque (pontos claros que ficam para trás na pista e somem)
+      const tt = this.time - (p.touchT ?? -9);
+      if (tt < 1.4 && p.d < 6000) for (let i = 0; i < 6; i++) { const u = tt * 0.7 + i * 0.1, sg = i % 2 ? 1 : -1; tmpV.set(sg * ti.S * 0.08 * (1 + u), u * 1.5 - M.R * sy, ti.L * 0.05 + u * 16).applyQuaternion(tmpQ).add(tmpP); const c = 0.9 * (1 - tt / 1.4) * (0.4 + 0.6 * light); pushPt(tmpV, c, c, c); }
       // luzes de navegação de perto à noite: vermelha na asa esquerda, verde na direita, branca na cauda e estroboscópica
       if (night > 0.3 && p.d < 25000 && p.d < ti.L * 900) {
         const hs = ti.S / 2 * 0.98;
@@ -1002,7 +1138,7 @@ export class Planes {
         tmpV.set(0, 0, ti.L * 0.5).applyQuaternion(tmpQ).add(tmpP); pushPt(tmpV, 1.6, 1.6, 1.6);
         if (blink) { tmpV.set(-hs, 0, 0).applyQuaternion(tmpQ).add(tmpP); pushPt(tmpV, 4, 4, 4); tmpV.set(hs, 0, 0).applyQuaternion(tmpQ).add(tmpP); pushPt(tmpV, 4, 4, 4); }
         if (beacon) { tmpV.set(0, -M.R * sy, 0).applyQuaternion(tmpQ).add(tmpP); pushPt(tmpV, 3, 0.2, 0.1); }
-        if (p.gearDown && !s.ground) for (const sg of [-1, 1]) { tmpV.set(sg * M.R * sx * 1.6, -M.R * sy * 0.6, -ti.L * 0.18).applyQuaternion(tmpQ).add(tmpP); pushPt(tmpV, 6, 6, 5.5); } // faróis de pouso
+        if (p.gearDown && !onRw) for (const sg of [-1, 1]) { tmpV.set(sg * M.R * sx * 1.6, -M.R * sy * 0.6, -ti.L * 0.18).applyQuaternion(tmpQ).add(tmpP); pushPt(tmpV, 6, 6, 5.5); } // faróis de pouso
       }
       // rastro de condensação: avião a jato acima de ~8 km (em 7 de cada 10, como no céu de verdade)
       if (nt < 64 && day > 0.2 && s.alt > 8000 && s.gs > 160 && p.contrail && ti.L > 15 && JETS.has(p.fam) && p.d < 120000) {

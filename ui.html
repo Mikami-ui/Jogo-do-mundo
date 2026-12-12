@@ -123,6 +123,7 @@
     </div>
     <div class="tab hidden" id="tab-voos">
       <label class="chk fl-on"><input type="checkbox" id="fl-on" checked> Aviões de verdade voando agora, em tamanho real</label>
+      <div class="ctl seg fl-scope" id="fl-scope" data-opts="near:Perto de mim (220 km),state:Estado inteiro"></div>
       <div id="fl-status" class="note fl-status">—</div>
       <div class="search">
         <input id="fl-q" type="search" placeholder="Buscar voo, matrícula ou modelo (ex.: GLO1404, PR-XMA, A388)" autocomplete="off">
@@ -146,7 +147,7 @@
         <button data-types="AS50,H125,A139,R44">Helicópteros</button>
       </div>
       <div id="fl-results" class="flist"></div>
-      <div class="label">Perto de você <span id="fl-n"></span></div>
+      <div class="label"><span id="fl-lbl">Perto de você</span> <span id="fl-n"></span></div>
       <div id="fl-list" class="flist"></div>
       <p class="note">Toque num voo para ir até ele e voar em formação ao lado, na mesma velocidade. Mexa no analógico (ou WASD), no TURBO ou no FREIO para sair da formação. No mapa, toque num aviãozinho para ir até ele. Dados abertos de ADS-B: adsb.lol (por um repassador público, com a sua posição arredondada) e OpenSky Network — podem atrasar alguns segundos ou falhar de vez em quando.</p>
     </div>

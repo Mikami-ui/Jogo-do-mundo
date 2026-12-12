@@ -921,7 +921,9 @@ function flRow(q) {
 function renderFlights() {
   $('fl-status').textContent = planes.status;
   $('fl-on').checked = planes.on;
-  const el = $('fl-list'), near = planes.on ? planes.list.filter((q) => q.s).slice(0, 30) : [];
+  const st = planes.scope === 'state' && planes.region;
+  $('fl-lbl').textContent = st ? `No estado: ${planes.region.name}` : 'Perto de você';
+  const el = $('fl-list'), near = planes.on ? planes.list.filter((q) => q.s).slice(0, st ? 60 : 30) : [];
   $('fl-n').textContent = near.length ? `(${planes.list.length})` : '';
   el.innerHTML = '';
   if (!planes.on) el.innerHTML = '<button disabled class="fl">Aviões ao vivo desligados.</button>';
@@ -949,6 +951,10 @@ $('fl-q').onkeydown = (e) => { if (e.key === 'Enter') flightSearch(e.target.valu
 document.querySelectorAll('#tab-voos .fl-quick button').forEach((b) => (b.onclick = () => { sound.init(); sound.uiTap(); flightSearch('', b.dataset.types.split(',')); }));
 const setPlanesOn = (v) => { S.planes = v; saveS(); planes.setOn(v); $('fl-on').checked = v; $('set-planes').checked = v; if (!v) follow = null; renderFlights(); };
 $('fl-on').onchange = (e) => setPlanesOn(e.target.checked);
+// alcance dos voos: perto de quem joga (220 km) ou todos do estado onde está
+if (S.flScope !== 'state') S.flScope = 'near';
+planes.setScope(S.flScope);
+seg('fl-scope', 'flScope', (v) => { sound.uiTap?.(); planes.setScope(v); renderFlights(); });
 $('set-planes').checked = planes.on; $('set-planes').onchange = (e) => setPlanesOn(e.target.checked);
 // ir até um avião: em voo, chega atrás e ao lado dele, na mesma velocidade, e voa em formação até o jogador pilotar;
 // no chão (pátio, pista), chega olhando para ele
@@ -979,19 +985,22 @@ function followPlane(dt) {
   planes.pin = q.hex; // não sai da lista enquanto o jogador voa junto
   const s = planes.display(q); // a mesma posição suave em que o avião é desenhado neste quadro
   if (q.fix !== follow.fix) { follow.fix = q.fix; toast('Sinal do radar voltou · posição do avião corrigida', 3); }
-  if (s.ground || s.alt == null) { toast(`${follow.name} pousou`); follow = null; return; }
+  // pouso: acompanha o arredondamento, o toque e a rolagem; só sai da formação quando ele já freou na pista
+  const yP = q.y != null && q.agl != null ? q.y : s.alt != null ? s.alt + altOffset(s.lat, s.lon) : null;
+  if (yP == null || (s.ground && (s.v < 28 || q.agl == null))) { toast(`${follow.name} pousou`); follow = null; return; }
+  if (s.ground && !follow.td) { follow.td = true; toast(`${follow.name} tocou a pista · freando`, 2.5); }
   const t = s.trk * DEG, fx = Math.sin(t), fz = -Math.cos(t), rx = Math.cos(t), rz = Math.sin(t);
   const L = frame.toLocal(s.lat, s.lon);
   // a câmera gira junto com o avião: quando ele faz uma curva (ou o radar corrige o rumo), a vista que o jogador escolheu
   // continua a mesma em relação a ele, em vez de ficar parada e o avião parecer andar de lado ou para trás na tela
   if (follow.trk != null) { const d = t - follow.trk; rig.yaw += d - Math.PI * 2 * Math.round(d / (Math.PI * 2)); }
   follow.trk = t;
-  const tx = L.x - follow.back * fx + follow.right * rx, tz = L.z - follow.back * fz + follow.right * rz, ty = s.alt + altOffset(s.lat, s.lon) + follow.up;
+  const tx = L.x - follow.back * fx + follow.right * rx, tz = L.z - follow.back * fz + follow.right * rz, ty = yP + follow.up + 4 * clamp(1 - (q.agl ?? 99) / 40, 0, 1);
   follow.t += dt; const k = follow.t < 2 ? 1 - Math.exp(-dt * 4) : 1;
   player.x += (tx - player.x) * k; player.z += (tz - player.z) * k; player.y += (ty - player.y) * k;
-  const pitch = Math.atan2(s.vr, Math.max(s.v, 1));
+  const pitch = q.agl != null && q.agl < 60 ? 0 : Math.atan2(s.vr, Math.max(s.v, 1));
   player.dir.set(fx * Math.cos(pitch), Math.sin(pitch), fz * Math.cos(pitch));
-  player.vx = fx * s.v; player.vz = fz * s.v; player.vy = s.vr; player.speed = Math.hypot(s.v, s.vr);
+  player.vx = fx * s.v; player.vz = fz * s.v; player.vy = q.agl != null && q.agl < 60 ? q.vyS || 0 : s.vr; player.speed = Math.hypot(s.v, s.vr);
   player.yaw = t; player.pitch = pitch; player.hover = false; player.landing = false;
 }
 // personagem
@@ -1122,7 +1131,7 @@ function seasonal(lat, doy) {
 // ---------------- laço principal ----------------
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3(), fwdV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-let stepAcc = 0, prevYaw = 0;
+let stepAcc = 0, prevYaw = 0, lastStroke = -1;
 const menuT = Math.floor(Date.now() / 86400000) * 86400000 + 11.5 * 3600000; // 11h30 no Mont Blanc (fuso ~UTC)
 let hudT = 0, fps = 60;
 // um erro num quadro não pode apagar a tela para sempre: é mostrado na tela e o jogo tenta seguir
@@ -1209,7 +1218,7 @@ function tick() {
   if (player.mode === 'walk' && player.onGround && player.hspeed > 0.8) {
     stepAcc += player.hspeed * dt;
     if (stepAcc > (player.hspeed > 4 ? 1.9 : 1.25)) { stepAcc = 0; sound.step(clamp(player.hspeed / 6, 0.5, 1.4)); }
-  } else if (player.mode === 'swim' && player.hspeed > 0.5) { stepAcc += dt * (0.6 + player.hspeed * 0.25); if (stepAcc > 1) { stepAcc = 0; sound.stroke(); } }
+  } else if (player.mode === 'swim' && player.hspeed > 0.5 && !avatar.ready) { stepAcc += dt * (0.6 + player.hspeed * 0.25); if (stepAcc > 1) { stepAcc = 0; sound.stroke(); } }
   else stepAcc = 0.9;
 
   // rebase da origem para manter precisão
@@ -1371,7 +1380,16 @@ function tick() {
     turbo: player.mode === 'fly' && !player.hover ? player.boostAmt : 0, hover: player.hover, landing: clamp(player.landT / 0.3, 0, 1),
   });
   avatar.root.visible = rig.mode !== 2 && !rig.near;
-  if (player.mode === 'swim' && player.hspeed > 0.7 && Math.random() < 0.6) {
+  // braçada: a mão entra na água → respingo nela e som no ritmo do nado
+  if (player.mode === 'swim' && avatar.ready && avatar.strokeN !== lastStroke) {
+    if (lastStroke >= 0 && player.hspeed > 0.5) {
+      const h = avatar.strokeSide > 0 ? avatar.handL : avatar.handR, hx = h.x + C.x, hz = h.z + C.z;
+      sound.stroke();
+      for (let i = 0; i < 9; i++) { const a = Math.random() * 6.28, r = Math.random() * 0.9; effects.emit(hx, player.waterLevel + 0.05, hz, Math.cos(a) * r + player.vx * 0.25, 1.2 + Math.random() * 1.8, Math.sin(a) * r + player.vz * 0.25, 0.35 + Math.random() * 0.35, 0.1 + Math.random() * 0.14, 'water'); }
+    }
+    lastStroke = avatar.strokeN;
+  } else if (player.mode !== 'swim') lastStroke = -1;
+  if (player.mode === 'swim' && player.hspeed > 0.7 && Math.random() < 0.35) {
     const a = Math.random() * 6.28;
     effects.emit(player.x + Math.cos(a) * 0.6, player.waterLevel + 0.15, player.z + Math.sin(a) * 0.6, Math.cos(a) * 1.5 - player.vx * 0.3, 1.5 + Math.random() * 2, Math.sin(a) * 1.5 - player.vz * 0.3, 0.5 + Math.random() * 0.5, 0.16 + Math.random() * 0.26, 'water');
   }
