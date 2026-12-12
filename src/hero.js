@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, lerp } from './geo.js';
-import { armorFemale, helmetFemale } from './armor.js';
+import { armorFemale, helmetFemale, proportionsFemale } from './armor.js';
 
 const CDN = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/';
 export const HEROES = {
@@ -161,6 +161,8 @@ export class Hero {
       if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; }
     });
     if (!bones.Hips || !bones.HeadTop_End || !bones.LeftToeBase) return null;
+    // personagem feminina: cabeça menor e ombros mais largos (o modelo é de desenho; com o capacete ficava cabeçuda)
+    if (def.tint === 'armorF') proportionsFemale(model, bones);
     // animações de chão: as do próprio modelo ou as do robô adaptadas ao esqueleto (antes de girar e escalar o modelo)
     const pick = (list) => { const o = {}; for (const n of ['idle', 'walk', 'run']) o[n] = list.find((a) => a.name.toLowerCase() === n); return o; };
     let clips = pick(gltf.animations);

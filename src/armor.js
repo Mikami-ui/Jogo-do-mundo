@@ -90,6 +90,91 @@ export function armorFemale(mesh, bones, hReal, U) {
   return { compile };
 }
 
+// Proporções da personagem feminina: o modelo é de desenho animado (cabeça grande, ombros estreitos) e, com o capacete
+// por cima, ficava "cabeça grande e corpo pequeno". Aqui a própria malha e o esqueleto são refeitos na pose de bind
+// (antes de tudo, então animações, armadura e capacete já usam o corpo novo):
+// - a cabeça encolhe em volta do osso da cabeça (o pescoço faz a transição pelos pesos da pele);
+// - os ombros abrem: braços (e mãos) vão para fora; o peito e as costas acompanham numa rampa, do meio do corpo até
+//   a junta do ombro, sumindo na cintura;
+// - o tronco alonga (era bem mais curto que o do masculino: do quadril ao pescoço 18% da altura, contra 27%): do
+//   quadril até o peito a malha estica aos poucos e o que fica acima (peito, ombros, braços, pescoço e cabeça) sobe junto.
+export function proportionsFemale(model, bones, { head = 0.76, shoulders = 0.028, torso = 0.07 } = {}) {
+  model.updateMatrixWorld(true);
+  const meshes = []; model.traverse((o) => { if (o.isSkinnedMesh && o.skeleton && o.geometry.attributes.skinIndex) meshes.push(o); });
+  if (!meshes.length) return false;
+  const sk0 = meshes[0].skeleton;
+  const bindW = (sk, b) => { const i = sk.bones.indexOf(b); return i >= 0 ? sk.boneInverses[i].clone().invert() : null; };
+  const P = (n) => { const m = bones[n] && bindW(sk0, bones[n]); return m ? V().setFromMatrixPosition(m) : null; };
+  const pHips = P('Hips'), pHead = P('Head'), pTop = P('HeadTop_End'), pL = P('LeftArm'), pR = P('RightArm'), pLU = P('LeftUpLeg'), pRU = P('RightUpLeg'), pToe = P('LeftToeBase'), pSp = P('Spine'), pSp2 = P('Spine2');
+  if (!pHips || !pHead || !pTop || !pL || !pR || !pLU || !pRU || !pToe || !pSp || !pSp2) return false;
+  const up = V().subVectors(pTop, pToe).normalize(), left = V().subVectors(pLU, pRU);
+  left.addScaledVector(up, -left.dot(up)).normalize();
+  const H = V().subVectors(pTop, pToe).dot(up), S = shoulders * H;
+  const c0 = pHead.dot(left), armX = Math.max(Math.abs(pL.dot(left) - c0), Math.abs(pR.dot(left) - c0), 1e-6);
+  const y0 = pSp.dot(up), y1 = pSp2.dot(up), yH = pHips.dot(up), T = torso * H;
+  const rise = (p) => Math.min(Math.max((p.dot(up) - yH) / (y1 - yH), 0), 1) * T; // quanto o ponto sobe (tronco esticado)
+  const sm = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  const lat = (p) => (p.dot(left) - c0) / armX; // -1 (junta do ombro direito) … +1 (esquerdo)
+  // ossos: cabeça (e o que estiver dentro dela), braços, ombros e tronco
+  const under = new Set(); bones.Head.traverse((o) => { if (o !== bones.Head) under.add(o); });
+  const kind = (b) => {
+    if (!b) return 'none';
+    if (b === bones.Head || under.has(b)) return 'head';
+    const n = b.name.replace(/^mixamorig:?/, '');
+    const m = /^(Left|Right)(Arm|ForeArm|Hand)/.exec(n); if (m) return m[1] === 'Left' ? 'armL' : 'armR';
+    if (/^LeftShoulder$/.test(n)) return 'shL'; if (/^RightShoulder$/.test(n)) return 'shR';
+    if (/^Spine\d?$/.test(n)) return 'torso';
+    if (/^Neck/.test(n)) return 'neck';
+    if (n === 'Hips') return 'hips';
+    return 'none';
+  };
+  const out = V();
+  const disp = (k, p) => {
+    out.set(0, 0, 0);
+    if (k === 'head') return out.subVectors(pHead, p).multiplyScalar(1 - head).addScaledVector(up, T);
+    if (k === 'neck') return out.copy(up).multiplyScalar(T);
+    if (k === 'armL' || k === 'armR') return out.copy(left).multiplyScalar(k === 'armL' ? S : -S).addScaledVector(up, T);
+    if (k === 'hips') return out.copy(up).multiplyScalar(rise(p));
+    const l = lat(p);
+    if (k === 'shL' || k === 'shR') return out.copy(left).multiplyScalar(Math.sign(l) * S * sm(0.15, 1, Math.abs(l))).addScaledVector(up, T);
+    if (k === 'torso') return out.copy(left).multiplyScalar(Math.sign(l) * S * sm(0.15, 1, Math.abs(l)) * sm(y0, y1, p.dot(up))).addScaledVector(up, rise(p));
+    return out;
+  };
+  // malha: cada vértice anda a média dos deslocamentos dos ossos que o movem (pelos pesos da pele: sem rasgar nas juntas)
+  for (const mesh of meshes) {
+    const g = mesh.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, sk = mesh.skeleton;
+    const bind = mesh.bindMatrix, bindInv = bind.clone().invert(), p = V(), d = V(), kinds = sk.bones.map(kind);
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(bind); d.set(0, 0, 0);
+      for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > 0) d.addScaledVector(disp(kinds[si.getComponent(i, j)], p), w); }
+      if (d.lengthSq() > 0) { p.add(d).applyMatrix4(bindInv); pos.setXYZ(i, p.x, p.y, p.z); }
+    }
+    pos.needsUpdate = true; g.computeBoundingSphere(); g.computeBoundingBox();
+  }
+  // esqueleto: nova posição de bind de cada osso que mudou; a posição local de cada osso é refeita a partir do pai
+  const all = []; model.traverse((o) => { if (o.isBone || /^mixamorig/.test(o.name)) all.push(o); });
+  const newW = new Map(), oldW = new Map(), moved = new Set();
+  for (const b of all) {
+    const m = bindW(sk0, b); if (!m) continue;
+    oldW.set(b, m); const bp = V().setFromMatrixPosition(m), k = kind(b);
+    let dd = V();
+    if (k === 'head' && b !== bones.Head) dd.subVectors(pHead, bp).multiplyScalar(1 - head).addScaledVector(up, T);
+    else if (k === 'head' || k === 'neck' || k === 'armL' || k === 'armR' || k === 'shL' || k === 'shR') dd = disp(k, bp).clone();
+    else if (k === 'torso') dd.copy(up).multiplyScalar(rise(bp)); // os ossos da coluna sobem aos poucos (sem abrir para os lados)
+    newW.set(b, new THREE.Matrix4().makeTranslation(dd.x, dd.y, dd.z).multiply(m));
+    if (dd.lengthSq() > 0) moved.add(b);
+  }
+  for (const b of all) {
+    const nw = newW.get(b), pw = b.parent && newW.get(b.parent);
+    if (!moved.has(b) && !moved.has(b.parent)) continue; // só os que mudaram (ou cujo pai mudou)
+    if (nw && pw) b.position.setFromMatrixPosition(nw).applyMatrix4(pw.clone().invert());
+    else if (!nw && under.has(b)) b.position.multiplyScalar(head); // ponta da cabeça fora da pele
+  }
+  for (const mesh of meshes) { const sk = mesh.skeleton; sk.bones.forEach((b, i) => { const m = newW.get(b); if (m) sk.boneInverses[i].copy(m).invert(); }); }
+  model.updateMatrixWorld(true);
+  return true;
+}
+
 // capacete com visor e rabo de cavalo, preso ao osso da cabeça
 export function helmetFemale(bones, mats, accMat) {
   const head = bones.Head, top = bones.HeadTop_End;
