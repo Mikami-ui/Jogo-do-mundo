@@ -955,14 +955,16 @@ async function flightSearch(q, codes) {
   const id = {}, t0 = performance.now(), where = SCOPE_LBL[planes.scope];
   flSearch = { list: [], out: [], msg: `Buscando ${where}…`, id }; renderFlights();
   const show = (all, done, note = '') => {
-    if (flSearch?.id !== id) return; // outra busca começou
+    if (flSearch?.id !== id || (id.done && !done)) return; // outra busca começou (ou esta já terminou)
+    if (done) id.done = true;
     const key = (a) => (a.ground - (planes.sel === a.hex ? 9 : 0)) * 1e6 + flDist(a);
     const ins = [], out = [];
     for (const p of all) (planes.inScope(p) ? ins : out).push(p);
     ins.sort((a, b) => key(a) - key(b)); out.sort((a, b) => key(a) - key(b));
     const secs = ((performance.now() - t0) / 1000).toFixed(1).replace('.', ',');
+    const lf = planes.lastFind;
     const msg = !done ? (ins.length ? '' : `Buscando ${where}${note ? ' · ' + note : ''}…`)
-      : ins.length ? '' : out.length ? `Nenhum ${where} agora.` : planes.lastFind && !planes.lastFind.ok && planes.lastFind.err ? 'Os servidores de voos não responderam agora · tente de novo em alguns segundos.' : 'Nenhum voo encontrado agora (o voo precisa estar transmitindo ADS-B).';
+      : ins.length ? '' : out.length ? `Nenhum desses voos ${where} agora · os que estão longe aparecem abaixo.` : lf && lf.err && (!lf.ok || lf.hubErr * 2 >= lf.hubs) ? 'Os servidores de voos não responderam direito agora · toque em Buscar de novo daqui a alguns segundos.' : 'Nenhum voo encontrado agora (o voo precisa estar transmitindo ADS-B).';
     flSearch = { list: ins.slice(0, 30), out: out.slice(0, ins.length ? 10 : 20), msg, id, info: `${ins.length + out.length} em ${secs} s` };
     renderFlights();
   };

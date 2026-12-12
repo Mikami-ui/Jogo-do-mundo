@@ -852,6 +852,9 @@ const HOME = (() => {
   for (const [i, v] of Object.entries(L)) for (const c of v.split(' ')) (o[c] = o[c] || []).push(HUBS[+i]);
   return o;
 })();
+// os aeroportos na ordem que espalha pelo mundo: Nova York, Dubai, Tóquio, São Paulo, Singapura, Los Angeles, Joanesburgo,
+// Sydney, Hong Kong, Délhi, Cidade do México, Moscou, Chicago, Buenos Aires, Pequim, Cairo, Londres, Bogotá, Seul, Miami...
+const SPREAD = [31, 8, 19, 22, 14, 35, 21, 20, 15, 11, 28, 7, 32, 24, 17, 10, 0, 27, 18, 29, 13, 25, 2, 33, 12, 26, 9, 38, 16, 23, 30, 6, 37, 4, 34, 1, 36, 5, 3];
 const BIG = new Set(['a380', 'jumbo', 'quad', 'b777', 'b787', 'a350', 'a330', 'b767', 'trijet', 'beluga', 'airlifter']);
 const kmTo = (la1, lo1, la2, lo2) => { const dl = (((lo2 - lo1 + 540) % 360) - 180) * Math.cos(((la1 + la2) / 2) * DEG); return Math.hypot(la2 - la1, dl) * 111.32; };
 // caixa de ±2° em volta do jogador (1 crédito da OpenSky)
@@ -1106,6 +1109,8 @@ export class Planes {
     else {
       if (sc === 'country') { if (S.gridKey !== R.name) { S.grid = gridPoints(R); S.gridKey = R.name; S.rr = 0; } pts = S.grid; } else pts = HUBS;
       pts = pts.slice().sort((a, b) => kmTo(lat, lon, a[0], a[1]) - kmTo(lat, lon, b[0], b[1]));
+      // mundo: um aeroporto perto de quem joga e dois espalhados pelos continentes a cada vez (o mapa enche o mundo todo)
+      if (sc === 'world') { const sp = SPREAD.map((i) => HUBS[i]), o = []; for (let i = 0; o.length < pts.length * 3; i++) o.push(pts[i % pts.length], sp[(2 * i) % sp.length], sp[(2 * i + 1) % sp.length]); pts = [...new Set(o)]; }
       const k = sc === 'world' ? 3 : 4, out = []; for (let i = 0; i < Math.min(k, pts.length); i++) out.push(pts[((S.rr || 0) + i) % pts.length]);
       S.rr = ((S.rr || 0) + k) % pts.length; pts = out;
     }
@@ -1165,13 +1170,13 @@ export class Planes {
       return text(cs, a.r || '', a.hex, t, (TYPES[t] || {}).name || '').includes(q) || (Qc.length >= 3 && (cs + (a.r || '').replace(/-/g, '') + t).includes(Qc));
     };
     const add = (p) => { if (p && p.hex && !out.has(p.hex)) out.set(p.hex, this.map.get(p.hex) || p); };
-    let emit = () => onUpdate?.([...out.values()], '');
+    let stop = false, emit = () => !stop && onUpdate?.([...out.values()], ''); // depois do fim, resposta atrasada não mexe mais na tela
     if (!codes && q.length < 2) return [];
     for (const p of this.map.values()) if (okPlane(p)) add(p);
     emit();
     // sem a fotografia do mundo (a OpenSky costuma não deixar o navegador ler), procura em volta dos maiores aeroportos,
     // 3 de cada vez (modelos grandes: primeiro os internacionais; o resto: primeiro os mais perto) e para com 40 achados
-    let stop = false, hubsDone = 0, hubsN = 0, okN = 0, errN = 0;
+    let hubsDone = 0, hubsN = 0, okN = 0, errN = 0, hubErr = 0; const again = new Set();
     const scanHubs = async () => {
       const me = this.me || { lat: 0, lon: 0 }, big = set && [...set].some((c) => BIG.has((TYPES[c] || {}).fam));
       const near = HUBS.slice().sort((a, b) => kmTo(me.lat, me.lon, a[0], a[1]) - kmTo(me.lat, me.lon, b[0], b[1]));
@@ -1189,7 +1194,7 @@ export class Planes {
             const d = c && Date.now() - c.t < 120000 ? c.d : await ads('point', la, lo, 150);
             if (d !== c?.d) { this.hubC.set(h, { t: Date.now(), d }); rememberTypes(d.ac); }
             okN++; for (const a of d.ac) if (okRow(a)) add(parse(a, d.now));
-          } catch (e) { errN++; }
+          } catch (e) { errN++; hubErr++; if (!again.has(h)) { again.add(h); q.push(h); hubsN++; } } // falhou: tenta de novo uma vez, no fim da fila
           hubsDone++; emit();
         }
       };
@@ -1207,10 +1212,10 @@ export class Planes {
       if (/^[0-9A-F]{6}$/.test(Qc)) remote('hex', Qc.toLowerCase());
     }
     if (set) for (const c of [...set].slice(0, 2)) remote('type', c);
-    emit = () => onUpdate?.([...out.values()], hubsN ? `procurando em volta dos maiores aeroportos (${hubsDone} de ${hubsN})` : '');
+    emit = () => !stop && onUpdate?.([...out.values()], hubsN ? `procurando em volta dos maiores aeroportos (${hubsDone} de ${hubsN})` : '');
     for (const j of jobs) j.then(emit, () => {});
     await Promise.race([Promise.allSettled(jobs), new Promise((r) => setTimeout(r, 40000))]);
-    stop = true; this.lastFind = { ok: okN, err: errN };
+    stop = true; this.lastFind = { ok: okN, err: errN, hubs: hubsDone, hubErr };
     return [...out.values()];
   }
   // posição na cena: igual ao relevo (até 20 km plano; depois, rumo e distância de verdade na esfera) e curvatura da Terra
@@ -1269,7 +1274,7 @@ export class Planes {
       : !altOK ? 'Aviões ao vivo: alto demais (os aviões aparecem abaixo de 80 km; no alcance País ou Mundo o mapa continua atualizando)'
       : needR && !R ? (this.regionFail ? `Não foi possível descobrir o contorno ${regWord} agora · tentando de novo…` : `Procurando o contorno ${regWord}…`)
       : okAt ? `${NUMF.format(n)} aviões ${where} · atualizado há ${age} s · dados: ${[...vias].join(' + ') || '—'}`
-      : fails >= 2 ? `Não foi possível baixar os voos agora${OS.why ? ' (' + OS.why + ')' : ''} · tentando de novo…` : sc === 'world' ? 'Baixando os voos do mundo inteiro…' : 'Baixando os voos…';
+      : fails >= 2 ? `Não foi possível baixar os voos agora (o repassador público do adsb.fi/adsb.lol não respondeu${OS.why ? ' e ' + OS.why : ''}) · tentando de novo…` : sc === 'world' ? 'Baixando os voos do mundo inteiro…' : 'Baixando os voos…';
     this.fN++;
     if (this.purgeFar) { this.purgeFar = false; for (const [h, p] of this.map) if (h !== this.sel && h !== this.pin && kmTo(camLat, camLon, p.lat, p.lon) > 240) this.map.delete(h); this.dirty = true; } // voltou para "perto de mim"
     // A lista toda (para o mapa e a aba Voos) é refeita e ordenada pela distância de vez em quando (com milhares de
