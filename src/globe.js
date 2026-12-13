@@ -28,6 +28,7 @@ function sphereGeometry(w, h) {
   return g;
 }
 
+const DET_N = 8; // blocos por lado do detalhe regional da órbita
 // monta textura equirretangular a partir de tiles Web Mercator
 async function mercatorToEquirect(urlFn, z, W, base = null) {
   const n = 2 ** z, T = 256;
@@ -72,12 +73,29 @@ const GLOBE_FRAG = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
 uniform sampler2D uDay; uniform sampler2D uNight; uniform float uHasDay; uniform float uHasNight;
+uniform sampler2D uDet0; uniform float uHasDet0; uniform vec4 uDetBox0;
+uniform sampler2D uDet1; uniform float uHasDet1; uniform vec4 uDetBox1;
 varying vec2 vUv; varying vec3 vUp; varying vec3 vWp;
+// detalhe regional (blocos Mercator de zoom alto em volta de quem joga), com borda suave para a textura global
+vec3 detail(vec3 alb, sampler2D tex, vec4 box, float my){
+  float n = box.z, S = box.w;
+  float dx = mod(vUv.x * n - box.x, n), dy = my * n - box.y;
+  vec2 q = clamp(vec2(dx, dy), 0.0, S);
+  vec4 det = texture2D(tex, vec2(q.x / S, 1.0 - q.y / S));
+  float e = min(min(dx, S - dx), min(dy, S - dy));
+  return mix(alb, det.rgb, smoothstep(0.0, 0.7, e) * det.a);
+}
 void main(){
   #include <logdepthbuf_fragment>
   vec3 up = normalize(vUp);
   float mu = dot(up, uSunDir);
   vec3 alb = uHasDay > 0.5 ? texture2D(uDay, vUv).rgb : mix(vec3(0.01,0.03,0.08), vec3(0.06,0.08,0.04), smoothstep(0.90, 1.0, abs(vUv.y*2.0-1.0)));
+  if (uHasDet0 + uHasDet1 > 0.5) {
+    float lat = clamp((vUv.y - 0.5) * PI, -1.4835, 1.4835);
+    float my = 0.5 - log(tan(PI * 0.25 + lat * 0.5)) / (2.0 * PI);
+    if (uHasDet1 > 0.5) alb = detail(alb, uDet1, uDetBox1, my); // anel largo (um zoom abaixo), até o horizonte
+    if (uHasDet0 > 0.5) alb = detail(alb, uDet0, uDetBox0, my); // miolo nítido
+  }
   vec3 ts = sunTransmit(0.0, mu);
   vec3 light = ts * SUNK * (0.3 + 0.85*max(mu, 0.0)) + vec3(0.02,0.03,0.05)*smoothstep(-0.2, 0.2, mu);
   vec3 col = alb * light;
@@ -228,7 +246,10 @@ export class Globe {
     this.G = G;
     const geo = sphereGeometry(256, 128);
     this.mat = new THREE.ShaderMaterial({ vertexShader: GLOBE_VERT, fragmentShader: GLOBE_FRAG,
-      uniforms: { ...G, uDay: { value: null }, uNight: { value: null }, uHasDay: { value: 0 }, uHasNight: { value: 0 } } });
+      uniforms: { ...G, uDay: { value: null }, uNight: { value: null }, uHasDay: { value: 0 }, uHasNight: { value: 0 },
+        uDet0: { value: null }, uHasDet0: { value: 0 }, uDetBox0: { value: new THREE.Vector4(0, 0, 1, DET_N) },
+        uDet1: { value: null }, uHasDet1: { value: 0 }, uDetBox1: { value: new THREE.Vector4(0, 0, 1, DET_N) } } });
+    this.dl = [{ det: null, job: null }, { det: null, job: null }];
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
     scene.add(this.mesh);
@@ -242,6 +263,8 @@ export class Globe {
   }
   async loadTextures(src = 'esri') {
     const request = this.request = {};
+    this.src = src;
+    this.dl.forEach((L, k) => { L.det = null; L.job = null; this.mat.uniforms['uHasDet' + k].value = 0; });
     const base = new Image();
     base.src = 'assets/earth.jpg';
     const setDay = (img) => {
@@ -291,6 +314,55 @@ export class Globe {
     this.clouds.visible = fade > 0.01;
     this.weather.update(live && this.clouds.visible);
     this.cloudMat.uniforms.uGridOn.value = this.weather.enabled && this.weather.count ? 1 : 0;
+    this.detailUpdate(lat, lon, camAlt);
+  }
+  // Vista da órbita: a textura do mundo inteiro tem ~10 km por pixel e fica borrada a poucas centenas de km de altura.
+  // Em volta do ponto embaixo de quem joga entram dois mosaicos de 8×8 blocos: o miolo no zoom que bate com a altura
+  // (~1 km por pixel a 550 km) e um anel com o dobro do tamanho, um zoom abaixo, que chega perto do horizonte.
+  // Eles acompanham o voo e se desfazem suavemente na borda.
+  detailUpdate(lat, lon, camAlt) {
+    if (!this.src || camAlt < 15000) return;
+    const zf = Math.log2(40075016 * Math.max(0.2, Math.cos(lat * DEG)) / (256 * camAlt / 700));
+    const cur = this.dl[0].det;
+    const zn = Math.max(4, Math.min(10, cur && zf > cur.z - 0.25 && zf < cur.z + 1.25 ? cur.z : Math.floor(zf)));
+    // o miolo primeiro: o anel só baixa quando o miolo não está baixando nada
+    if (!this.detailLayer(0, zn, lat, lon) && zn > 4) this.detailLayer(1, zn - 1, lat, lon);
+  }
+  detailLayer(k, z, lat, lon) {
+    const L = this.dl[k];
+    if (L.job) return true;
+    const n = 2 ** z, cx = (lon + 180) / 360 * n, cy = (0.5 - Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, lat)) * DEG / 2)) / (2 * Math.PI)) * n;
+    const cur = L.det;
+    if (cur && cur.z === z) {
+      const ddx = ((cx - (cur.x0 + DET_N / 2)) % n + n * 1.5) % n - n / 2;
+      if (Math.abs(ddx) < 1.5 && (Math.abs(cy - (cur.y0 + DET_N / 2)) < 1.5 || cur.y0 === 0 || cur.y0 === n - DET_N)) return false;
+    }
+    if (cur && cur.fail && performance.now() < cur.fail) return false;
+    const url = IMAGERY[this.src]?.url;
+    if (!url) return false;
+    const x0 = Math.round(cx - DET_N / 2), y0 = Math.max(0, Math.min(n - DET_N, Math.round(cy - DET_N / 2)));
+    const job = L.job = { z, x0, y0 }, request = this.request;
+    const cv = document.createElement('canvas'); cv.width = cv.height = DET_N * 256;
+    const g = cv.getContext('2d');
+    let ok = 0; const jobs = [];
+    for (let j = 0; j < DET_N; j++) for (let i = 0; i < DET_N; i++) {
+      const tx = (((x0 + i) % n) + n) % n;
+      jobs.push(fetch(url(z, tx, y0 + j), { mode: 'cors' }).then((r) => { if (!r.ok) throw 0; return r.blob(); })
+        .then((b) => createImageBitmap(b)).then((bmp) => { g.drawImage(bmp, i * 256, j * 256); bmp.close?.(); ok++; }).catch(() => {}));
+    }
+    Promise.all(jobs).then(() => {
+      if (this.request !== request || L.job !== job) return;
+      L.job = null;
+      // sem internet: tenta de novo em 8 s, mantendo o que já estava na tela
+      if (!ok) { if (L.det) L.det.fail = performance.now() + 8000; else L.det = { z: -1, fail: performance.now() + 8000 }; return; }
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const u = this.mat.uniforms;
+      u['uDet' + k].value?.dispose();
+      u['uDet' + k].value = t; u['uDetBox' + k].value.set(x0, y0, n, DET_N); u['uHasDet' + k].value = 1;
+      L.det = job;
+    });
+    return true;
   }
 }
 
