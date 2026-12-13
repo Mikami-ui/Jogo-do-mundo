@@ -5,7 +5,7 @@ Use Node 24 com as dependências do projeto, Python 3.12 com Playwright, NumPy e
 ```sh
 npm install --no-package-lock
 npm run build
-node --test tests/geo/geo.test.mjs
+node --test tests/geo/*.test.mjs
 tmp=$(mktemp -d)
 mkdir "$tmp/ref"
 git archive 6b5d186 | tar x -C "$tmp/ref"
@@ -17,6 +17,7 @@ Obtenha o arquivo fonte `topocalc-0.5.0.tar.gz` do PyPI (SHA-256 `1d808c6e9fb688
 
 ```sh
 tar xOf topocalc-0.5.0.tar.gz topocalc-0.5.0/notebooks/data/test_proj_windowed_int.tif > "$tmp/dem.tif"
+node tests/geo/sierra.mjs "$tmp/dem.tif"
 for rev in base final; do
   src=.
   if [ "$rev" = base ]; then src="$tmp/ref"; fi
@@ -24,6 +25,16 @@ for rev in base final; do
   python tests/geo/render.py "$tmp/$rev" "$src" "$tmp/dem.tif" sierra cliff cloud roof snow tundra water river lagoon
 done
 python tests/geo/compare.py "$tmp/base" "$tmp/final"
+```
+
+O ensaio `sierra.mjs` verifica os vértices internos durante a carga, os baricentros dos triângulos visíveis em quatro níveis de detalhe e o pouso no cume. Usa os índices de desenho como referência e uma tolerância de 1 cm. Para reproduzir a falha anterior, rode no mesmo terminal o trecho abaixo. O teste deve falhar em `278f89d`.
+
+```sh
+mkdir "$tmp/pr-anterior"
+git archive 278f89d | tar x -C "$tmp/pr-anterior"
+ln -s "$PWD/node_modules" "$tmp/pr-anterior/node_modules"
+cp tests/geo/sierra.mjs "$tmp/pr-anterior/tests/geo/"
+node "$tmp/pr-anterior/tests/geo/sierra.mjs" "$tmp/dem.tif"
 ```
 
 O teste do pacote usa a interface de diagnóstico `window.__jdm`. O navegador recebe Three.js local, relevo da Sierra Nevada reamostrado no formato Terrarium e a composição Blue Marble da NASA. Fora do recorte do DEM a altura é zero. As outras fontes remotas recebem respostas vazias. O teste reduz a frequência de chamadas de animação para dar tempo à entrega dos dados no renderizador por software. Cronometra da navegação até o carregamento do terreno. Não use esse ensaio para inferir FPS ou latência de rede em aparelhos reais.

@@ -1371,6 +1371,7 @@ function tick() {
 
   // objetos do mundo
   terrain.update(camera, C, camAlt, G.uMaxDist.value);
+  if (playing && !arriving && !menuOpen) player.syncGround(terrain, world);
   globe.update(ll.lat, ll.lon, camAlt);
   sky.update(camera);
   { const wd2 = (weather.windDir + 180) * DEG, ws2 = weather.wind / 3.6; clouds.update(dt, C, { x: Math.sin(wd2) * ws2, z: -Math.cos(wd2) * ws2 }); deck.update(dt, C, weather.cov ?? 0, weather.base ?? 2000, clouds.mat.uniforms.uDark.value); }

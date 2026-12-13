@@ -23,8 +23,13 @@ export function banks(line, hw) {
     const length = Math.hypot(dx, dz);
     normals.push(length ? [-dz / length, dx / length] : null);
   }
+  // Vértices consecutivos iguais não podem abrir uma fenda na curva.
+  // Usar a mesma normal de entrada e de saída para todo o grupo.
+  let prev = -1, next = 0;
   return line.map((_, i) => {
-    const a = normals[i-1] || normals[i] || [0, 0], b = normals[i] || a;
+    if (next < i) { prev = next; next = i; }
+    while (next < normals.length && !normals[next]) next++;
+    const a = normals[prev] || normals[next] || [0, 0], b = normals[next] || a;
     const scale = hw / Math.max(0.8, 1 + a[0]*b[0] + a[1]*b[1]);
     return [(a[0] + b[0]) * scale, (a[1] + b[1]) * scale];
   });

@@ -849,7 +849,8 @@ class Node {
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 2));
     geo.setAttribute('aDry', new THREE.BufferAttribute(dry, 1));
-    geo.setIndex(tm.indices[Math.min(8, (this.z <= 16 ? 1 : this.z === 17 ? 2 : this.z === 18 ? 4 : 8) * (this.z <= tm.coarseZ ? 2 : 1))]);
+    this.gridStep = Math.min(8, (this.z <= 16 ? 1 : this.z === 17 ? 2 : this.z === 18 ? 4 : 8) * (this.z <= tm.coarseZ ? 2 : 1));
+    geo.setIndex(tm.indices[this.gridStep]);
     const own = this.tex.state === 'ok', te = own ? this.tex : this.btex;
     const iz = own ? this.imgZ : this.btex ? this.bz : this.imgZ, is = 2 ** (this.z - iz);
     const it = { x: Math.floor(this.wx / is), y: Math.floor(this.y / is), s: is };
@@ -894,14 +895,16 @@ class Node {
     this.tm.group.remove(old); old.geometry.dispose(); old.material.dispose();
     return true;
   }
-  // altura amostrada da grade do próprio tile (u,v em 0..1)
+  // Mesma diagonal b–c de buildIndex, inclusive quando o índice pula vértices.
   heightUV(u, v) {
     const H = this.heights; if (!H) return 0;
-    const fx = clamp(u, 0, 1) * N, fy = clamp(v, 0, 1) * N;
-    const i = Math.min(Math.floor(fx), N - 1), j = Math.min(Math.floor(fy), N - 1);
-    const tx = fx - i, ty = fy - j;
-    const a = H[j * (N + 1) + i], b = H[j * (N + 1) + i + 1], c = H[(j + 1) * (N + 1) + i], d = H[(j + 1) * (N + 1) + i + 1];
-    return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+    const step = this.gridStep, cells = N / step;
+    const fx = clamp(u, 0, 1) * cells, fy = clamp(v, 0, 1) * cells;
+    const i = Math.min(Math.floor(fx), cells - 1), j = Math.min(Math.floor(fy), cells - 1);
+    const tx = fx - i, ty = fy - j, row = (N + 1) * step, a = j * row + i * step;
+    const b = H[a + step], c = H[a + row];
+    if (tx + ty <= 1) return H[a] * (1 - tx - ty) + b * tx + c * ty;
+    return H[a + row + step] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
   }
   ensureChildren() {
     if (this.children) return this.children;
@@ -1291,10 +1294,22 @@ export class Terrain {
     (e.peaks ||= []).push(p);
     this.seamDirty.push([z, e.x, ty, x - p.r, y - p.r, x + p.r, y + p.r, p.rise]);
   }
-  // Altura do terreno (m) na posição local, usando o melhor dado carregado.
-  heightAt(x, z) {
+  // Só o jogador e a câmera precisam do triângulo desenhado. Construções,
+  // rios e vegetação continuam assentados no DEM, independente da câmera.
+  contactHeight(mx, my) {
+    let n = this.roots.find(r => mx >= r.minX && mx < r.minX + r.size && my <= r.maxY && my > r.maxY - r.size);
+    while (n && !n.mesh?.visible && n.children) {
+      const east = mx >= n.minX + n.size / 2, south = my <= n.maxY - n.size / 2;
+      n = n.children[(east ? 1 : 0) + (south ? 2 : 0)];
+    }
+    // Ignorar a visão geral durante a chegada e os filhos ainda em pré-carga.
+    if (!n?.mesh?.visible || n.z < 12) return null;
+    return n.heightUV((mx - n.minX) / n.size, (n.maxY - my) / n.size);
+  }
+  heightAt(x, z, contact = false) {
     const f = this.frame;
     let mx = f.localToMx(x); const my = f.localToMy(z);
+    const surface = contact ? this.contactHeight(mx, my) : null;
     mx = ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
     for (let ez = ELEV_MAX_Z; ez >= 2; ez--) {
       const n = 2 ** ez, ts = tileSize(ez);
@@ -1304,12 +1319,26 @@ export class Terrain {
       if (e && e.data) {
         const px = ((mx + MERC_MAX) / ts - tx) * 256 - 0.5, py = ((MERC_MAX - my) / ts - ty) * 256 - 0.5;
         let v = sampleBilinear(e.data, px, py);
+        // Antes da malha local, os DEMs z10–12 alimentam grades z12–14
+        // com dois pixels por passo. Restaurar o mesmo cume no centro do
+        // grupo, voltando continuamente ao DEM nos centros dos pixels.
+        if (surface == null && ez >= 10 && ez < ELEV_MAX_Z && v > 0) {
+          const i = 2 * Math.round((px + 0.5) / 2), j = 2 * Math.round((py + 0.5) / 2);
+          const weight = 1 - 2 * Math.max(Math.abs(px + 0.5 - i), Math.abs(py + 0.5 - j));
+          if (weight > 0) {
+            const base = sampleBilinear(e.data, i - 0.5, j - 0.5);
+            const top = summitSample(e.data, i, j, base);
+            if (top > base) v += Math.max(0, top - v) * weight;
+          }
+        }
         if (e.peaks) v = withPeaks(e.peaks, px, py, v);
         const dp = v < 0.3 && !(e.sea && e.sea[clamp(Math.round(py), 0, 255) * 256 + clamp(Math.round(px), 0, 255)] === 1) && deprAt(mx, my);
         if (dp) return { h: Math.max(v, dp.f), ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
-        return { h: Math.max(v, 0), ok: true, z: ez, water: v <= 0 };
+        return { h: v > 0 ? (surface ?? v) : 0, ok: true, z: ez, water: v <= 0 };
       }
     }
+    // O cache de elevação pode descartar um bloco cuja malha segue visível.
+    if (surface > 0) return { h: surface, ok: true, water: false };
     return { h: 0, ok: false };
   }
   // pede o relevo mais detalhado (zoom 13) do ponto, mesmo que nenhum tile de terreno o esteja usando ainda
@@ -1570,7 +1599,10 @@ export class Terrain {
       if (!kind && J.dry && cls !== 2 && cls !== 6) kind = this.dryTree(J, P, px, py, cls, r0);
       // Na tundra só os arbustos indicados pelo mapa. Não gastar sorteios extras.
       if (!kind || r0 < J.ice || (r0 < J.treeless && kind !== 'arbusto')) continue;
-      const he = this.heightAt(wx, wz), h = he.ok ? he.h : n.heightUV(u, v); if (h < 1 && !he.dep) continue; // altura exata do relevo (a grade do tile é grossa: em morro a árvore flutuava)
+      // A grade z16 tem o mesmo espaçamento dos índices z17–19. Assentar
+      // tronco e colisor no triângulo local, mantendo a máscara de água.
+      const he = this.heightAt(wx, wz), h = n.heightUV(u, v);
+      if (he.water || (h < 1 && !he.dep)) continue;
       const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
       if (Math.hypot(hx, hz) / (J.sizeL * 0.04) > 1.4) continue; // paredão
       if (this.treeFilter && !this.treeFilter(wx, wz, gap)) continue; // não nasce em rua, calçada, água nem dentro de casa
