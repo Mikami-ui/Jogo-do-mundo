@@ -57,3 +57,26 @@ python tests/geo/compare.py "$tmp/base" "$tmp/final" "$tmp/base2" "$tmp/final2" 
 ```
 
 O ensaio cronometra a renderização da cena carregada com câmera fixa, sem simulação, após dois quadros de aquecimento. O resultado em milissegundos é a mediana das três medianas de 12 quadros. A memória é uma amostra do heap JavaScript, sujeita à coleta de lixo e sem memória gráfica. A duração da carga inclui o preparo local das respostas e a espera do agendador. O custo em SwiftShader pode diferir bastante do custo em GPU de celular.
+
+## Globo, polos e aviões
+
+Execute na raiz com o pacote compilado. Os testes de navegador usam respostas controladas em Chromium e a mesma imagem Blue Marble na referência e na revisão. Para comparar com o PR anterior, extraia o pacote de `0fb7228` em outra pasta.
+
+```sh
+tmp=$(mktemp -d)
+mkdir "$tmp/anterior"
+git archive 0fb7228 | tar x -C "$tmp/anterior"
+node --test tests/geo/*.test.mjs
+python tests/geo/orbit.py "$tmp/antes" "$tmp/anterior" orbit hero map
+python tests/geo/orbit.py "$tmp/depois" . orbit hero map north south
+python tests/geo/orbit.py "$tmp/depois" . speed
+python tests/geo/navigation.py "$tmp/mapa"
+```
+
+O ensaio de órbita fixa o relógio em 21 de março de 2025 às 13h UTC, desliga os aviões e usa relevo a zero nos mosaicos Mercator. O teste de navegação usa quatro vetores de estado de teste no formato OpenSky. O teste de falha do provedor usa respostas ADS-B simuladas no Node. Essas respostas ficam restritas aos testes.
+
+### Origem dos dados
+
+- `assets/earth.jpg` usa [NASA Blue Marble Next Generation](https://earthobservatory.nasa.gov/features/BlueMarble), arquivo `mpl_toolkits/basemap_data/bmng.jpg` do basemap-data 2.0.0. Conversão com GDAL para JPEG 2048 × 1024, reamostragem por média e qualidade 85.
+- `assets/state.json` e `assets/country.json` vêm de [Natural Earth](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson), domínio público, escala 1 para 50 milhões. Para gerar os arquivos, baixe `ne_50m_admin_1_states_provinces.geojson` e `ne_50m_admin_0_countries.geojson` e rode `python tools/regions.py DIRETORIO` com GDAL instalado.
+- `src/antarctica.js` usa [ETOPO20 nos exemplos do Basemap v1.1.0](https://github.com/matplotlib/basemap/tree/v1.1.0/examples). Baixe `etopo20data.gz`, `etopo20lats.gz` e `etopo20lons.gz` e rode `python tools/antarctica.py DIRETORIO` com NumPy. O passo de 18 km da grade reprojetada não aumenta a resolução dos dados de origem. A célula do Polo Sul adota a altitude de referência de 2.835 m.

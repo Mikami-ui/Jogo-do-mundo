@@ -1,5 +1,6 @@
 // Minimapa e mapa-múndi (mapa deslizante simples em canvas 2D).
-import { DEG, clamp } from './geo.js';
+import { drawGlobe } from './mapGlobe.js';
+import { DEG, clamp, wrapLon } from './geo.js';
 
 // cor de destaque (segue a cor da interface escolhida nos ajustes)
 let ACC = '#12a352';
@@ -72,8 +73,8 @@ export class MiniMap {
     if (this.c.width !== s * dpr) { this.c.width = this.c.height = s * dpr; }
     const ctx = this.ctx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const zoom = clamp(15.3 - Math.log2(Math.max(agl, 200) / 200), 2.2, 15.3);
-    const m = drawMap(ctx, s, s, lat, lon, zoom, () => { this.t = 0; });
-    if (dest) { const [x, y] = m.toXY(dest[0], dest[1]); const a = Math.atan2(y - s / 2, x - s / 2), r = Math.min(Math.hypot(x - s / 2, y - s / 2), s / 2 - 7); dot(ctx, s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, 4.5, ACC); }
+    const m = Math.abs(lat)>83 ? drawGlobe(ctx,s,s,lat,lon,Math.min(zoom,6),this) : drawMap(ctx, s, s, lat, lon, zoom, () => { this.t = 0; });
+    if (dest && Number.isFinite(m.toXY(...dest)[0])) { const [x, y] = m.toXY(dest[0], dest[1]); const a = Math.atan2(y - s / 2, x - s / 2), r = Math.min(Math.hypot(x - s / 2, y - s / 2), s / 2 - 7); dot(ctx, s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, 4.5, ACC); }
     if (planes) {
       const vis = [];
       for (const p of planes) {
@@ -93,36 +94,63 @@ export class MiniMap {
 export class WorldMap {
   constructor(canvas, onPick) {
     this.c = canvas; this.ctx = canvas.getContext('2d'); this.lat = 0; this.lon = 0; this.zoom = 3; this.pin = null; this.onPick = onPick; this.marks = () => [];
+    new ResizeObserver(() => this.draw()).observe(canvas);
     const pts = new Map(); let moved = 0, pinch = 0;
     const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, pos(e)); moved = 0; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, pos(e)); moved = 0; if (pts.size === 2) { moved=99; const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
     canvas.addEventListener('pointermove', (e) => {
       if (!pts.has(e.pointerId)) return;
       const p = pos(e), o = pts.get(e.pointerId); pts.set(e.pointerId, p);
-      if (pts.size === 1) { const dx = p[0] - o[0], dy = p[1] - o[1]; moved += Math.abs(dx) + Math.abs(dy); const world = 256 * 2 ** this.zoom; this.lon = lonOf((((nx(this.lon) - dx / world) % 1) + 1) % 1); this.lat = latOf(clamp(ny(this.lat) - dy / world, 0.02, 0.98)); }
-      else if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom = clamp(this.zoom + Math.log2(d / pinch), 1.2, 16.5); pinch = d; moved = 99; }
-      this.draw();
+      this.drag = true;
+      if (pts.size === 1) {
+        const dx = p[0]-o[0], dy = p[1]-o[1]; moved += Math.abs(dx)+Math.abs(dy);
+        if (this.m?.radius) {
+          this.lon = wrapLon(this.lon - dx / (this.m.radius * Math.max(.2,Math.cos(this.lat*DEG))) / DEG);
+          this.lat = clamp(this.lat + dy / this.m.radius / DEG,-90,90);
+        } else {
+          const world = 256 * 2 ** this.zoom;
+          this.lon = wrapLon(this.lon - dx*360/world);
+          this.lat = latOf(ny(this.lat)-dy/world);
+        }
+      }
+      else if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom = clamp(this.zoom + Math.log2(d / pinch), 1.6, 16.5); pinch = d; moved = 99; }
+      if (!this.raf) this.raf=requestAnimationFrame(()=>{this.raf=0; this.draw();});
     });
     const up = (e) => {
-      if (pts.size === 1 && moved < 8 && this.m) { const p = pos(e); const [la, lo] = this.m.toLL(p[0], p[1]); this.pin = [la, lo]; this.onPick?.(la, lo, p[0], p[1]); this.draw(); }
-      pts.delete(e.pointerId); pinch = 0;
+      if (!pts.delete(e.pointerId)) return;
+      pinch = 0;
+      if (pts.size) return;
+      this.drag=false;
+      this.draw();
+      if (e.type === 'pointercancel') return;
+      if (moved < 8 && this.m) {
+        const [x,y]=pos(e), ll=this.m.toLL(x,y);
+        if (!ll) return;
+        this.pin=ll; this.focus={lat:ll[0],lon:ll[1]};
+        this.onPick?.(...ll,x,y);
+        this.draw();
+        this.onFocus?.(...ll);
+      } else { this.focus={lat:this.lat,lon:this.lon}; this.onFocus?.(this.lat,this.lon); }
     };
-    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); });
-    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = clamp(this.zoom - e.deltaY * 0.003, 1.2, 16.5); this.draw(); }, { passive: false });
+    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel',up);
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = clamp(this.zoom - e.deltaY * 0.003, 1.6, 16.5); this.draw(); }, { passive: false });
   }
-  zoomBy(d) { this.zoom = clamp(this.zoom + d, 1.2, 16.5); this.draw(); }
+  zoomBy(d) { this.zoom = clamp(this.zoom + d, 1.6, 16.5); this.draw(); }
   center(lat, lon, zoom) { this.lat = lat; this.lon = lon; if (zoom) this.zoom = zoom; this.draw(); }
   draw() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2), w = this.c.clientWidth, h = this.c.clientHeight;
     if (!w || !h) return;
     if (this.c.width !== Math.round(w * dpr) || this.c.height !== Math.round(h * dpr)) { this.c.width = Math.round(w * dpr); this.c.height = Math.round(h * dpr); }
     const ctx = this.ctx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.m = drawMap(ctx, w, h, this.lat, this.lon, this.zoom, () => { clearTimeout(this.rt); this.rt = setTimeout(() => this.draw(), 60); });
+    this.m = this.zoom < 6.6 || Math.abs(this.lat)>83
+      ? drawGlobe(ctx,w,h,this.lat,this.lon,this.zoom,this)
+      : drawMap(ctx, w, h, this.lat, this.lon, this.zoom, () => { clearTimeout(this.rt); this.rt = setTimeout(() => this.draw(), 60); });
     // aviões: primeiro só os que estão na tela; com mais de 400, viram pontinhos
     const marks = this.marks(), pts = [], rest = []; let me = null, sel = null;
     for (const k of marks) {
       const [x, y] = this.m.toXY(k.lat, k.lon);
       if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+      if (this.m.heading && k.hd != null) k.hd=this.m.heading(k.lat,k.lon,k.hd);
       if (k.type === 'plane') { if (k.sel) sel = [x, y, k.hd]; else pts.push([x, y, k.hd, !!k.p?.s?.ground]); }
       else if (k.type === 'me') me = [x, y, k.hd];
       else rest.push([k, x, y]);
@@ -136,6 +164,6 @@ export class WorldMap {
     else for (const [x, y, hd, g] of pts) plane(ctx, x, y, hd, 7.5, g ? '#c9ced6' : '#ffd21a');
     if (sel) plane(ctx, sel[0], sel[1], sel[2], 11, ACC);
     if (me) arrow(ctx, me[0], me[1], me[2], 10, ACC);
-    if (this.pin) { const [x, y] = this.m.toXY(this.pin[0], this.pin[1]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 7, y - 16); ctx.arc(x, y - 18, 7.3, Math.PI, 0); ctx.lineTo(x, y); ctx.fillStyle = '#e8413a'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
+    if (this.pin && Number.isFinite(this.m.toXY(...this.pin)[0])) { const [x, y] = this.m.toXY(this.pin[0], this.pin[1]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 7, y - 16); ctx.arc(x, y - 18, 7.3, Math.PI, 0); ctx.lineTo(x, y); ctx.fillStyle = '#e8413a'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
   }
 }

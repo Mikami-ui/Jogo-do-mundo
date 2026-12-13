@@ -1,4 +1,5 @@
 // Geografia: Web Mercator, referencial local plano (leste = +X, sul = +Z, cima = +Y), sol.
+import { south } from './antarctica.js';
 export const RM = 6378137;            // raio usado pela projeção Web Mercator
 export const RE = 6371000;            // raio da esfera usada na renderização
 export const DEG = Math.PI / 180;
@@ -8,6 +9,36 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 
 export const lonToMx = (lon) => lon * DEG * RM;
+export const MERC_LAT = Math.atan(Math.sinh(Math.PI)) / DEG;
+// Banquisa ao nível do mar. No sul, a mesma grade ortográfica de
+// elevação usada no shader do gelo, centrada na estação Amundsen–Scott.
+export function iceHeight(lat,lon) {
+  if (lat >= 0) return 0;
+  if (lat === -90) return south[32*65+32]; // nenhuma dependência do meridiano no polo
+  const r = RE*Math.cos(lat*DEG)/18000;
+  const x = clamp(32+r*Math.cos(lon*DEG),0,63.99999);
+  const y = clamp(32+r*Math.sin(lon*DEG),0,63.99999);
+  const i = Math.floor(x), j = Math.floor(y), a = 65*j+i;
+  return lerp(lerp(south[a],south[a+1],x-i),lerp(south[a+65],south[a+66],x-i),y-j);
+}
+
+// Projeção azimutal equidistante no plano tangente local, inclusive a ±90°.
+export function offsetLL(lat, lon, x, z) {
+  const r = Math.hypot(x, z);
+  if (!r) return { lat, lon };
+  const p = lat * DEG, d = r / RE, c = Math.cos(d), s = Math.sin(d) / r;
+  const a = Math.cos(p) * c + Math.sin(p) * s * z, b = x * s;
+  return { lat: Math.atan2(Math.sin(p) * c - Math.cos(p) * s * z, Math.hypot(a,b)) / DEG,
+    lon: wrapLon(lon + Math.atan2(b,a) / DEG) };
+}
+export function surfaceOffset(lat, lon, targetLat, targetLon) {
+  const p = lat * DEG, t = targetLat * DEG, dl = (targetLon - lon) * DEG;
+  const x = Math.cos(t) * Math.sin(dl), z = Math.sin(p) * Math.cos(t) * Math.cos(dl) - Math.cos(p) * Math.sin(t);
+  const cos = Math.sin(p) * Math.sin(t) + Math.cos(p) * Math.cos(t) * Math.cos(dl);
+  const len = Math.hypot(x,z), k = len ? RE * Math.atan2(len, cos) / len : RE;
+  return { x: x*k, z: z*k };
+}
+
 export const latToMy = (lat) => { lat = clamp(lat, -85.0511, 85.0511); return RM * Math.log(Math.tan(Math.PI / 4 + (lat * DEG) / 2)); };
 export const mxToLon = (mx) => mx / RM / DEG;
 export const myToLat = (my) => (2 * Math.atan(Math.exp(my / RM)) - Math.PI / 2) / DEG;
@@ -23,14 +54,16 @@ export class Frame {
   set(lat, lon) {
     this.lat0 = lat; this.lon0 = lon;
     this.omx = lonToMx(lon); this.omy = latToMy(lat);
-    this.k = Math.cos(lat * DEG) * RE / RM;
+    this.polar = Math.abs(lat) >= 84;
+    this.k = Math.cos(clamp(lat,-MERC_LAT,MERC_LAT) * DEG) * RE / RM;
   }
   mercToLocalX(mx) { return (mx - this.omx) * this.k; }
   mercToLocalZ(my) { return -(my - this.omy) * this.k; }
   localToMx(x) { return this.omx + x / this.k; }
   localToMy(z) { return this.omy - z / this.k; }
-  toLatLon(x, z) { return { lat: myToLat(this.localToMy(z)), lon: wrapLon(mxToLon(this.localToMx(x))) }; }
+  toLatLon(x, z) { return this.polar ? offsetLL(this.lat0, this.lon0, x, z) : { lat: myToLat(this.localToMy(z)), lon: wrapLon(mxToLon(this.localToMx(x))) }; }
   toLocal(lat, lon) {
+    if (this.polar || Math.abs(lat) > MERC_LAT) return surfaceOffset(this.lat0, this.lon0, lat, lon);
     let mx = lonToMx(lon);
     // escolhe a cópia do mundo mais próxima da origem (antimeridiano)
     while (mx - this.omx > MERC_MAX) mx -= 2 * MERC_MAX;

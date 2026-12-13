@@ -1,7 +1,8 @@
 // Globo inteiro (visto da órbita), camada global de nuvens e céu físico.
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
-import { RE, DEG, latToMy, MERC_MAX } from './geo.js';
+import { RE, DEG, smooth, latToMy, MERC_MAX } from './geo.js';
+import { south } from './antarctica.js';
 import { IMAGERY } from './terrain.js';
 
 function sphereGeometry(w, h) {
@@ -26,7 +27,7 @@ function sphereGeometry(w, h) {
 }
 
 // monta textura equirretangular a partir de tiles Web Mercator
-async function mercatorToEquirect(urlFn, z, W) {
+async function mercatorToEquirect(urlFn, z, W, base = null) {
   const n = 2 ** z, T = 256;
   const merc = document.createElement('canvas'); merc.width = merc.height = n * T;
   const mc = merc.getContext('2d');
@@ -40,7 +41,8 @@ async function mercatorToEquirect(urlFn, z, W) {
   if (ok < (n * n) / 2) return null;
   const out = document.createElement('canvas'); out.width = W; out.height = W / 2;
   const oc = out.getContext('2d');
-  oc.fillStyle = '#dfe6ee'; oc.fillRect(0, 0, W, W / 2);
+  // O mosaico local cobre os polos e os blocos que não chegaram da rede.
+  if (base) oc.drawImage(base, 0, 0, W, W / 2);
   for (let r = 0; r < W / 2; r++) {
     const lat = 90 - ((r + 0.5) / (W / 2)) * 180;
     if (Math.abs(lat) > 85) continue;
@@ -73,7 +75,7 @@ void main(){
   #include <logdepthbuf_fragment>
   vec3 up = normalize(vUp);
   float mu = dot(up, uSunDir);
-  vec3 alb = uHasDay > 0.5 ? texture2D(uDay, vUv).rgb : mix(vec3(0.01,0.03,0.08), vec3(0.06,0.08,0.04), step(0.5, fract(vUv.x*3.0)));
+  vec3 alb = uHasDay > 0.5 ? texture2D(uDay, vUv).rgb : mix(vec3(0.01,0.03,0.08), vec3(0.06,0.08,0.04), smoothstep(0.90, 1.0, abs(vUv.y*2.0-1.0)));
   vec3 ts = sunTransmit(0.0, mu);
   vec3 light = ts * SUNK * (0.3 + 0.85*max(mu, 0.0)) + vec3(0.02,0.03,0.05)*smoothstep(-0.2, 0.2, mu);
   vec3 col = alb * light;
@@ -127,6 +129,87 @@ void main(){
   #include <logdepthbuf_vertex>
 }`;
 
+// Banquisa e planalto fora da cobertura dos tiles. A grade é mais densa
+// perto dos pés. A altura da superfície é a mesma usada pela física.
+function iceCap(G) {
+  const geo = new THREE.PlaneGeometry(2, 2, 80, 80);
+  const heights = new THREE.DataTexture(south,65,65,THREE.RedFormat,THREE.FloatType);
+  heights.needsUpdate = true;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { ...G, uSouthDEM: { value: heights }, uOrigin: { value: new THREE.Vector4() }, uOffset: { value: new THREE.Vector2() } },
+    vertexShader: /* glsl */`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      ${ATMO_GLSL}
+      varying float vIce;
+      uniform vec2 uOffset;
+      uniform vec4 uOrigin;
+      uniform sampler2D uSouthDEM;
+      varying vec3 vLocal;
+      float elevation(vec2 q) {
+        if (uOrigin.y > 0.) return 0.;
+        float d=length(q)/ATM_R;
+        vec2 en=q*(d>0.?sin(d)/d:1.);
+        float meridian=ATM_R*uOrigin.x*cos(d)+uOrigin.y*en.y;
+        vec2 xy=clamp(32.+(uOrigin.zw*meridian+vec2(-uOrigin.w,uOrigin.z)*en.x)/18000.,0.,63.99999);
+        ivec2 a=ivec2(xy); vec2 t=fract(xy);
+        return mix(mix(texelFetch(uSouthDEM,a,0).r,texelFetch(uSouthDEM,a+ivec2(1,0),0).r,t.x),
+                   mix(texelFetch(uSouthDEM,a+ivec2(0,1),0).r,texelFetch(uSouthDEM,a+ivec2(1,1),0).r,t.x),t.y);
+      }
+      void main(){
+        vec2 p = position.xy * position.xy * position.xy * 1200000.;
+        float a = length(p)/ATM_R;
+        float s = sin(a*.5);
+        vIce = elevation(uOffset+vec2(p.x,-p.y));
+        vLocal = vec3(p.x, vIce - 2.*(ATM_R + vIce)*s*s, -p.y);
+        vLocal.xz *= a > 0. ? sin(a)/a : 1.;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vLocal,1.);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */`
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      ${ATMO_GLSL}
+      varying float vIce;
+      uniform vec2 uOffset;
+      uniform vec2 uCamLL;
+      varying vec3 vLocal;
+      float grain(vec2 p) {
+        vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x+q.y)*q.z);
+      }
+      float drift(vec2 p) {
+        vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(grain(i),grain(i+vec2(1,0)),f.x),
+                   mix(grain(i+vec2(0,1)),grain(i+1.),f.x),f.y);
+      }
+      void main(){
+        #include <logdepthbuf_fragment>
+        vec3 up = normalize(vLocal + vec3(0,ATM_R,0));
+        float pole = up.y*sin(uCamLL.x) - up.z*cos(uCamLL.x);
+        if (abs(pole) < sin(radians(85.045))) discard;
+        vec3 rel = vLocal-vec3(0,uCamAlt,0);
+        float d = length(rel), mu = dot(up,uSunDir);
+        vec2 p = vLocal.xz + uOffset;
+        float wind = drift(p*vec2(.035,.18))*(1.-smoothstep(30.,450.,d));
+        float snow = .62 + .15*drift(p*.0007) + .09*drift(p*.008) + .08*wind;
+        vec3 albedo = mix(vec3(.48,.75,.9),vec3(.94,.97,1.),snow);
+        if (pole>0.) {
+          float floe=drift(p*.0018)+.31*drift(p*.008)+.13*drift(p*.028)+.06*drift(p*.077);
+          albedo *= mix(vec3(.42,.62,.76),vec3(1),smoothstep(.33,.62,floe));
+        }
+        vec3 T;
+        vec3 air = aerial(uCamAlt,vIce,d,dot(rel/d,uSunDir),mu,T);
+        vec3 light = sunTransmit(vIce,mu)*SUNK*max(mu,0.) + uAmbient + vec3(.014,.02,.035);
+        gl_FragColor = vec4(albedo * snow * light * T + air,1.);
+      }`
+  });
+  const mesh = new THREE.Mesh(geo,mat);
+  mesh.frustumCulled=false;
+  return mesh;
+}
+
 export class Globe {
   constructor(scene, G) {
     this.G = G;
@@ -144,18 +227,37 @@ export class Globe {
     this.rot = new THREE.Matrix4(); this.tmp = new THREE.Matrix4();
   }
   async loadTextures(src = 'esri') {
-    const day = await mercatorToEquirect(IMAGERY[src].url, 3, 4096);
-    if (day) {
-      const t = new THREE.CanvasTexture(day); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const request = this.request = {};
+    const base = new Image();
+    base.src = 'assets/earth.jpg';
+    const setDay = (img) => {
+      const t = new THREE.CanvasTexture(img);
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping;
+      this.mat.uniforms.uDay.value?.dispose();
       this.mat.uniforms.uDay.value = t; this.mat.uniforms.uHasDay.value = 1;
-    }
+    };
+    await base.decode().catch(() => {});
+    if (request !== this.request) return;
+    if (base.naturalWidth && !this.mat.uniforms.uDay.value) setDay(base);
+    const day = await mercatorToEquirect(IMAGERY[src].url, 3, 4096, base.naturalWidth ? base : null);
+    if (request !== this.request) return;
+    if (day) setDay(day);
+    if (this.mat.uniforms.uHasNight.value) return;
     const night = await mercatorToEquirect((z, x, y) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`, 3, 2048);
-    if (night) {
+    if (night && request === this.request) {
       const t = new THREE.CanvasTexture(night); t.colorSpace = THREE.SRGBColorSpace;
       this.mat.uniforms.uNight.value = t; this.mat.uniforms.uHasNight.value = 1;
     }
   }
-  update(lat, lon, camAlt) {
+  update(lat, lon, camAlt, C, frame) {
+    const showIce = Math.abs(lat) >= 84 && camAlt < 200000;
+    if (showIce && !this.ice) { this.ice = iceCap(this.G); this.mesh.parent.add(this.ice); }
+    if (this.ice) {
+      this.ice.visible = showIce;
+      const phi=frame.lat0*DEG, lam=frame.lon0*DEG;
+      this.ice.material.uniforms.uOrigin.value.set(Math.cos(phi),Math.sin(phi),Math.cos(lam),Math.sin(lam));
+      this.ice.material.uniforms.uOffset.value.set(C.x, C.z);
+    }
     const p = lat * DEG, l = lon * DEG;
     const sp = Math.sin(p), cp = Math.cos(p), sl = Math.sin(l), cl = Math.cos(l);
     // linhas: leste, cima, sul
@@ -164,7 +266,9 @@ export class Globe {
       mesh.matrix.makeTranslation(0, -RE, 0).multiply(this.rot).multiply(this.tmp.makeScale(r, r, r));
       mesh.matrixWorldNeedsUpdate = true;
     };
-    place(this.mesh, RE - 1500);
+    // Na superfície o fundo fica atrás do terreno. Em órbita só a esfera
+    // contínua é desenhada, com o raio médio terrestre em metros.
+    place(this.mesh, RE - 1500 * (1 - smooth(100000, 200000, camAlt)));
     place(this.clouds, RE + 7000);
     const fade = Math.min(Math.max((camAlt - 9000) / 14000, 0), 1);
     this.cloudMat.uniforms.uFadeShell.value = fade;

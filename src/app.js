@@ -2,7 +2,7 @@
 import { snowOffset } from './climate.js';
 import * as THREE from 'three';
 import { mountUI, reportError } from './ui.js';
-import { Frame, DEG, RE, clamp, lerp, smooth, sunPosition, moonPosition, sunDirLocal, speedOfSound, dayOfYear } from './geo.js';
+import { Frame, DEG, RE, MERC_LAT, wrapLon, iceHeight, clamp, lerp, smooth, sunPosition, moonPosition, sunDirLocal, speedOfSound, dayOfYear } from './geo.js';
 import { sunTransmitJS, skyRadianceJS } from './atmosphere.js';
 import { Terrain, IMAGERY, altOffset } from './terrain.js';
 import { Globe, Sky } from './globe.js';
@@ -53,6 +53,8 @@ const PLACES = [
   { n: 'Londres', s: 'Big Ben, London Eye e o Tâmisa', lat: 51.492, lon: -0.135, alt: 380, tgt: [51.5007, -0.1246, 50], tag: 'REINO UNIDO', reg: 'eu' },
   { n: 'Pirâmides de Gizé', s: 'Quéops, Quéfren e Miquerinos', lat: 29.962, lon: 31.118, alt: 420, tgt: [29.9792, 31.1342, 70], tag: 'EGITO', reg: 'af' },
   { n: 'Tóquio', s: 'Tokyo Skytree e o rio Sumida', lat: 35.690, lon: 139.790, alt: 600, tgt: [35.7101, 139.8107, 300], tag: 'JAPÃO', reg: 'as' },
+  { n: 'Polo Norte', s: '90° N · Banquisa do Oceano Ártico', lat: 90, lon: 0, alt: 650, hd: 0, spd: 0, tag: 'ÁRTICO', reg: 'esp' },
+  { n: 'Polo Sul', s: '90° S · Planalto Antártico', lat: -90, lon: 0, alt: 3485, hd: 0, spd: 0, tag: 'ANTÁRTIDA', reg: 'esp' },
   { n: 'Órbita da Terra', s: 'Comece a 400 km de altitude', lat: -12, lon: -48, alt: 400000, hd: 90, spd: 7600, tag: 'ESPAÇO', reg: 'esp' },
   // ---- mais lugares (a chegada é calculada na hora: V = d metros do ponto, no rumo b a partir dele, h metros acima
   // do chão, mirando a metros acima do chão do ponto; M = monumento do jogo, chega na frente dele) ----
@@ -681,6 +683,7 @@ function toggleMenu(v = !menuOpen) {
   if (v === menuOpen) return;
   menuOpen = v; const m = $('menu');
   clearTimeout(menuCloseT);
+  if (!v) { clearTimeout(focusTimer); planes.setFocus(null); }
   if (v) { m.classList.remove('hidden', 'closing'); document.exitPointerLock?.(); sound.init(); sound.uiOpen(); }
   else { m.classList.add('closing'); sound.uiClose(); menuCloseT = setTimeout(() => { m.classList.add('hidden'); m.classList.remove('closing'); }, 220); } // a janela encolhe e some antes de esconder
 }
@@ -713,7 +716,7 @@ chk('set-full', 'full', (v) => { if (!v && document.fullscreenElement) document.
 $('set-sens').value = S.sens; $('set-sens').oninput = (e) => { S.sens = +e.target.value; saveS(); };
 $('set-hour').value = S.hour;
 $('set-hour').oninput = (e) => { S.hour = +e.target.value; S.now = false; $('set-now').checked = false; saveS(); setHour(S.hour); };
-function updateCredits() { $('cred-img').textContent = IMAGERY[S.img].credit; $('cred-img2').textContent = IMAGERY[S.img].credit; }
+function updateCredits() { $('cred-img').textContent = IMAGERY[S.img].credit + ' · NASA Blue Marble'; $('cred-img2').textContent = IMAGERY[S.img].credit + ' · NASA Blue Marble'; }
 updateCredits();
 
 // hora local ajustada: define o instante UTC em que, no fuso do lugar, são `h` horas
@@ -778,6 +781,11 @@ async function refreshWeather(lat, lon) {
 }
 async function refreshPlace(lat, lon, alt) {
   if (geoBusy) return;
+  if (Math.abs(lat) >= MERC_LAT) {
+    geoT = performance.now(); geoPos = {lat,lon};
+    place = { name: lat > 0 ? 'Ártico' : 'Antártida', sub: '' };
+    return;
+  }
   geoBusy = true; geoT = performance.now(); geoPos = { lat, lon };
   try {
     const zoom = alt > 150000 ? 3 : alt > 25000 ? 5 : alt > 6000 ? 8 : player.agl > 2500 ? 10 : 14;
@@ -846,11 +854,13 @@ let pick = null;
 let pickPlane = null;
 const wmap = new WorldMap($('wmap'), (la, lo, x, y) => {
   pickPlane = null;
+  $('wmap-dest').classList.remove('hidden');
   if (planes.on && wmap.m && x != null) { // tocou num avião: oferece voar junto com ele
     let best = 22;
     for (const q of planes.list) { if (!q.s) continue; const [px, py] = wmap.m.toXY(q.s.lat, q.s.lon), d = Math.hypot(px - x, py - y); if (d < best) { best = d; pickPlane = q; } }
   }
   if (pickPlane) {
+    $('wmap-dest').classList.add('hidden');
     const q = pickPlane; pick = null; planes.sel = q.hex; wmap.pin = null;
     $('wmap-act').classList.remove('hidden');
     $('wmap-info').textContent = `Voo ${q.cs || q.reg || q.hex.toUpperCase()} · ${q.desc}${airlineOf(q.cs) ? ' · ' + airlineOf(q.cs) : ''} · ${fmtAlt(q.s.alt)} · ${Math.round(q.s.gs * 3.6)} km/h`;
@@ -861,9 +871,15 @@ const wmap = new WorldMap($('wmap'), (la, lo, x, y) => {
   pick = { lat: la, lon: lo, name: `${Math.abs(la).toFixed(2)}°${la >= 0 ? 'N' : 'S'}, ${Math.abs(lo).toFixed(2)}°${lo >= 0 ? 'L' : 'O'}` };
   $('wmap-act').classList.remove('hidden');
   $('wmap-info').textContent = 'Ponto escolhido: ' + pick.name;
+  if (Math.abs(la)===90) {
+    pick.name=la>0?'Polo Norte':'Polo Sul';
+    $('wmap-info').textContent=pick.name+' · 90° '+(la>0?'N':'S');
+    return;
+  }
   const p = pick;
   reverseGeocode(la, lo, 10).then((r) => { if (r && pick === p) { p.name = r.name; $('wmap-info').textContent = `Ponto escolhido: ${r.name}${r.sub ? ' · ' + r.sub : ''}`; } }).catch(() => {});
 });
+wmap.region = () => planes.on ? planes.region : null;
 wmap.marks = () => {
   const ll = here(), out = [];
   for (const L of landmarks.major) out.push({ type: 'lm', lat: L.lat, lon: L.lon, found: !!game.found[L.id] });
@@ -874,11 +890,36 @@ wmap.marks = () => {
   return out;
 };
 // trocou o alcance com o mapa aberto: aproxima ou afasta para mostrar a área toda
-function wmapZoomFor(v) { if ($('tab-mapa').classList.contains('hidden')) return; const ll = here(); wmap.center(ll.lat, ll.lon, { near: 7, state: 5.5, country: 4, world: 1.6 }[v]); }
+const mapOpen = () => menuOpen && !$('tab-mapa').classList.contains('hidden');
+let focusTimer;
+function mapStatus() {
+  const R = planes.region, n = planes.list.length;
+  $('wmap-status').textContent = !planes.on ? 'Voos desligados nos ajustes'
+    : R ? R.name+' · '+(n ? NUM.format(n)+' aviões' : planes.status)
+    : planes.status;
+}
+wmap.onFocus = (lat,lon) => {
+  clearTimeout(focusTimer);
+  focusTimer=setTimeout(()=>{
+    if (mapOpen()) { planes.setFocus({lat,lon}); mapStatus(); }
+  },320);
+};
+function wmapZoomFor(v) {
+  if (!mapOpen()) return;
+  clearTimeout(focusTimer);
+  const target = v==='near' ? here() : wmap.focus || wmap;
+  planes.setFocus({lat:target.lat,lon:target.lon});
+  wmap.center(target.lat,target.lon,{near:7,state:5.5,country:4,world:1.6}[v]);
+  mapStatus();
+}
+for (const [id,lat] of [['wmap-n',90],['wmap-s',-90]]) $(id).onclick=()=>{
+  wmap.pin=[lat,0]; wmap.focus={lat,lon:0};
+  wmap.center(lat,0,1.6); wmap.onPick(lat,0); wmap.onFocus(lat,0);
+};
 $('wmap-in').onclick = () => wmap.zoomBy(1); $('wmap-out').onclick = () => wmap.zoomBy(-1);
-$('wmap-me').onclick = () => { const ll = here(); wmap.center(ll.lat, ll.lon); };
-$('wmap-go').onclick = () => { if (pickPlane) { flyToPlane(pickPlane); pickPlane = null; return; } if (!pick) return; const L = landmarkNear(pick.lat, pick.lon); go(L ? viewOf(L.name, L.lat, L.lon, landmarks.view(L)) : { n: pick.name, lat: pick.lat, lon: pick.lon, alt: null, hd: Math.round(player.yaw / DEG) }); }; // monumento escolhido no mapa: chega na frente dele
-$('wmap-dest').onclick = () => { if (pick) { game.setDest(pick.name, lonToMx(pick.lon), latToMy(pick.lat)); toggleMenu(false); } };
+$('wmap-me').onclick = () => { const ll = here(); wmap.focus=ll; wmap.center(ll.lat, ll.lon); wmap.onFocus(ll.lat,ll.lon); };
+$('wmap-go').onclick = () => { if (pickPlane) { flyToPlane(pickPlane); pickPlane = null; return; } if (!pick) return; const L = landmarkNear(pick.lat, pick.lon); go(L ? viewOf(L.name, L.lat, L.lon, landmarks.view(L)) : { n: pick.name, lat: pick.lat, lon: pick.lon, alt: null, spd: Math.abs(pick.lat)===90 ? 0 : undefined, hd: Math.round(player.yaw / DEG) }); }; // monumento escolhido no mapa: chega na frente dele
+$('wmap-dest').onclick = () => { if (pick) { game.setDest(pick.name, lonToMx(pick.lon), latToMy(pick.lat), pick.lat); toggleMenu(false); } };
 function openTab(name) { toggleMenu(true); document.querySelector(`.tabs button[data-tab="${name}"]`)?.click(); }
 $('minimap').onclick = () => { if (playing) openTab('mapa'); };
 // desafios
@@ -902,7 +943,11 @@ function renderChallenges() {
 $('ch-rings').onclick = () => { if (playing) { game.startRings(); toggleMenu(false); } };
 $('ch-stop').onclick = () => { game.stop(); renderChallenges(); };
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.tab === 'mapa') requestAnimationFrame(() => { const ll = here(), sc = planes.scope; wmap.center(ll.lat, ll.lon, sc === 'world' || sc === 'country' ? Math.min(wmap.zoom, sc === 'world' ? 1.6 : 4) : wmap.zoom < 4 ? 8 : wmap.zoom); });
+  $('menu').classList.toggle('map-open', b.dataset.tab==='mapa');
+  if (b.dataset.tab === 'mapa') requestAnimationFrame(() => {
+    const ll=planes.focus || here(); wmap.focus=ll;
+    wmap.center(ll.lat,ll.lon,1.6); mapStatus();
+  });
   if (b.dataset.tab === 'desafios') renderChallenges();
   if (b.dataset.tab === 'lugares') renderFavs();
   if (b.dataset.tab === 'voos') { renderFlights(); planes.warm(); }
@@ -1108,10 +1153,13 @@ async function go(p) {
   toggleMenu(false);
   // tela cheia e paisagem: só ao sair da tela inicial (nos teletransportes pelo menu, não pede de novo)
   if (first) goFull();
+  wmap.pin=null; pick=pickPlane=null;
+  $('wmap-act').classList.add('hidden');
+  $('wmap-info').textContent='Arraste para girar. Aproxime com dois dedos e toque para escolher um destino.';
   frame.set(p.lat, p.lon);
   terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.cellKey = ''; game.stop(true);
   player.x = 0; player.z = 0;
-  player.y = p.alt ?? 1500;
+  player.y = p.alt ?? (Math.abs(p.lat)>=MERC_LAT ? iceHeight(p.lat,p.lon)+650 : 1500);
   follow = null; watchPlane = null;
   // junto de um avião em voo (p.fly): sem esperar o relevo carregar (o avião não espera)
   arriving = !p.fly && (p.alt ?? 1500) < 20000; arriveT = 0; relAlt = p.rel ?? null; spawnMin = relAlt != null ? 40 : p.alt == null ? 250 : 60;
@@ -1207,7 +1255,7 @@ function tick() {
       }
     }
     if (skyAgl != null && g.ok) player.y += (g.h + skyAgl - player.y) * (1 - Math.exp(-dt * 2.5)); // desce suave até a altura certa
-    if ((g.ok && g.z >= 12) || arriveT > 25) {
+    if ((g.ok && (g.ice || g.z >= 12)) || arriveT > 25) {
       if (skyAgl != null && g.ok) player.y = g.h + skyAgl;
       skyAgl = null;
       if (g.ok && player.y < g.h + spawnMin) player.y = g.h + spawnMin;
@@ -1259,6 +1307,15 @@ function tick() {
   if (Math.hypot(player.x, player.z) > 20000) {
     const ll = frame.toLatLon(player.x, player.z);
     const ox = player.x, oz = player.z;
+    if (frame.polar) {
+      // Ao passar pelo polo o meridiano muda 180°. Transportar o rumo,
+      // a câmera e o movimento para a nova base leste/sul.
+      const turn = wrapLon(ll.lon - frame.lon0) * DEG * Math.sin(frame.lat0 * DEG);
+      const c = Math.cos(turn), s = Math.sin(turn);
+      const rotate = (o,x,z) => { const a = o[x], b = o[z]; o[x] = c*a - s*b; o[z] = s*a + c*b; };
+      rotate(player, 'vx', 'vz'); rotate(player.dir, 'x', 'z');
+      player.yaw += turn; rig.yaw += turn; prevYaw += turn;
+    }
     frame.set(ll.lat, ll.lon);
     player.x = 0; player.z = 0;
     for (const tr of [effects.trailL, effects.trailR]) for (const p of tr.pts) { p.x -= ox; p.z -= oz; }
@@ -1277,6 +1334,8 @@ function tick() {
   const camAlt = C.y;
   const ll = frame.toLatLon(C.x, C.z);
   const pll = frame.toLatLon(player.x, player.z);
+  // Não deixar os poucos metros entre o jogador e a câmera girarem o globo no polo.
+  if (frame.polar) ll.lon = frame.lon0;
 
   // sol, estação
   const sd = seasonDate();
@@ -1370,16 +1429,19 @@ function tick() {
   }
 
   // objetos do mundo
+  G.uMaxDist.value *= 1 - smooth(100000, 200000, camAlt);
   terrain.update(camera, C, camAlt, G.uMaxDist.value);
   if (playing && !arriving && !menuOpen) player.syncGround(terrain, world);
-  globe.update(ll.lat, ll.lon, camAlt);
+  globe.update(ll.lat, ll.lon, camAlt, C, frame);
   sky.update(camera);
   { const wd2 = (weather.windDir + 180) * DEG, ws2 = weather.wind / 3.6; clouds.update(dt, C, { x: Math.sin(wd2) * ws2, z: -Math.cos(wd2) * ws2 }); deck.update(dt, C, weather.cov ?? 0, weather.base ?? 2000, clouds.mat.uniforms.uDark.value); }
   G.uCirrus.value = smooth(0.08, 0.45, weather.cov) * (1 - smooth(0.75, 0.97, weather.cov)) * 0.85; // véus altos com céu parcialmente nublado
   buildings.snowRoof = world.snowRoof = env.snowy;
   // casas, água e nomes: OpenFreeMap; se indisponível, prédios pelo Overpass
   if (world.failed && S.bld) buildings.on = true;
-  if (playing) { world.update(C, camAlt, camAlt - Math.max(player.ground, 0)); buildings.update(C, camAlt - Math.max(player.ground, 0)); }
+  if (Math.abs(pll.lat) >= MERC_LAT) {
+    world.group.visible = buildings.group.visible = false; world.hideLabels();
+  } else if (playing) { world.update(C, camAlt, camAlt - Math.max(player.ground, 0)); buildings.update(C, camAlt - Math.max(player.ground, 0)); }
   trees.U.uWind.value = clamp(0.35 + weather.wind / 22, 0.3, 3); // copas balançam com o vento do lugar
   trees.update(C, player.speed);
   world.night.value = night;
@@ -1404,7 +1466,12 @@ function tick() {
   sky.mat.uniforms.uOverCol.value.set(amb[0] * 1.3 + 0.002, amb[1] * 1.3 + 0.002, amb[2] * 1.3 + 0.003);
 
   // avatar
-  avatar.root.position.set(player.x - C.x, player.y, player.z - C.z);
+  // Ossos em Float32 perdem centímetros e até metros em altitude orbital.
+  // Manter a pose em coordenadas da câmera, antes de calcular as matrizes.
+  const orbital = camAlt >= 80000;
+  const avatarScene = orbital ? post.foreground : scene;
+  if (avatar.root.parent !== avatarScene) avatarScene.add(avatar.root);
+  avatar.root.position.set(player.x - C.x, player.y - (orbital ? camera.position.y : 0), player.z - C.z);
   const flying = (player.mode === 'fly' && !player.hover) || player.mode === 'glide';
   avatar.root.rotation.set(flying ? player.pitch : 0, -player.yaw, player.mode === 'fly' || player.mode === 'glide' ? player.roll : 0, 'YXZ');
   const yawRate = ((((player.yaw - prevYaw) % 6.2832) + 9.4248) % 6.2832 - 3.1416) / Math.max(dt, 1e-3); prevYaw = player.yaw;
@@ -1429,12 +1496,20 @@ function tick() {
     effects.emit(player.x + Math.cos(a) * 0.6, player.waterLevel + 0.15, player.z + Math.sin(a) * 0.6, Math.cos(a) * 1.5 - player.vx * 0.3, 1.5 + Math.random() * 2, Math.sin(a) * 1.5 - player.vz * 0.3, 0.5 + Math.random() * 0.5, 0.16 + Math.random() * 0.26, 'water');
   }
   env.pr = pixelRatio;
+  if (orbital) {
+    avatar.handL.y += camera.position.y; avatar.handR.y += camera.position.y;
+    post.sun.position.copy(G.uSunDir.value);
+    post.sun.color.copy(sunLight.color); post.sun.intensity = sunLight.intensity;
+    post.fill.color.copy(hemi.color).addScalar(0.055);
+    post.fill.groundColor.copy(hemi.groundColor).addScalar(0.03);
+  }
+  post.foreground.visible = orbital && avatar.root.visible;
   effects.update(dt, player, C, camera, avatar, env);
   landmarks.update(C, world.night.value);
   if (!follow) planes.pin = null;
-  planes.update(dt, C, ll.lat, ll.lon, camAlt, world.night.value, playing, env.light);
+  planes.update(dt, C, ll.lat, ll.lon, camAlt, world.night.value, playing, env.light, mapOpen() || (menuOpen && !$('tab-voos').classList.contains('hidden')));
   flT -= dt; if (flT <= 0) { flT = 1; if (menuOpen && !$('tab-voos').classList.contains('hidden')) renderFlights(); }
-  wmT -= dt; if (wmT <= 0) { wmT = 2; if (menuOpen && planes.on && !$('tab-mapa').classList.contains('hidden')) wmap.draw(); } // aviões andando no mapa
+  wmT -= dt; if (wmT <= 0) { wmT = 1; if (mapOpen()) { mapStatus(); if (planes.on) wmap.draw(); } } // aviões andando no mapa
   objectives.update(dt, C, player, playing && !menuOpen);
   world.time.value = G.uTime.value;
   game.update(dt, C, landmarks, playing && !menuOpen);
@@ -1444,7 +1519,7 @@ function tick() {
   const sp = player.speed;
   const nearF = clamp(3000 / (Math.max(player.agl, 0) + 3000) + 0.12 * Math.exp(-player.y / 30000), 0, 1);
   const blurT = S.blur && (player.mode === 'fly' || player.mode === 'glide') ? (clamp((sp - 120) / 1400, 0, 1) * 0.11 + player.boostAmt * 0.02) * nearF : 0;
-  post.mat.uniforms.uBlur.value = lerp(post.mat.uniforms.uBlur.value, blurT, 1 - Math.exp(-dt * 3));
+  post.mat.uniforms.uBlur.value = orbital ? 0 : lerp(post.mat.uniforms.uBlur.value, blurT, 1 - Math.exp(-dt * 3));
   const lumAmb = amb[0] * 0.3 + amb[1] * 0.6 + amb[2] * 0.1;
   const lumSun = (sunT[0] * 0.3 + sunT[1] * 0.6 + sunT[2] * 0.1) * Math.max(G.uSunDir.value.y, 0) * (1 - oc * 0.7);
   const lumTs = sunT[0] * 0.3 + sunT[1] * 0.6 + sunT[2] * 0.1;

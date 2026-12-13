@@ -4,7 +4,7 @@ import { summitSample, peakControl, withPeaks } from './relief.js';
 import { climateAt } from './climate.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
-import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat, mxToLon, wrapLon } from './geo.js';
+import { RE, MERC_LAT, iceHeight, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat, mxToLon, wrapLon } from './geo.js';
 import { decodePNG, canDecodePNG } from './png.js';
 import { fetchBytes, netFail as fail } from './net.js';
 
@@ -1308,6 +1308,10 @@ export class Terrain {
   }
   heightAt(x, z, contact = false) {
     const f = this.frame;
+    if (f.polar) {
+      const {lat,lon} = f.toLatLon(x,z);
+      if (Math.abs(lat) >= MERC_LAT) return { h: iceHeight(lat,lon), ok: true, water: false, ice: true };
+    }
     let mx = f.localToMx(x); const my = f.localToMy(z);
     const surface = contact ? this.contactHeight(mx, my) : null;
     mx = ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
@@ -1343,6 +1347,7 @@ export class Terrain {
   }
   // pede o relevo mais detalhado (zoom 13) do ponto, mesmo que nenhum tile de terreno o esteja usando ainda
   needElev(x, z) {
+    if (this.frame.polar && Math.abs(this.frame.toLatLon(x,z).lat) >= MERC_LAT) return;
     const f = this.frame; let mx = f.localToMx(x); const my = f.localToMy(z);
     mx = ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
     const ts = tileSize(ELEV_MAX_Z);
@@ -1387,6 +1392,9 @@ export class Terrain {
     this.frustum.setFromProjectionMatrix(this.tmpM);
     for (const n of this.rendered) if (n.mesh) n.mesh.visible = false;
     this.rendered.length = 0;
+    // Evitar a sobreposição das grades Mercator com o globo em órbita.
+    this.group.visible = camAlt < 200000 && (!this.frame.polar || Math.abs(this.frame.toLatLon(C.x,C.z).lat) < MERC_LAT);
+    if (!this.group.visible) return;
     this.oceanStep();
     this.C = C; this.camAlt = camAlt; this.maxDist = maxDist;
     for (const r of this.roots) this.select(r);

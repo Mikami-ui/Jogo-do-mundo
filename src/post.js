@@ -4,6 +4,11 @@ import * as THREE from 'three';
 export class Post {
   constructor(renderer) {
     this.renderer = renderer;
+    this.foreground = new THREE.Scene();
+    this.foreground.visible = false;
+    this.sun = new THREE.DirectionalLight();
+    this.fill = new THREE.HemisphereLight(0xffffff, 0xffffff, Math.PI);
+    this.foreground.add(this.sun, this.fill);
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true });
     this.scene = new THREE.Scene();
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -58,6 +63,16 @@ void main(){
   render(scene, camera) {
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(scene, camera);
+    if (this.foreground.visible) {
+      // Mesmo campo de visão e buffer de profundidade, sem translação gigante.
+      const y = camera.position.y, clear = this.renderer.autoClear;
+      try {
+        this.renderer.autoClear = false; camera.position.y = 0;
+        this.renderer.render(this.foreground, camera);
+      } finally {
+        this.renderer.autoClear = clear; camera.position.y = y; camera.updateMatrixWorld();
+      }
+    }
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.scene, this.cam);
   }

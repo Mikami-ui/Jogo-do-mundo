@@ -1,6 +1,6 @@
 // Desafios: percurso de anéis, corridas entre cidades, destino marcado, recordes e descobertas.
 import * as THREE from 'three';
-import { RE, DEG } from './geo.js';
+import { RE, DEG, surfaceOffset } from './geo.js';
 
 const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch (e) { return { ...d }; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ok */ } };
@@ -60,12 +60,12 @@ export class Game {
     this.mode = 'race'; this.t = 0;
     this.ui.toast('Corrida até ' + city.name);
   }
-  setDest(name, mx, my) {
+  setDest(name, mx, my, latitude) {
     this.stop(true);
-    this.dest = { name, mx, my, race: false }; this.mode = 'dest';
+    this.dest = { name, mx, my, latitude, race: false }; this.mode = 'dest';
     this.ui.toast('Destino: ' + name);
   }
-  ll(o) { return [(2 * Math.atan(Math.exp(o.my / 6378137)) - Math.PI / 2) / DEG, o.mx / 6378137 / DEG]; }
+  ll(o) { return [o.latitude ?? (2 * Math.atan(Math.exp(o.my / 6378137)) - Math.PI / 2) / DEG, o.mx / 6378137 / DEG]; }
   update(dt, C, landmarks, playing) {
     const p = this.player, S = this.stats;
     if (!playing) return;
@@ -115,7 +115,7 @@ export class Game {
       this.ui.pointer(this.project(n.x - C.x, n.y, n.z - C.z), Math.hypot(n.x - p.x, n.y - p.y, n.z - p.z));
     } else if (this.dest) {
       const D = this.dest, f = this.frame;
-      const x = f.mercToLocalX(D.mx), z = f.mercToLocalZ(D.my);
+      const {x,z} = surfaceOffset(f.lat0, f.lon0, ...this.ll(D));
       const d = Math.hypot(x - p.x, z - p.z);
       const g = this.terrain.heightAt(x, z);
       const gy = (g.ok ? g.h : 0) - (d * d) / (2 * RE);
