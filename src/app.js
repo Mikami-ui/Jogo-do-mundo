@@ -1,4 +1,5 @@
 // Atlas — explorador do mundo real em 3D.
+import { snowOffset } from './climate.js';
 import * as THREE from 'three';
 import { mountUI, reportError } from './ui.js';
 import { Frame, DEG, RE, clamp, lerp, smooth, sunPosition, moonPosition, sunDirLocal, speedOfSound, dayOfYear } from './geo.js';
@@ -1284,7 +1285,7 @@ function tick() {
   const moon = moonPosition(sd, ll.lat, ll.lon); sunDirLocal(moon.el, moon.az, G.uMoonDir.value); G.uSouth.value = ll.lat < 0 ? 1 : 0;
   const doy = dayOfYear(sd);
   const ss = seasonal(pll.lat, doy);
-  let line = ss.line;
+  let line = ss.line + snowOffset(pll.lat, pll.lon);
   if (weather.snow > 0.03) line = Math.min(line, player.ground - 300);
   if (weather.precip === 'snow' || weather.temp < -2) line = Math.min(line, Math.max(player.ground, 0) - 200);
   G.uSnowLine.value = lerp(G.uSnowLine.value, line, 1 - Math.exp(-dt * 2)); // pelo tempo (antes por quadro: em aparelho lento a neve do lugar anterior demorava a sumir)

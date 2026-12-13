@@ -1,5 +1,6 @@
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
+import { halfWidth, banks } from './waterways.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { decodeMVT, toPolygons } from './mvt.js';
@@ -34,11 +35,12 @@ const WATER_VERT = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 ${ATMO_GLSL}
 varying vec3 vRel; varying vec2 vP; varying vec3 vAerial; varying vec3 vT;
+attribute float aBank; varying float vBank;
 uniform float uCamAltW;
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vRel = wp.xyz - vec3(0.0, uCamAltW, 0.0);
-  vP = position.xz;
+  vP = position.xz; vBank = aBank;
   // névoa da distância (chuva, neblina, fim de tarde) igual à do chão em volta: sem ela o lago ficava um buraco escuro
   float L = max(length(vRel), 0.01); vec3 T;
   vAerial = aerial(uCamAltW, wp.y, L, dot(vRel / L, uSunDir), uSunDir.y, T); vT = T;
@@ -49,6 +51,7 @@ const WATER_FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
+varying float vBank;
 uniform float uTime; uniform vec3 uMoon; uniform float uFrozen; uniform float uWindS; uniform vec3 uFreshCol;
 varying vec3 vRel; varying vec2 vP; varying vec3 vAerial; varying vec3 vT;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
@@ -70,7 +73,10 @@ void main(){
   float sd = max(dot(R, uSunDir), 0.0);
   vec3 col = mix(deep, skyc, fres*(1.0 - 0.7*uFrozen)) + ts*SUNK*(pow(sd, 400.0)*40.0 + pow(sd, 30.0)*0.35)*(1.0 - uOvercast)*(1.0 - 0.8*uFrozen);
   col = col * vT + vAerial + uMoon * 0.7 * (vec3(1.0) - vT);
-  gl_FragColor = vec4(col, mix(0.78, 0.96, fres));
+  // A cor regional do leito vem da camada de terreno logo abaixo.
+  float feather = clamp(fwidth(vBank), 0.055, 0.36);
+  float coverage = 1.0 - smoothstep(1.0 - feather, 1.0, abs(vBank));
+  gl_FragColor = vec4(col, mix(mix(0.44, 0.88, fres), 0.96, uFrozen) * coverage);
 }`;
 
 // ---- cobertura do solo do OpenStreetMap numa grade LCN×LCN por célula ----
@@ -260,6 +266,8 @@ export class World {
       const now = performance.now();
       if (!elevOk && now - (c.elevT ||= now) < 20000) return false;
     }
+    // Só os pontos de detalhe, depois de chegar o DEM definitivo.
+    for (const l of c.labels || []) if (l.cls === 'peak' && l.ele) T.addPeak(l.mx, l.my, l.ele);
     c.k = k;
     const H = (x, z) => T.heightAt(ax + x, az + z).h;
     const rnd = mulberry(c.x * 31 + c.y * 17);
@@ -417,15 +425,15 @@ export class World {
     if (WW) {
       const s = sizeL / WW.extent;
       for (const ft of WW.features) {
-        const cl = ft.props.class;
         if (ft.props.brunnel === 'tunnel' || ft.props.intermittent === 1) continue;
-        const hw = cl === 'river' ? 5 : cl === 'canal' ? 4 : cl === 'stream' ? 1.3 : 0;
+        const hw = halfWidth(ft.props);
         if (!hw) continue;
         for (const line of ft.geom) {
+          const edges = banks(line, hw);
           for (let i = 0; i < line.length - 1; i++) {
             const a = [line[i][0] * s, line[i][1] * s], b = [line[i + 1][0] * s, line[i + 1][1] * s];
             const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 0.01) continue;
-            const nx = (-dz / l) * hw, nz = (dx / l) * hw;
+            const [nx, nz] = edges[i], [mx, mz] = edges[i+1];
             (c.wsegs ||= []).push([a[0], a[1], b[0], b[1], hw]);
             const np = Math.min(Math.ceil(l / 6), 60);
             for (let q = 0; q < np; q++) {
@@ -434,7 +442,11 @@ export class World {
               const floor = (x, z) => { let v = H(x, z); for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; for (const d of [hw + 6, 25, 45]) v = Math.min(v, H(x + Math.cos(an) * d, z + Math.sin(an) * d)); } return v; };
               let ha = floor(p0[0], p0[1]) + 0.3, hb = floor(p1[0], p1[1]) + 0.3;
               if (Math.abs(ha - hb) > 6) ha = hb = Math.min(ha, hb);
-              wline.push(p0[0] - nx, ha, p0[1] - nz, p0[0] + nx, ha, p0[1] + nz, p1[0] + nx, hb, p1[1] + nz, p0[0] - nx, ha, p0[1] - nz, p1[0] + nx, hb, p1[1] + nz, p1[0] - nx, hb, p1[1] - nz);
+              const t0 = q / np, t1 = (q + 1) / np;
+              const x0 = nx + (mx - nx) * t0, z0 = nz + (mz - nz) * t0;
+              const x1 = nx + (mx - nx) * t1, z1 = nz + (mz - nz) * t1;
+              wline.push(p0[0]-x0,ha,p0[1]-z0, p0[0]+x0,ha,p0[1]+z0, p1[0]+x1,hb,p1[1]+z1,
+                         p0[0]-x0,ha,p0[1]-z0, p1[0]+x1,hb,p1[1]+z1, p1[0]-x1,hb,p1[1]-z1);
             }
           }
         }
@@ -845,6 +857,7 @@ export class World {
     // água (rios e canais) não é desenhada sobre rua nem calçada: em mapas, o canal às vezes invade a pista. Ponte e píer
     // não contam: a água passa por baixo deles (antes ficava um rasgo escuro no rio embaixo da ponte de Imbé)
     const onRoad = (x, z) => c.roadGrid && c.roadGrid.size && this.roadDist(c, x, z, -1, 1, true) < SW + 0.3;
+    const edgeSigns = [];
     const clip = (arr, strict) => {
       const keep = [];
       for (let i = 0; i < arr.length; i += 9) {
@@ -852,6 +865,7 @@ export class World {
         if (onRoad(cx, cz)) continue;
         if (strict && (onRoad(arr[i], arr[i + 2]) || onRoad(arr[i + 3], arr[i + 5]) || onRoad(arr[i + 6], arr[i + 8]))) continue;
         for (let k = 0; k < 9; k++) keep.push(arr[i + k]);
+        if (strict) edgeSigns.push(-1, 1, i % 18 === 0 ? 1 : -1);
       }
       return keep;
     };
@@ -862,6 +876,9 @@ export class World {
     if (wpos.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3));
+      const bank = new Int8Array(wpos.length / 3);
+      bank.set(edgeSigns, bank.length - edgeSigns.length);
+      g.setAttribute('aBank', new THREE.BufferAttribute(bank, 1));
       const m = new THREE.Mesh(g, this.wMat); m.frustumCulled = false; m.renderOrder = 2; c.meshes.push(m); this.group.add(m);
     }
     c.state = 'built'; c.layers = null;

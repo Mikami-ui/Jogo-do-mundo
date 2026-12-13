@@ -1,5 +1,7 @@
 // Terreno em quadtree: elevação real (Terrain Tiles / Terrarium) + imagens de satélite,
 // projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
+import { summitSample, peakControl, withPeaks } from './relief.js';
+import { climateAt } from './climate.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { RE, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat, mxToLon, wrapLon } from './geo.js';
@@ -144,9 +146,10 @@ const FRAG = /* glsl */`
 #include <packing>
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
+uniform float uCloudLod; uniform sampler2D uParent; uniform vec2 uParentOffset; uniform float uParentMix;
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
-uniform float uFlat; uniform vec2 uFlatD; uniform float uArid;
+uniform float uFlat; uniform vec2 uFlatD; uniform float uArid; uniform vec3 uBiome; // tundra, taiga, campo seco
 uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen; uniform vec3 uSeaCol; uniform vec3 uFreshCol;
 varying float vDry; // 1 = terra seca abaixo do nível do mar (DEPRESSOES)
 varying vec2 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou)
@@ -186,7 +189,11 @@ vec3 flatGround(vec3 cl, vec3 bigl, float h){
   float bright = gray * smoothstep(0.72, 0.88, v); gray -= bright; // claro sem cor: duna branca; cidade clara fica concreto
   vec3 bt = big / max(dot(big, LUMA), 1e-3);
   // capim seco e terra guardam parte do claro/escuro da foto: lavoura colhida escura não vira areia de praia
-  vec3 o = forest * C_FOREST + grass * C_GRASS + sand * tintTo(C_SAND, bt) + (straw * tintTo(C_STRAW, bt) + soil * tintTo(C_SOIL, bt)) * clamp(v / 0.6, 0.7, 1.1)
+  // Apenas vegetação em modo simplificado: não tingir asfalto, rocha ou o modo foto.
+  vec3 leaves = mix(C_FOREST, vec3(0.16, 0.265, 0.215), uBiome.y);
+  vec3 groundCover = mix(C_GRASS, vec3(0.56, 0.52, 0.30), uBiome.z);
+  vec3 tundra = vec3(0.43, 0.415, 0.29);
+  vec3 o = forest * mix(leaves, tundra * 0.8, uBiome.x) + grass * mix(groundCover, tundra, uBiome.x) + sand * tintTo(C_SAND, bt) + (straw * tintTo(C_STRAW, bt) + soil * tintTo(C_SOIL, bt)) * clamp(v / 0.6, 0.7, 1.1)
          + gray * mix(C_ASPH, C_CONC, smoothstep(0.28, 0.55, v)) + bright * mix(C_WHITE, C_SNOW, smoothstep(1200.0, 1800.0, h));
   o /= max(forest + grass + sand + straw + soil + gray + bright, 1e-3);
   o = mix(o, c, 1.0 - smoothstep(0.1, 0.2, v));
@@ -202,26 +209,65 @@ void main(){
   if (vDist > uMaxDist) discard;
   vec3 n = normalize(vN);
   bool water = vH < 0.3 && vDry < 0.5;
-  float nz = fbm(vNoise*0.004);
-  vec3 alb, raw = vec3(0.0);
+  // O ruído desloca a linha no máximo 190 m e a transição começa
+  // 250 m abaixo. Evitar as duas avaliações de fbm fora dessa faixa.
+  bool canSnow = vH > uSnowLine - 440.0 && vSlope > 0.57;
+  vec3 alb, raw = vec3(0.0), coarse = vec3(0.0);
+  float blend = 0.0;
   // nível de mipmap que a foto usaria aqui (derivadas fora de qualquer if: ficam válidas em todos os pixels)
   vec2 tuv = uUvX.xy + vUv*uUvX.zw, tdx = dFdx(tuv * 256.0), tdy = dFdy(tuv * 256.0);
   float tlod = log2(max(max(length(tdx), length(tdy)), 1e-4));
   float fl = uFlat * (1.0 - smoothstep(uFlatD.x, uFlatD.y, length(vRel)));
+  float nz = 0.5;
+  if (uHasTex < 0.5 || fl > 0.001 || canSnow || uAutumn > 0.001) nz = fbm(vNoise*0.004);
   if (uHasTex > 0.5) {
-    alb = texture2D(uTex, tuv).rgb; raw = alb;
+    raw = texture2D(uTex, tuv).rgb;
+    // Só a foto imediatamente anterior, já disponível. -1 = sem essa foto.
+    // Uma mancha branca só é candidata se for extensa, neutra, abaixo da neve
+    // e a mesma área mostrar vegetação no outro mosaico.
+    coarse = raw;
+    if (uParentMix >= 0.0) {
+      vec2 edge = min(tuv, 1.0 - tuv);
+      float seam = 1.0 - smoothstep(0.0, 0.024, min(edge.x, edge.y));
+      blend = max(uParentMix, max(0.48 * seam, 0.32 * smoothstep(1.8, 3.5, tlod)));
+      float white = min(raw.r, min(raw.g, raw.b));
+      bool candidate = white > 0.07 && vH > 8.0 && vH < uSnowLine - 500.0 && vSlope > 0.76
+                       && max(raw.r, max(raw.g, raw.b)) - white < 0.24;
+      if (blend > 0.0 || candidate) {
+        coarse = textureLod(uParent, uParentOffset + tuv * 0.5, max(tlod - 1.0, 0.0)).rgb;
+        if (candidate) {
+          float neutral = 1.0 - smoothstep(0.10, 0.24, max(raw.r, max(raw.g, raw.b)) - white);
+          // Janela de pelo menos ~36 m nos níveis próximos: um telhado
+          // pequeno e isolado não é uma nuvem.
+          float cover = dot(textureLod(uTex, tuv, uCloudLod).rgb, LUMA);
+          vec3 context = textureLod(uParent, uParentOffset + tuv * 0.5, 1.5).rgb;
+          float green = context.g - max(context.r, context.b);
+          float cloud = neutral * smoothstep(0.07, 0.16, white) * smoothstep(0.095, 0.23, cover);
+          blend = max(blend, cloud * smoothstep(0.003, 0.013, green));
+        }
+      }
+    }
+    raw = mix(raw, coarse, blend);
+    alb = raw;
     // perto: cor lisa pelo tipo de chão; de longe volta a ser a foto de satélite
-    if (fl > 0.001) alb = mix(alb, flatGround(textureLod(uTex, tuv, max(tlod, 2.0)).rgb, textureLod(uTex, tuv, max(tlod + 1.0, 4.0)).rgb, vH) * (0.95 + 0.1 * nz), fl);
+    if (fl > 0.001) {
+      vec3 local = mix(textureLod(uTex, tuv, max(tlod, 2.0)).rgb, coarse, blend);
+      vec3 region = mix(textureLod(uTex, tuv, max(tlod + 1.0, 4.0)).rgb, coarse, blend);
+      alb = mix(alb, flatGround(local, region, vH) * (0.95 + 0.1 * nz), fl);
+    }
     // paredões: a foto é tirada de cima e, nas encostas íngremes, vira listras esticadas.
     // Ali usa a cor média da foto (mipmap borrado) com textura de rocha na vertical.
     float steep = 1.0 - smoothstep(0.42, 0.72, vSlope);
     if (steep > 0.0) {
-      vec3 avg = texture2D(uTex, tuv, 4.0).rgb;
+      vec3 avg = mix(textureLod(uTex, tuv, max(tlod + 2.0, 3.5)).rgb, coarse, blend);
       if (fl > 0.001) avg = mix(avg, flatGround(avg, avg, vH), fl);
-      vec2 wuv = vec2(vDet.x + vDet.y, vH);
-      float rk = texture2D(uDetail, wuv / 7.0).r * 0.6 + texture2D(uDetail, wuv / 23.0).g * 0.4;
-      float strata = 0.85 + 0.15 * sin(vH * 0.9 + rk * 3.0);
-      alb = mix(alb, avg * (0.7 + 0.6 * rk) * strata, steep);
+      // Projeções verticais em dois planos: x+z colapsava nas faces diagonais.
+      // Períodos divisores dos 64 m de vDet, sem faixas periódicas de altitude.
+      float wx = n.x*n.x / max(dot(n.xz, n.xz), 0.001);
+      vec2 yz = texture2D(uDetail, vec2(vDet.y, vH) / 32.0).rg;
+      vec2 xy = texture2D(uDetail, vec2(vDet.x, vH) / 32.0).rg;
+      vec2 grain = mix(xy, yz, wx) - 0.5;
+      alb = mix(alb, avg * (0.94 + dot(grain, vec2(0.63, 0.39))), steep);
     }
   } else {
     vec3 grass = mix(vec3(0.05,0.09,0.03), vec3(0.11,0.12,0.05), nz);
@@ -237,30 +283,42 @@ void main(){
   else if (!water && uHasTex > 0.5 && vH < 12.0 && raw.b > raw.r * 2.2 && raw.b > raw.g * 0.85 && rlum < 0.22) water = true;
   // onde o mapa de ruas diz o que é, ele manda: água turva da baía (verde-marrom na foto) continua sendo mar
   // (a cor da foto confundia com areia ou asfalto e, molhada de chuva, ficava preta) e a areia da praia é chão.
-  // Só no miolo (os vértices em volta todos de acordo); na beira, entre um vértice e outro, decide como antes
-  // lago e rio: a margem fica no meio do caminho (0,5), senão ela sai em degraus de 19 m (os pixels do relevo)
-  if (vOcn.x > 0.98) water = true; else if (vOcn.y > 0.98) water = false; else if (vOcn.y < -0.5) water = true;
+  // Cobertura contínua nos pixels mistos do mapa. Sem mapa conserva a
+  // decisão por altitude/foto e as depressões continentais.
+  float edge = clamp(fwidth(vOcn.x), 0.085, 0.28);
+  float mapped = smoothstep(0.5 - edge, 0.5 + edge, vOcn.x);
+  // A máscara não distingue terra de ausência de dados. Aumentar a
+  // cobertura não pode abrir uma faixa seca onde a foto já indica água.
+  float shore = max(float(water), mapped);
+  shore *= 1.0 - smoothstep(0.25, 0.75, vOcn.y);
+  water = shore > 0.001;
+  vec3 land = alb;
   if (water && uHasTex > 0.5) {
-    // cor da água = média da foto em volta (~8 pixels) com teto de brilho: barcos, espuma e reflexo do sol na foto
-    // viravam manchas brancas e quadradas no mar; a cor geral (baía turva, mar limpo, rio barrento) continua
-    alb = textureLod(uTex, tuv, max(tlod, 3.0)).rgb; lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
-    if (lum > 0.13) { alb *= 0.13 / lum; lum = 0.13; }
-  } else if (water) { alb = vec3(0.02, 0.05, 0.065); lum = 0.045; } // sem foto (ainda carregando ou o servidor não tem): cor de mar, não de pedra
+    // Limitar reflexos e embarcações, preservando a cromaticidade da foto.
+    alb = mix(textureLod(uTex, tuv, max(tlod, 3.0)).rgb, coarse, blend);
+    lum = dot(alb, LUMA);
+    alb *= min(1.0, 0.13 / max(lum, 0.001));
+  } else if (water) alb = vec3(0.02, 0.05, 0.065);
   if (!water) {
     float green = clamp((alb.g - max(alb.r, alb.b)) * 12.0, 0.0, 1.0);
     // outono: folhas mudam de cor
     vec3 aut = vec3(alb.g*1.25 + alb.r*0.3, alb.g*0.62 + alb.r*0.1, alb.b*0.5);
-    alb = mix(alb, aut, uAutumn * green * smoothstep(0.3, 0.7, nz + 0.2));
+    if (uAutumn > 0.001) alb = mix(alb, aut, uAutumn * green * smoothstep(0.3, 0.7, nz + 0.2));
     // inverno sem neve: vegetação sem vida
     alb = mix(alb, vec3(lum)*vec3(1.08, 1.0, 0.88), uWinter * 0.4);
     // neve pela estação, altitude e inclinação
-    float line = uSnowLine + (nz - 0.5) * 600.0;
-    float sn = smoothstep(line - 250.0, line + 250.0, vH);
-    float patchy = smoothstep(0.3, 0.62, fbm(vNoise * 0.021) + sn * 0.45 - 0.2);
-    float snow = sn * smoothstep(0.52, 0.86, vSlope) * mix(patchy, 1.0, smoothstep(line + 250.0, line + 1100.0, vH));
-    snow *= mix(1.0, 0.5, green);
-    vec3 snowCol = vec3(0.6, 0.64, 0.7) * (0.6 + 0.9 * clamp(lum * 4.0, 0.0, 1.0));
-    alb = mix(alb, snowCol, snow);
+    if (canSnow) {
+      // Encostas iluminadas e íngremes retêm menos neve.
+      float exposure = max(0.0, dot(n.xz, uSunDir.xz));
+      float line = uSnowLine + (nz - 0.5) * 380.0 + exposure * 160.0;
+      float retention = smoothstep(0.57, 0.91, vSlope);
+      float sn = smoothstep(line - 250.0, line + 250.0, vH);
+      float patchy = smoothstep(0.3, 0.62, fbm(vNoise * 0.021) + sn * 0.45 - 0.2);
+      float snow = sn * retention * mix(patchy, 1.0, smoothstep(line + 250.0, line + 1100.0, vH));
+      snow *= mix(1.0, 0.5, green);
+      vec3 snowCol = vec3(0.6, 0.64, 0.7) * (0.6 + 0.9 * clamp(lum * 4.0, 0.0, 1.0));
+      alb = mix(alb, snowCol, snow);
+    }
   }
   float dNear = 1.0 - smoothstep(20.0, 140.0, length(vRel));
   if (!water && dNear > 0.0) {
@@ -316,16 +374,17 @@ void main(){
     float amp = (0.12 + 0.2*(1.0 - smoothstep(40.0, 1200.0, wd))) * wk;
     vec3 wn = normalize(vUp + vec3(vn(q)-0.5 + (vn(q*4.3+3.0)-0.5)*0.5, 0.0, vn(q+17.3)-0.5 + (vn(q*4.3+9.0)-0.5)*0.5)*amp);
     float fres = 0.02 + 0.98*pow(1.0 - max(dot(V, wn), 0.0), 5.0);
-    // de perto a foto de satélite do mar é só um borrão: puxa para a cor de água
-    // cor da água: azul do mar ou verde de lagoa na água doce (lago, rio); a foto só dá uma leve variação
-    float fresh = smoothstep(-0.3, -0.7, vOcn.y);
-    float tint = 0.75 + 0.15*(1.0 - smoothstep(60.0, 4000.0, wd));
-    vec3 body = mix(alb, mix(uSeaCol, uFreshCol, fresh), tint) * light;
+    // Proporção de água doce dentro da parte molhada, inclusive na foz.
+    float fresh = smoothstep(0.02, 0.98, -vOcn.y / max(vOcn.x, 0.001));
+    float signalStrength = uHasTex * smoothstep(0.004, 0.035, lum);
+    float regional = signalStrength * mix(0.47, 0.68, fresh);
+    vec3 body = mix(mix(uSeaCol, uFreshCol, fresh), alb, regional) * light;
     vec3 R = reflect(-V, wn);
     float sd = max(dot(R, uSunDir), 0.0);
     col = mix(body, uAmbient * 1.3 + ts * 0.05, fres * 0.8) + ts * SUNK * (pow(sd, 300.0) * 50.0 + pow(sd, 22.0) * 0.5) * (1.0 - uOvercast);
     // lago e rio congelados: gelo, como a água desenhada pelo mapa por cima (o mar não congela)
     col = mix(col, vec3(0.55, 0.6, 0.66) * light + uAmbient * 0.2, uFrozen * fresh);
+    col = mix(land * light * (1.0 - 0.3 * uWet), col, shore);
   }
   col = col * vT + vAerial + uMoon * 0.7 * (vec3(1.0) - vT); // à noite a distância some no céu de luar, não no preto
   gl_FragColor = vec4(col, uFade);
@@ -610,7 +669,7 @@ class TexCache {
           t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
           t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
           t.needsUpdate = true;
-          t.onUpdate = () => { bmp.close?.(); };
+          t.onUpdate = () => { e.uploaded = true; bmp.close?.(); };
           e.tex = t; e.state = 'ok'; this.okCount++;
         } catch (err) {
           this.failCount++;
@@ -712,10 +771,25 @@ class Node {
     if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) { tm.texs.release(this.tex); this.imgZ--; this.tex = null; return; }
     if (this.tex.state !== 'ok' || !this.mesh) return;
     const it = this.imgTile(), ss = 1 / it.s, u = this.mesh.material.uniforms;
+    this.photoStart = null;
     u.uTex.value = this.tex.tex; u.uHasTex.value = 1;
     u.uUvX.value.set((this.wx - it.x * it.s) * ss, (this.y - it.y * it.s) * ss, ss, ss);
     tm.texs.release(this.btex); this.btex = null; this.texWait = false;
     if (this.treesDone && !this.treeSet) { this.treesDone = false; this.tJob = null; } // agora tem foto: as árvores podem nascer
+  }
+  // O pai vive pelo menos tanto quanto o filho. Não reter texturas
+  // emprestadas aqui: elas podem ser devolvidas ao cache a qualquer momento.
+  // Não subir fotos extras para a GPU nos níveis pulados pelo pré-carregamento.
+  photoTransition(now) {
+    const u = this.mesh.material.uniforms, p = this.parent;
+    if (this.z < 9 || this.imgZ !== this.z || this.tex?.state !== 'ok' ||
+        p?.imgZ !== this.z - 1 || p.tex?.state !== 'ok' || !p.tex.uploaded) {
+      u.uParent.value = null; u.uParentMix.value = -1;
+      return;
+    }
+    this.photoStart ??= now;
+    u.uParent.value = p.tex.tex;
+    u.uParentMix.value = Math.max(0, 1 - (now - this.photoStart) / 320);
   }
   build(data, et) {
     const tm = this.tm;
@@ -725,9 +799,15 @@ class Node {
     const H = new Float32Array((N + 1) * (N + 1));
     let mn = Infinity, mx = -Infinity;
     const dry = new Float32Array(VERTS), dep = deprTile(this.minX, this.maxY, this.size); // terra abaixo do nível do mar
-    const SM = tm.elev.map.get(tm.elev.key(et.z, et.x, et.y))?.sea; // mapa de mar do tile (mapa de ruas): 1 = mar
+    const source = tm.elev.map.get(tm.elev.key(et.z, et.x, et.y));
+    const peaks = source?.peaks;
+    const preserve = this.z >= 12 && sub === 2 * N;
+    const SM = source?.sea; // mapa de mar do tile (mapa de ruas): 1 = mar
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-      let h = sampleBilinear(data, ox + (i / N) * sub - 0.5, oy + (j / N) * sub - 0.5);
+      const sx = ox + (i / N) * sub, sy = oy + (j / N) * sub;
+      let h = sampleBilinear(data, sx - 0.5, sy - 0.5);
+      if (preserve) h = summitSample(data, sx, sy, h);
+      if (peaks) h = withPeaks(peaks, sx - 0.5, sy - 0.5, h);
       const dp = dep && !(SM && SM[clamp(Math.round(oy + (j / N) * sub - 0.5), 0, 255) * 256 + clamp(Math.round(ox + (i / N) * sub - 0.5), 0, 255)] === 1)
         && deprAt(this.minX + (i / N) * this.size, this.maxY - (j / N) * this.size); // a caixa (com o piso) ou nada
       if (dp) { dry[j * (N + 1) + i] = 1; if (h < dp.f) h = dp.f; }
@@ -777,10 +857,14 @@ class Node {
     const has = !!(te && te.state === 'ok' && te.tex);
     if (own && this.btex) { tm.texs.release(this.btex); this.btex = null; }
     this.texWait = !own && this.tex.state !== 'fail'; // montado sem a própria foto: continua pedindo (upgradeTex)
+    const climate = this.z >= 10 ? climateAt(myToLat(this.maxY - this.size / 2), wrapLon(mxToLon(this.minX + this.size / 2))) : {};
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
         ...tm.G,
+        uParent: { value: null }, uParentMix: { value: -1 },
+        uCloudLod: { value: Math.max(3, Math.log2(36 * 256 / (this.size * tm.frame.k))) },
+        uParentOffset: { value: new THREE.Vector2((this.wx & 1) * 0.5, (this.y & 1) * 0.5) },
         uTex: { value: has ? te.tex : null }, uHasTex: { value: has ? 1 : 0 },
         uUvX: { value: new THREE.Vector4((this.wx - it.x * it.s) * ss, (this.y - it.y * it.s) * ss, ss, ss) },
         uTileRel: { value: new THREE.Vector2() }, uTileSize: { value: 1 },
@@ -788,7 +872,9 @@ class Node {
         uNoiseOff: { value: new THREE.Vector2(((this.minX * tm.frame.k) % 50000), ((-this.maxY * tm.frame.k) % 50000)) },
         uDetOff: { value: new THREE.Vector2() },
         uFade: { value: 1 },
-        uArid: { value: tm.trees?.desert ? tm.trees.desert(myToLat(this.maxY - this.size / 2), wrapLon(mxToLon(this.minX + this.size / 2)), (mn + mx) / 2) : 0 },
+        uArid: { value: climate.deserto || 0 },
+        uBiome: { value: new THREE.Vector3((climate.tundra || 0) + (climate.gelo || 0), climate.taiga || 0,
+          (climate.savana || 0) + (climate.estepe || 0) + (climate.semiarido || 0)) },
       },
     });
     const m = new THREE.Mesh(geo, mat);
@@ -1194,7 +1280,18 @@ export class Terrain {
     this.roots = [];
     for (let y = 0; y < 4; y++) for (let x = -2; x < 6; x++) this.roots.push(new Node(this, 2, x, y, null));
   }
-  // altura do terreno (m) na posição local, usando o melhor dado carregado
+  addPeak(mx, my, ele) {
+    const z = ELEV_MAX_Z, ts = tileSize(z), px = ts / 256;
+    const tx = Math.floor((mx + MERC_MAX) / ts), ty = Math.floor((MERC_MAX - my) / ts);
+    const x = (mx - tileMinX(z, tx)) / px - 0.5, y = (tileMaxY(z, ty) - my) / px - 0.5;
+    const e = this.elev.get(z, (tx + 2 ** z) % 2 ** z, ty);
+    if (!e?.data || e.peaks?.some(p => Math.hypot(p.x - x, p.y - y) < 2)) return;
+    const p = peakControl(e.data, x, y, px * this.frame.k, sampleBilinear(e.data, x, y), ele);
+    if (!p) return;
+    (e.peaks ||= []).push(p);
+    this.seamDirty.push([z, e.x, ty, x - p.r, y - p.r, x + p.r, y + p.r, p.rise]);
+  }
+  // Altura do terreno (m) na posição local, usando o melhor dado carregado.
   heightAt(x, z) {
     const f = this.frame;
     let mx = f.localToMx(x); const my = f.localToMy(z);
@@ -1205,7 +1302,9 @@ export class Terrain {
       if (ty < 0 || ty >= n) return { h: 0, ok: false };
       const e = this.elev.get(ez, tx, ty);
       if (e && e.data) {
-        const px = ((mx + MERC_MAX) / ts - tx) * 256 - 0.5, py = ((MERC_MAX - my) / ts - ty) * 256 - 0.5, v = sampleBilinear(e.data, px, py);
+        const px = ((mx + MERC_MAX) / ts - tx) * 256 - 0.5, py = ((MERC_MAX - my) / ts - ty) * 256 - 0.5;
+        let v = sampleBilinear(e.data, px, py);
+        if (e.peaks) v = withPeaks(e.peaks, px, py, v);
         const dp = v < 0.3 && !(e.sea && e.sea[clamp(Math.round(py), 0, 255) * 256 + clamp(Math.round(px), 0, 255)] === 1) && deprAt(mx, my);
         if (dp) return { h: Math.max(v, dp.f), ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
         return { h: Math.max(v, 0), ok: true, z: ez, water: v <= 0 };
@@ -1262,8 +1361,9 @@ export class Terrain {
     this.oceanStep();
     this.C = C; this.camAlt = camAlt; this.maxDist = maxDist;
     for (const r of this.roots) this.select(r);
-    const k = this.frame.k;
+    const k = this.frame.k, now = performance.now();
     for (const n of this.rendered) {
+      n.photoTransition(now);
       const u = n.mesh.material.uniforms;
       u.uTileRel.value.set(this.frame.mercToLocalX(n.minX) - C.x, this.frame.mercToLocalZ(n.maxY) - C.z);
       u.uTileSize.value = n.size * k;
@@ -1419,14 +1519,17 @@ export class Terrain {
       const S0 = Math.max(1, Math.round(ss)), mask = new Uint8Array(S0 * S0), P = n.tex.pixels;
       // deserto (Tassili, Hoggar, Arábia): a pedra com verniz do deserto sai verde-oliva apagado na foto e virava mata de
       // palmeira e acácia em cima da rocha. Lá só é copa o verde forte (saturado) de oásis, palmeiral e lavoura irrigada
-      const ds = tm.desert ? tm.desert(ll.lat, ll.lon, (n.minH + n.maxH) / 2) : 0;
+      const climate = climateAt(ll.lat, ll.lon);
+      const ds = climate.deserto || 0;
+      const ice = climate.gelo || 0;
+      const treeless = (climate.tundra || 0) + ice;
       let veg = 0, lum = 0;
       for (let y = 0; y < S0; y++) for (let x = 0; x < S0; x++) { const o = (Math.min(255, oy + y) * 256 + Math.min(255, ox + x)) * 4; let c = canopy(P[o], P[o + 1], P[o + 2]); if (c && ds > 0 && !oasis(P[o], P[o + 1], P[o + 2], ds)) c = 0; mask[y * S0 + x] = c; if (c) veg++; lum += P[o] * 0.3 + P[o + 1] * 0.55 + P[o + 2] * 0.15; }
       // lugar seco (pouco verde e chão claro: deserto, semiárido): as manchas verdes viram arbustos baixos, não mata
       const arid = veg / (S0 * S0) < 0.06 && lum / (S0 * S0) > 100;
       // savana, caatinga, cerrado...: além da mata do mapa, árvores soltas no capim onde a foto mostra uma copa escura
       const dry = tm.dry ? tm.dry(ll.lat, ll.lon, (n.minH + n.maxH) / 2) : 0;
-      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, dry, R: mulberry(n.wx * 7919 + n.y * 104729), list: [], items: [] };
+      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, dry, ice, treeless, R: mulberry(n.wx * 7919 + n.y * 104729), list: [], items: [] };
     }
     const sc = f.k / J.k, ox0 = f.mercToLocalX(n.minX), oz0 = f.mercToLocalZ(n.maxY), N = J.nx * J.nx, R = J.R, M = J.mask, S0 = J.S0;
     const at = (x, y) => M[Math.min(S0 - 1, Math.max(0, y)) * S0 + Math.min(S0 - 1, Math.max(0, x))];
@@ -1465,7 +1568,8 @@ export class Terrain {
         }
       }
       if (!kind && J.dry && cls !== 2 && cls !== 6) kind = this.dryTree(J, P, px, py, cls, r0);
-      if (!kind) continue;
+      // Na tundra só os arbustos indicados pelo mapa. Não gastar sorteios extras.
+      if (!kind || r0 < J.ice || (r0 < J.treeless && kind !== 'arbusto')) continue;
       const he = this.heightAt(wx, wz), h = he.ok ? he.h : n.heightUV(u, v); if (h < 1 && !he.dep) continue; // altura exata do relevo (a grade do tile é grossa: em morro a árvore flutuava)
       const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
       if (Math.hypot(hx, hz) / (J.sizeL * 0.04) > 1.4) continue; // paredão
