@@ -7,7 +7,8 @@ import { decodeMVT, toPolygons } from './mvt.js';
 import { fetchBytes } from './net.js';
 import { PMTiles, FetchSource } from './vendor/pmtiles.js';
 import { makeMaterials, propGeometries, lin } from './scenery.js';
-import { tileSize, tileMinX, tileMaxY, MERC_MAX, RE, mulberry, clamp } from './geo.js';
+import { tileSize, tileMinX, tileMaxY, MERC_MAX, RE, mulberry, clamp, mxToLon, myToLat } from './geo.js';
+import { climateAt } from './climate.js';
 
 const s2l = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const DZ = 14;
@@ -362,8 +363,13 @@ export class World {
     const reuse = !!(wold && (wold.good || !elevOk));
     if (W) {
       const s = sizeL / W.extent;
+      // lagoa "intermitente" no mapa (seca em parte do ano): em clima úmido quase sempre tem água e, ignorada,
+      // virava chão pintado com a foto da água, preta e sem reflexo (lagoas junto ao aeroporto de Porto Alegre).
+      // Em clima árido (salinas, lagos de deserto) continua de fora: lá costuma estar seca.
+      let dry = null;
+      const intermittentDry = () => { if (dry === null) { const w = climateAt(myToLat(c.amy), mxToLon(c.amx)); dry = (w.deserto || 0) + (w.estepe || 0) + (w.semiarido || 0) >= 0.5; } return dry; };
       for (const ft of W.features) {
-        if (ft.props.class === 'swimming_pool' || ft.props.intermittent === 1) continue;
+        if (ft.props.class === 'swimming_pool' || (ft.props.intermittent === 1 && intermittentDry())) continue;
         const ocean = ft.props.class === 'ocean'; // o mar já é desenhado pelo terreno; aqui só serve para saber onde se nada
         for (const poly of toPolygons(ft.geom)) {
           const rings = [poly.outer, ...poly.holes].map((r) => r.map((p) => [clamp(p[0], -64, W.extent + 64) * s, clamp(p[1], -64, W.extent + 64) * s]));

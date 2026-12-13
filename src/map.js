@@ -94,6 +94,7 @@ export class MiniMap {
 export class WorldMap {
   constructor(canvas, onPick) {
     this.c = canvas; this.ctx = canvas.getContext('2d'); this.lat = 0; this.lon = 0; this.zoom = 3; this.pin = null; this.onPick = onPick; this.marks = () => [];
+    this.hq = true; // globo em alta definição (só no mapa grande; o minimapa continua como era)
     new ResizeObserver(() => this.draw()).observe(canvas);
     const pts = new Map(); let moved = 0, pinch = 0;
     const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
