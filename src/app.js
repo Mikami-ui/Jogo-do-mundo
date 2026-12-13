@@ -1580,7 +1580,10 @@ function updateHUD(ll, pll, camAlt, doy) {
   }
   const air = player.y > 90000 ? '' : ` · ${Math.round(env.tempAir)} °C no ar`;
   $('loc-wx').textContent = `${t} · ${seasonName(pll.lat, doy)} · ${weather.desc || ''}${weather.live ? (weather.forecast ? ' (previsão)' : ' (ao vivo)') : ''} · ${Math.round(weather.temp)} °C no solo${air} · vento ${Math.round(weather.wind)} km/h · nuvens ${Math.round(weather.cover)}%`;
-  if (camAlt>=20000) $('loc-wx').textContent = globe.weather.label+' · '+t;
+  if (camAlt>=20000) {
+    const modis=globe.weather.enabled && globe.modis;
+    $('loc-wx').textContent=modis?.texture ? modis.label : (modis ? modis.label+' · ' : '')+globe.weather.label+' · '+t;
+  }
   // bússola
   const hd = (((player.yaw+frame.turnTo(pll)) / DEG) % 360 + 360) % 360;
   const strip = $('compass-strip');

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { RE, DEG, smooth, latToMy, MERC_MAX } from './geo.js';
 import { withArcticIce } from './arctic.js';
+import { Modis } from './modis.js';
 import { OrbitalWeather } from './orbitalWeather.js';
 import { south } from './antarctica.js';
 import { IMAGERY } from './terrain.js';
@@ -130,7 +131,13 @@ void main(){
   float band = 0.08*cos(lat*9.0) + 0.06;  // faixas climáticas
   float thr = mix(0.7, 0.5, clamp(uCover, 0.0, 1.0)) - band;
   float d = smoothstep(thr, thr + 0.2, f);
-  if (uGridOn > .5) {
+  if (uGridOn > 1.5) {
+    vec4 sampleGrid=texture2D(uCloudGrid,vUv);
+    // Alfa zero significa falta de observação. Não preencher com ruído.
+    float coverage=sampleGrid.r/max(sampleGrid.a,.001);
+    float rank=clamp(smoothstep(.255,.73,f),.06,.94);
+    d=sampleGrid.a*smoothstep(.95,1.05,rank+coverage);
+  } else if (uGridOn > .5) {
     // Colunas centradas em -172,5° ... 172,5°. As linhas extremas
     // ficam nos polos. O alfa indica amostras válidas na interpolação.
     vec4 grid=texture2D(uCloudGrid,vec2(vUv.x,(vUv.y*12.+.5)/13.));
@@ -254,6 +261,7 @@ export class Globe {
     this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
     scene.add(this.mesh);
     this.weather = new OrbitalWeather();
+    if (typeof location!=='undefined' && new URLSearchParams(location.search).get('nuvens')==='modis') this.modis=new Modis();
     this.cloudMat = new THREE.ShaderMaterial({ vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false,
       uniforms: { ...G, uGridOn: {value:0}, uCloudGrid: {value:this.weather.map}, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
     this.clouds = new THREE.Mesh(sphereGeometry(192, 96), this.cloudMat);
@@ -313,7 +321,10 @@ export class Globe {
     this.cloudMat.uniforms.uFadeShell.value = fade;
     this.clouds.visible = fade > 0.01;
     this.weather.update(live && this.clouds.visible);
-    this.cloudMat.uniforms.uGridOn.value = this.weather.enabled && this.weather.count ? 1 : 0;
+    this.modis?.update(this.weather.enabled);
+    const observed=this.weather.enabled && this.modis?.texture;
+    this.cloudMat.uniforms.uCloudGrid.value=observed || this.weather.map;
+    this.cloudMat.uniforms.uGridOn.value=observed ? 2 : this.weather.enabled && this.weather.count ? 1 : 0;
     this.detailUpdate(lat, lon, camAlt);
   }
   // Vista da órbita: a textura do mundo inteiro tem ~10 km por pixel e fica borrada a poucas centenas de km de altura.
