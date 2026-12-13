@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Scene } from 'three';
+import { Player } from '../../src/player.js';
+import { Physics } from '../../src/collision.js';
+import { Terrain } from '../../src/terrain.js';
+import { Frame } from '../../src/geo.js';
+import { banks } from '../../src/waterways.js';
+
+const dry = { waterAt: () => null, surfaceAt: () => null };
+const input = { mx: 0, my: 0, jump: () => false, fly: () => false, glide: () => false };
+const cam = () => ({yaw: 0, pitch: 0});
+const land = height => ({heightAt: (x,z) => ({ok: true, water: false, h: height(x,z)})});
+const near = (a,b) => assert.ok(Math.abs(a-b)<1e-5, a+' vs '+b);
+
+function makeTerrain(z,quality='baixa') {
+  const f = new Frame(), t = new Terrain(null,new Scene(),f,{});
+  t.setQuality(quality);
+  let node = t.roots.find(r => r.x===2 && r.y===2);
+  while(node.z < z) node = node.ensureChildren()[0];
+  const et = node.elevTile(), data = new Float32Array(65536).fill(1000);
+  t.elev.map.set(t.elev.key(et.z,et.x,et.y),{...et,data});
+  node.tex = {state:'fail'};
+  node.build(data,et);
+  node.mesh.visible = true;
+  return {f,t,node, size:node.size*f.k};
+}
+
+test('Contato respeita os dois triângulos, índices e perfis gráficos',()=>{
+  for (const [zoom,quality,step] of [[12,'baixa',2],[13,'media',1],[14,'baixa',1],
+    [15,'baixa',1],[16,'media',1],[17,'baixa',2],[18,'media',4],[19,'alta',8]]) {
+    const {t,node,size}=makeTerrain(zoom,quality);
+    const [a,c,b]=node.mesh.geometry.index.array;
+    assert.equal(b,step);
+    assert.equal(c,33*step);
+    node.heights[a]=1000;node.heights[b]=1010;
+    node.heights[c]=1020;node.heights[b+c]=1060;
+    const unit=size*step/32;
+    near(t.heightAt(unit*.25,unit*.25,true).h,1007.5);
+    near(t.heightAt(unit*.75,unit*.75,true).h,1037.5);
+    near(t.heightAt(unit*.5,unit*.5,true).h,1015);
+    near(t.heightAt(unit*.5,unit*.5).h,1000);
+    node.mesh.visible=false;
+    near(t.heightAt(unit*.75,unit*.75,true).h,1000);
+  }
+});
+
+test('Só o nível visível sustenta o jogador. Trocas preservam saltos e pontes',()=>{
+  const {t,node,size}=makeTerrain(15);
+  const child=node.ensureChildren()[0];
+  child.tex={state:'fail'};
+  child.build(new Float32Array(65536).fill(1008),child.elevTile());
+  const p=new Player();
+  Object.assign(p,{x:size/4,z:size/4,y:1001,ground:1000,mode:'walk',onGround:true});
+  p.syncGround(t,dry); near(p.y,1001);
+  node.mesh.visible=false;child.mesh.visible=true;
+  p.syncGround(t,dry); near(p.y,1009);
+  node.mesh.visible=true;child.mesh.visible=false;
+  p.syncGround(t,dry); near(p.y,1001);
+  p.onGround=false;p.y=1014;p.syncGround(t,dry);near(p.y,1014);
+  p.onGround=true;p.y=1021;
+  p.syncGround(t,{...dry,surfaceAt:()=>({y:1020,kind:'road'})}); near(p.y,1021);
+  t.reset();near(t.heightAt(p.x,p.z,true).h,1000);
+});
+
+test('Caminhada em aclive e declive mantém pés, solo e estado sincronizados',()=>{
+  for (const dt of [1/60,1/20]) for (const slope of [-1.2,0.8]) {
+    const p = new Player(), t=land(x=>1500+slope*x);
+    Object.assign(p,{mode:'walk',onGround:true,y:1501,phys:new Physics(new Frame())});
+    for(let i=0;i<80;i++) {
+      p.update(dt,{...input,mx:1,turbo:true},t,dry,cam());
+      near(p.ground,t.heightAt(p.x,p.z).h);
+      near(p.y,p.ground+1); assert.ok(p.onGround);
+    }
+    assert.ok(p.x>5);
+    p.update(dt,{...input,jump:()=>true},t,dry,cam());
+    assert.ok(!p.onGround && p.vy>0);
+  }
+});
+
+test('Caminhada não escala um paredão e preserva a colisão com troncos',()=>{
+  const p=new Player(), f=new Frame();
+  Object.assign(p,{mode:'walk',onGround:true,y:1201,phys:new Physics(f)});
+  const t=land(x=>1200+4*Math.max(0,x));
+  for(let i=0;i<20;i++)p.update(.05,{...input,mx:1},t,dry,cam());
+  near(p.x,0);near(p.y,1201);
+  p.phys.addGroup(f.omx,f.omy,f.k,10,[{t:'c',x:0,z:-2,r:.45,y0:1200,y1:1205}]);
+  for(let i=0;i<25;i++)p.update(.05,{...input,my:1},t,dry,cam());
+  assert.ok(p.z<-.5 && p.z>=-1.211);
+});
+
+test('Pouso vertical e planado, incluindo estado no quadro do impacto',()=>{
+  for(const mode of ['fly','glide']){
+    const p=new Player(), t=land(()=>2740);
+    Object.assign(p,{mode,y:2744,agl:3,landing:mode==='fly',speed:mode==='fly'?0:25,pitch:-.4});
+    for(let i=0;i<120 && p.mode!=='walk';i++)p.update(1/30,input,t,dry,cam());
+    assert.equal(p.mode,'walk');assert.ok(p.onGround && !p.landing);
+    near(p.y,2741);near(p.agl,0);near(p.vy,0);
+    assert.equal(p.events.filter(x=>x==='land').length,1);
+  }
+});
+
+test('Um voo rápido não atravessa a crista intermediária abaixo dos pés',()=>{
+  const p=new Player(), t=land(x=>1500+Math.max(0,25-3*Math.abs(15-x)));
+  p.launch(Math.PI/2,0,600);p.y=1511;
+  p.update(.05,input,t,dry,cam());
+  assert.ok(p.x>=10 && p.x<10.1,p.x); near(p.y,p.ground+1);
+  assert.ok(p.dir.y>0);
+});
+
+test('Pousar na água preserva o modo de nado e a saída para terra',()=>{
+  const p=new Player(), lake={...dry,waterAt:()=>({level:500,small:false})};
+  Object.assign(p,{landing:true,y:501.01,agl:0,vy:-3});
+  p.update(.05,input,land(()=>480),lake,cam());
+  assert.equal(p.mode,'swim');assert.equal(p.onGround,false);
+  p.update(.05,input,land(()=>501),dry,cam());
+  assert.equal(p.mode,'walk');assert.equal(p.onGround,true);near(p.y,502);
+});
+
+test('Vértices repetidos não separam as margens de um rio em curva',()=>{
+  const edges=banks([[0,0],[30,0],[30,0],[30,0],[30,20]],5);
+  for(const i of [1,2,3])assert.deepEqual(edges[i],[-5,5]);
+});
+
+test('Voo que termina dentro de uma encosta para na entrada, sem subir ao topo',()=>{
+  const p=new Player(), t=land(x=>1500+Math.max(0,x-25)*10);
+  p.launch(Math.PI/2,0,600);p.y=1511;
+  p.update(.05,input,t,dry,cam());
+  assert.ok(p.x>=26 && p.x<26.1,p.x);
+  near(p.y,p.ground+1);
+});
+
+test('Troncos e colisores acompanham o relevo local e ficam fora da água',()=>{
+  for(const water of [false,true]) {
+    const {t,node,size}=makeTerrain(16);
+    const data=t.elev.map.values().next().value.data;
+    if(water) data.fill(-1);
+    // Uma malha inclinada já construída pode divergir do DEM em cache.
+    for(let i=0;i<node.heights.length;i++) node.heights[i]=1000+(i%33)*2;
+    const pixels=new Uint8Array(256*256*4);
+    for(let i=0;i<pixels.length;i+=4) pixels.set([30,80,20,255],i);
+    node.tex.pixels=pixels;
+    const trees=[], trunks=[];
+    t.treeClass=()=>1;
+    t.trees={
+      spacing:()=>size/4, pick:()=>({}),
+      trunk:tree=>({x:tree.x,y:tree.y,z:tree.z}),
+      addSet:(x,y,k,list)=>{ trees.push(...list); }
+    };
+    t.physics={addGroup:(x,y,k,s,items)=>{ trunks.push(...items); }};
+    t.treeStep(node,performance.now()+1000);
+    assert.equal(trees.length,water?0:16);
+    assert.equal(trunks.length,trees.length);
+    for(const [i,tree] of trees.entries()) {
+      near(tree.y+.15,1000+64*tree.x/size);
+      near(trunks[i].y,tree.y);
+    }
+  }
+});

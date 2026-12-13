@@ -1,7 +1,10 @@
 // Globo inteiro (visto da órbita), camada global de nuvens e céu físico.
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
-import { RE, DEG, latToMy, MERC_MAX } from './geo.js';
+import { RE, DEG, smooth, latToMy, MERC_MAX } from './geo.js';
+import { withArcticIce } from './arctic.js';
+import { OrbitalWeather } from './orbitalWeather.js';
+import { south } from './antarctica.js';
 import { IMAGERY } from './terrain.js';
 
 function sphereGeometry(w, h) {
@@ -25,8 +28,9 @@ function sphereGeometry(w, h) {
   return g;
 }
 
+const DET_N = 8; // blocos por lado do detalhe regional da órbita
 // monta textura equirretangular a partir de tiles Web Mercator
-async function mercatorToEquirect(urlFn, z, W) {
+async function mercatorToEquirect(urlFn, z, W, base = null) {
   const n = 2 ** z, T = 256;
   const merc = document.createElement('canvas'); merc.width = merc.height = n * T;
   const mc = merc.getContext('2d');
@@ -40,7 +44,8 @@ async function mercatorToEquirect(urlFn, z, W) {
   if (ok < (n * n) / 2) return null;
   const out = document.createElement('canvas'); out.width = W; out.height = W / 2;
   const oc = out.getContext('2d');
-  oc.fillStyle = '#dfe6ee'; oc.fillRect(0, 0, W, W / 2);
+  // O mosaico local cobre os polos e os blocos que não chegaram da rede.
+  if (base) oc.drawImage(base, 0, 0, W, W / 2);
   for (let r = 0; r < W / 2; r++) {
     const lat = 90 - ((r + 0.5) / (W / 2)) * 180;
     if (Math.abs(lat) > 85) continue;
@@ -68,12 +73,29 @@ const GLOBE_FRAG = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
 uniform sampler2D uDay; uniform sampler2D uNight; uniform float uHasDay; uniform float uHasNight;
+uniform sampler2D uDet0; uniform float uHasDet0; uniform vec4 uDetBox0;
+uniform sampler2D uDet1; uniform float uHasDet1; uniform vec4 uDetBox1;
 varying vec2 vUv; varying vec3 vUp; varying vec3 vWp;
+// detalhe regional (blocos Mercator de zoom alto em volta de quem joga), com borda suave para a textura global
+vec3 detail(vec3 alb, sampler2D tex, vec4 box, float my){
+  float n = box.z, S = box.w;
+  float dx = mod(vUv.x * n - box.x, n), dy = my * n - box.y;
+  vec2 q = clamp(vec2(dx, dy), 0.0, S);
+  vec4 det = texture2D(tex, vec2(q.x / S, 1.0 - q.y / S));
+  float e = min(min(dx, S - dx), min(dy, S - dy));
+  return mix(alb, det.rgb, smoothstep(0.0, 0.7, e) * det.a);
+}
 void main(){
   #include <logdepthbuf_fragment>
   vec3 up = normalize(vUp);
   float mu = dot(up, uSunDir);
-  vec3 alb = uHasDay > 0.5 ? texture2D(uDay, vUv).rgb : mix(vec3(0.01,0.03,0.08), vec3(0.06,0.08,0.04), step(0.5, fract(vUv.x*3.0)));
+  vec3 alb = uHasDay > 0.5 ? texture2D(uDay, vUv).rgb : mix(vec3(0.01,0.03,0.08), vec3(0.06,0.08,0.04), smoothstep(0.90, 1.0, abs(vUv.y*2.0-1.0)));
+  if (uHasDet0 + uHasDet1 > 0.5) {
+    float lat = clamp((vUv.y - 0.5) * PI, -1.4835, 1.4835);
+    float my = 0.5 - log(tan(PI * 0.25 + lat * 0.5)) / (2.0 * PI);
+    if (uHasDet1 > 0.5) alb = detail(alb, uDet1, uDetBox1, my); // anel largo (um zoom abaixo), até o horizonte
+    if (uHasDet0 > 0.5) alb = detail(alb, uDet0, uDetBox0, my); // miolo nítido
+  }
   vec3 ts = sunTransmit(0.0, mu);
   vec3 light = ts * SUNK * (0.3 + 0.85*max(mu, 0.0)) + vec3(0.02,0.03,0.05)*smoothstep(-0.2, 0.2, mu);
   vec3 col = alb * light;
@@ -92,6 +114,7 @@ const CLOUD_FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
+uniform sampler2D uCloudGrid; uniform float uGridOn;
 uniform float uCover; uniform float uFadeShell; uniform float uTime;
 varying vec2 vUv; varying vec3 vUp; varying vec3 vWp; varying vec3 vE;
 float h31(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -107,6 +130,15 @@ void main(){
   float band = 0.08*cos(lat*9.0) + 0.06;  // faixas climáticas
   float thr = mix(0.7, 0.5, clamp(uCover, 0.0, 1.0)) - band;
   float d = smoothstep(thr, thr + 0.2, f);
+  if (uGridOn > .5) {
+    // Colunas centradas em -172,5° ... 172,5°. As linhas extremas
+    // ficam nos polos. O alfa indica amostras válidas na interpolação.
+    vec4 grid=texture2D(uCloudGrid,vec2(vUv.x,(vUv.y*12.+.5)/13.));
+    float cover=grid.r/max(grid.a,.001);
+    float rank=clamp(smoothstep(.255,.73,f),.06,.94);
+    float mask=smoothstep(.95,1.05,rank+cover);
+    d=mix(d,mask,grid.a);
+  }
   vec3 up = normalize(vUp);
   float mu = dot(up, uSunDir);
   vec3 ts = sunTransmit(7000.0, mu);
@@ -120,6 +152,7 @@ const CLOUD_VERT = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 varying vec2 vUv; varying vec3 vUp; varying vec3 vWp; varying vec3 vE;
 void main(){
+  vUv = uv;
   vE = position;
   vUp = normalize(mat3(modelMatrix) * position);
   vWp = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -127,48 +160,209 @@ void main(){
   #include <logdepthbuf_vertex>
 }`;
 
+// Banquisa e planalto fora da cobertura dos tiles. A grade é mais densa
+// perto dos pés. A altura da superfície é a mesma usada pela física.
+function iceCap(G) {
+  const geo = new THREE.PlaneGeometry(2, 2, 80, 80);
+  const heights = new THREE.DataTexture(south,65,65,THREE.RedFormat,THREE.FloatType);
+  heights.needsUpdate = true;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { ...G, uSouthDEM: { value: heights }, uOrigin: { value: new THREE.Vector4() }, uOffset: { value: new THREE.Vector2() } },
+    vertexShader: /* glsl */`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      ${ATMO_GLSL}
+      varying float vIce;
+      uniform vec2 uOffset;
+      uniform vec4 uOrigin;
+      uniform sampler2D uSouthDEM;
+      varying vec3 vLocal;
+      float elevation(vec2 q) {
+        if (uOrigin.y > 0.) return 0.;
+        float d=length(q)/ATM_R;
+        vec2 en=q*(d>0.?sin(d)/d:1.);
+        float meridian=ATM_R*uOrigin.x*cos(d)+uOrigin.y*en.y;
+        vec2 xy=clamp(32.+(uOrigin.zw*meridian+vec2(-uOrigin.w,uOrigin.z)*en.x)/18000.,0.,63.99999);
+        ivec2 a=ivec2(xy); vec2 t=fract(xy);
+        return mix(mix(texelFetch(uSouthDEM,a,0).r,texelFetch(uSouthDEM,a+ivec2(1,0),0).r,t.x),
+                   mix(texelFetch(uSouthDEM,a+ivec2(0,1),0).r,texelFetch(uSouthDEM,a+ivec2(1,1),0).r,t.x),t.y);
+      }
+      void main(){
+        vec2 p = position.xy * position.xy * position.xy * 1200000.;
+        float a = length(p)/ATM_R;
+        float s = sin(a*.5);
+        vIce = elevation(uOffset+vec2(p.x,-p.y));
+        vLocal = vec3(p.x, vIce - 2.*(ATM_R + vIce)*s*s, -p.y);
+        vLocal.xz *= a > 0. ? sin(a)/a : 1.;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vLocal,1.);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */`
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      ${ATMO_GLSL}
+      varying float vIce;
+      uniform vec2 uOffset;
+      uniform vec2 uCamLL;
+      varying vec3 vLocal;
+      float grain(vec2 p) {
+        vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x+q.y)*q.z);
+      }
+      float drift(vec2 p) {
+        vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(grain(i),grain(i+vec2(1,0)),f.x),
+                   mix(grain(i+vec2(0,1)),grain(i+1.),f.x),f.y);
+      }
+      void main(){
+        #include <logdepthbuf_fragment>
+        vec3 up = normalize(vLocal + vec3(0,ATM_R,0));
+        float pole = up.y*sin(uCamLL.x) - up.z*cos(uCamLL.x);
+        if (abs(pole) < sin(radians(85.045))) discard;
+        vec3 rel = vLocal-vec3(0,uCamAlt,0);
+        float d = length(rel), mu = dot(up,uSunDir);
+        vec2 p = vLocal.xz + uOffset;
+        float wind = drift(p*vec2(.035,.18))*(1.-smoothstep(30.,450.,d));
+        float snow = .62 + .15*drift(p*.0007) + .09*drift(p*.008) + .08*wind;
+        vec3 albedo = mix(vec3(.48,.75,.9),vec3(.94,.97,1.),snow);
+        if (pole>0.) {
+          float floe=drift(p*.0018)+.31*drift(p*.008)+.13*drift(p*.028)+.06*drift(p*.077);
+          albedo *= mix(vec3(.42,.62,.76),vec3(1),smoothstep(.33,.62,floe));
+        }
+        vec3 T;
+        vec3 air = aerial(uCamAlt,vIce,d,dot(rel/d,uSunDir),mu,T);
+        vec3 light = sunTransmit(vIce,mu)*SUNK*max(mu,0.) + uAmbient + vec3(.014,.02,.035);
+        gl_FragColor = vec4(albedo * snow * light * T + air,1.);
+      }`
+  });
+  const mesh = new THREE.Mesh(geo,mat);
+  mesh.frustumCulled=false;
+  return mesh;
+}
+
 export class Globe {
   constructor(scene, G) {
     this.G = G;
     const geo = sphereGeometry(256, 128);
     this.mat = new THREE.ShaderMaterial({ vertexShader: GLOBE_VERT, fragmentShader: GLOBE_FRAG,
-      uniforms: { ...G, uDay: { value: null }, uNight: { value: null }, uHasDay: { value: 0 }, uHasNight: { value: 0 } } });
+      uniforms: { ...G, uDay: { value: null }, uNight: { value: null }, uHasDay: { value: 0 }, uHasNight: { value: 0 },
+        uDet0: { value: null }, uHasDet0: { value: 0 }, uDetBox0: { value: new THREE.Vector4(0, 0, 1, DET_N) },
+        uDet1: { value: null }, uHasDet1: { value: 0 }, uDetBox1: { value: new THREE.Vector4(0, 0, 1, DET_N) } } });
+    this.dl = [{ det: null, job: null }, { det: null, job: null }];
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
     scene.add(this.mesh);
+    this.weather = new OrbitalWeather();
     this.cloudMat = new THREE.ShaderMaterial({ vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false,
-      uniforms: { ...G, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
+      uniforms: { ...G, uGridOn: {value:0}, uCloudGrid: {value:this.weather.map}, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
     this.clouds = new THREE.Mesh(sphereGeometry(192, 96), this.cloudMat);
     this.clouds.matrixAutoUpdate = false; this.clouds.frustumCulled = false; this.clouds.renderOrder = 5;
     scene.add(this.clouds);
     this.rot = new THREE.Matrix4(); this.tmp = new THREE.Matrix4();
   }
   async loadTextures(src = 'esri') {
-    const day = await mercatorToEquirect(IMAGERY[src].url, 3, 4096);
-    if (day) {
-      const t = new THREE.CanvasTexture(day); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const request = this.request = {};
+    this.src = src;
+    this.dl.forEach((L, k) => { L.det = null; L.job = null; this.mat.uniforms['uHasDet' + k].value = 0; });
+    const base = new Image();
+    base.src = 'assets/earth.jpg';
+    const setDay = (img) => {
+      const t = new THREE.CanvasTexture(img);
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping;
+      this.mat.uniforms.uDay.value?.dispose();
       this.mat.uniforms.uDay.value = t; this.mat.uniforms.uHasDay.value = 1;
-    }
+    };
+    await base.decode().catch(() => {});
+    if (request !== this.request) return;
+    const earth=base.naturalWidth ? withArcticIce(base) : null;
+    if (earth && !this.mat.uniforms.uDay.value) setDay(earth);
+    const day = await mercatorToEquirect(IMAGERY[src].url, 3, 4096, earth);
+    if (request !== this.request) return;
+    if (day) setDay(day);
+    if (this.mat.uniforms.uHasNight.value) return;
     const night = await mercatorToEquirect((z, x, y) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`, 3, 2048);
-    if (night) {
+    if (night && request === this.request) {
       const t = new THREE.CanvasTexture(night); t.colorSpace = THREE.SRGBColorSpace;
       this.mat.uniforms.uNight.value = t; this.mat.uniforms.uHasNight.value = 1;
     }
   }
-  update(lat, lon, camAlt) {
+  update(lat, lon, camAlt, C, frame, viewTurn = 0, live = false) {
+    const showIce = Math.abs(lat) >= 84 && camAlt < 200000;
+    if (showIce && !this.ice) { this.ice = iceCap(this.G); this.mesh.parent.add(this.ice); }
+    if (this.ice) {
+      this.ice.visible = showIce;
+      const phi=frame.lat0*DEG, lam=frame.lon0*DEG;
+      this.ice.material.uniforms.uOrigin.value.set(Math.cos(phi),Math.sin(phi),Math.cos(lam),Math.sin(lam));
+      this.ice.material.uniforms.uOffset.value.set(C.x, C.z);
+    }
     const p = lat * DEG, l = lon * DEG;
     const sp = Math.sin(p), cp = Math.cos(p), sl = Math.sin(l), cl = Math.cos(l);
     // linhas: leste, cima, sul
     this.rot.set(-sl, cl, 0, 0, cp * cl, cp * sl, sp, 0, sp * cl, sp * sl, -cp, 0, 0, 0, 0, 1);
+    if (viewTurn) this.rot.premultiply(this.tmp.makeRotationY(viewTurn));
     const place = (mesh, r) => {
       mesh.matrix.makeTranslation(0, -RE, 0).multiply(this.rot).multiply(this.tmp.makeScale(r, r, r));
       mesh.matrixWorldNeedsUpdate = true;
     };
-    place(this.mesh, RE - 1500);
+    // Na superfície o fundo fica atrás do terreno. Em órbita só a esfera
+    // contínua é desenhada, com o raio médio terrestre em metros.
+    place(this.mesh, RE - 1500 * (1 - smooth(100000, 200000, camAlt)));
     place(this.clouds, RE + 7000);
     const fade = Math.min(Math.max((camAlt - 9000) / 14000, 0), 1);
     this.cloudMat.uniforms.uFadeShell.value = fade;
     this.clouds.visible = fade > 0.01;
+    this.weather.update(live && this.clouds.visible);
+    this.cloudMat.uniforms.uGridOn.value = this.weather.enabled && this.weather.count ? 1 : 0;
+    this.detailUpdate(lat, lon, camAlt);
+  }
+  // Vista da órbita: a textura do mundo inteiro tem ~10 km por pixel e fica borrada a poucas centenas de km de altura.
+  // Em volta do ponto embaixo de quem joga entram dois mosaicos de 8×8 blocos: o miolo no zoom que bate com a altura
+  // (~1 km por pixel a 550 km) e um anel com o dobro do tamanho, um zoom abaixo, que chega perto do horizonte.
+  // Eles acompanham o voo e se desfazem suavemente na borda.
+  detailUpdate(lat, lon, camAlt) {
+    if (!this.src || camAlt < 15000) return;
+    const zf = Math.log2(40075016 * Math.max(0.2, Math.cos(lat * DEG)) / (256 * camAlt / 700));
+    const cur = this.dl[0].det;
+    const zn = Math.max(4, Math.min(10, cur && zf > cur.z - 0.25 && zf < cur.z + 1.25 ? cur.z : Math.floor(zf)));
+    // o miolo primeiro: o anel só baixa quando o miolo não está baixando nada
+    if (!this.detailLayer(0, zn, lat, lon) && zn > 4) this.detailLayer(1, zn - 1, lat, lon);
+  }
+  detailLayer(k, z, lat, lon) {
+    const L = this.dl[k];
+    if (L.job) return true;
+    const n = 2 ** z, cx = (lon + 180) / 360 * n, cy = (0.5 - Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, lat)) * DEG / 2)) / (2 * Math.PI)) * n;
+    const cur = L.det;
+    if (cur && cur.z === z) {
+      const ddx = ((cx - (cur.x0 + DET_N / 2)) % n + n * 1.5) % n - n / 2;
+      if (Math.abs(ddx) < 1.5 && (Math.abs(cy - (cur.y0 + DET_N / 2)) < 1.5 || cur.y0 === 0 || cur.y0 === n - DET_N)) return false;
+    }
+    if (cur && cur.fail && performance.now() < cur.fail) return false;
+    const url = IMAGERY[this.src]?.url;
+    if (!url) return false;
+    const x0 = Math.round(cx - DET_N / 2), y0 = Math.max(0, Math.min(n - DET_N, Math.round(cy - DET_N / 2)));
+    const job = L.job = { z, x0, y0 }, request = this.request;
+    const cv = document.createElement('canvas'); cv.width = cv.height = DET_N * 256;
+    const g = cv.getContext('2d');
+    let ok = 0; const jobs = [];
+    for (let j = 0; j < DET_N; j++) for (let i = 0; i < DET_N; i++) {
+      const tx = (((x0 + i) % n) + n) % n;
+      jobs.push(fetch(url(z, tx, y0 + j), { mode: 'cors' }).then((r) => { if (!r.ok) throw 0; return r.blob(); })
+        .then((b) => createImageBitmap(b)).then((bmp) => { g.drawImage(bmp, i * 256, j * 256); bmp.close?.(); ok++; }).catch(() => {}));
+    }
+    Promise.all(jobs).then(() => {
+      if (this.request !== request || L.job !== job) return;
+      L.job = null;
+      // sem internet: tenta de novo em 8 s, mantendo o que já estava na tela
+      if (!ok) { if (L.det) L.det.fail = performance.now() + 8000; else L.det = { z: -1, fail: performance.now() + 8000 }; return; }
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const u = this.mat.uniforms;
+      u['uDet' + k].value?.dispose();
+      u['uDet' + k].value = t; u['uDetBox' + k].value.set(x0, y0, n, DET_N); u['uHasDet' + k].value = 1;
+      L.det = job;
+    });
+    return true;
   }
 }
 

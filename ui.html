@@ -45,11 +45,14 @@
   <div class="st-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="st-col">
     <section class="view on" id="v-main">
-      <div class="brand"><span class="dot"></span>SIMULADOR DA TERRA</div>
+      <div class="brand"><span class="dot"></span>GLOBO 2 · TERRA 3D</div>
       <h1 class="logo"><em class="w2">Atlas</em></h1>
       <p class="lead">Voe pelo planeta inteiro com relevo real, satélite, clima ao vivo e hora do dia — até a órbita.</p>
       <div class="mlist">
         <button id="st-play" class="mbtn primary"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span><b>Jogar</b><small id="st-play-sub">Começar no céu de onde você está</small></span><i class="shine"></i></button>
+        <div id="st-earth" aria-label="Explorar a Terra">
+          <button id="st-globe">Globo 3D</button><button id="st-north">Polo Norte</button><button id="st-south">Polo Sul</button>
+        </div>
         <button id="st-places" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.3 3.6 8.5s-1 6.1-3.6 8.5M12 3.5C9.4 5.9 8.4 8.8 8.4 12s1 6.1 3.6 8.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><b>Escolher lugar</b><small>Busca e lugares famosos</small></span></button>
         <button id="st-hero" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="6.5" r="3" fill="currentColor"/><path d="M6 21v-5.5c0-3 2.6-5 6-5s6 2 6 5V21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><span><b>Personagem</b><small id="st-hero-name">Masculino</small></span></button>
         <button id="st-opts" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><b>Ajustes</b><small>Gráficos, som e controles</small></span></button>
@@ -112,14 +115,19 @@
     </div>
     <div class="tab hidden" id="tab-mapa">
       <div id="wmap-wrap">
-        <canvas id="wmap"></canvas>
+        <canvas id="wmap" aria-label="Globo interativo"></canvas>
+        <div id="wmap-poles"><button id="wmap-n">Polo Norte</button><button id="wmap-s">Polo Sul</button></div>
+        <button id="wmap-expand" aria-pressed="false">Ampliar</button>
         <div id="wmap-zoom"><button id="wmap-in" class="ib">+</button><button id="wmap-out" class="ib">−</button><button id="wmap-me" class="ib" title="Centralizar em mim">◎</button></div>
       </div>
-      <div class="wmap-fl"><span>Aviões no mapa:</span><div class="ctl seg fl-scope" id="wmap-scope" data-opts="near:Perto,state:Estado,country:País,world:Mundo"></div></div>
-      <div id="wmap-info" class="note">Arraste para mover, use dois dedos ou a roda do mouse para aproximar. Toque num ponto para escolher um destino.</div>
+      <div id="wmap-tools">
+      <div class="wmap-fl"><span>Voos ao vivo</span><div class="ctl seg fl-scope" id="wmap-scope" data-opts="near:Perto,state:Estado,country:País,world:Mundo"></div></div>
+      <div id="wmap-status" class="note" role="status"></div>
+      <div id="wmap-info" class="note">Arraste para girar. Aproxime com dois dedos e toque para escolher um destino.</div>
       <div id="wmap-act" class="hidden">
         <button id="wmap-go" class="act">Voar para cá agora</button>
         <button id="wmap-dest" class="ghost">Marcar como destino</button>
+      </div>
       </div>
     </div>
     <div class="tab hidden" id="tab-voos">
@@ -150,7 +158,7 @@
       <div id="fl-results" class="flist"></div>
       <div class="label"><span id="fl-lbl">Perto de você</span> <span id="fl-n"></span></div>
       <div id="fl-list" class="flist"></div>
-      <p class="note">Toque num voo para ir até ele e voar em formação ao lado, na mesma velocidade. Mexa no analógico (ou WASD), no TURBO ou no FREIO para sair da formação. No mapa, toque num aviãozinho para ir até ele. Dados abertos de ADS-B: adsb.fi e adsb.lol (por um repassador público, com a sua posição arredondada) e OpenSky Network — podem atrasar alguns segundos ou falhar de vez em quando.</p>
+      <p class="note">Toque num voo para ir até ele e voar em formação ao lado, na mesma velocidade. Mexa no analógico (ou WASD), no TURBO ou no FREIO para sair da formação. No mapa, toque num aviãozinho para ir até ele. Dados abertos de ADS-B: adsb.fi e adsb.lol (diretamente ou por um repassador público, com a posição de consulta arredondada) e OpenSky Network — podem atrasar alguns segundos ou falhar de vez em quando.</p>
     </div>
     <div class="tab hidden" id="tab-desafios">
       <div class="label" style="margin-top:4px">Desafios</div>

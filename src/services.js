@@ -56,7 +56,7 @@ async function nominatim(url) {
   const wait = Math.max(0, lastNom + 1100 - Date.now());
   if (wait) await new Promise((r) => setTimeout(r, wait));
   lastNom = Date.now();
-  const r = await fetch(url, { headers: { 'Accept-Language': 'pt-BR,pt,en' } });
+  const r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'Accept-Language': 'pt-BR,pt,en' } });
   if (!r.ok) throw new Error('nominatim ' + r.status);
   return r.json();
 }
@@ -73,7 +73,14 @@ export async function reverseGeocode(lat, lon, zoom = 10) {
 // estado (ou província/região) — ou o país, com lvl = 'country' — onde fica um ponto: nome, caixa e contorno
 // simplificado (para as opções de ver os aviões do estado ou do país inteiro). Guarda no aparelho por 30 dias: o
 // contorno de um estado não muda.
+// Limites Natural Earth carregados apenas no primeiro uso de cada alcance.
+// Onde faltam subdivisões, consultar o Nominatim como antes.
+const boundaries = {};
 export async function regionOf(lat, lon, lvl = 'state') {
+  const local = await (boundaries[lvl] ||= fetch('assets/'+lvl+'.json')
+    .then(r => r.json()).catch(() => { delete boundaries[lvl]; return []; }));
+  const match = local.find(r => inRegion(r, lat, lon));
+  if (match) return match;
   let cache = {};
   try { cache = JSON.parse(localStorage.getItem('jdm-regions') || '{}') || {}; } catch (e) { /* sem cache */ }
   for (const r of Object.values(cache)) if ((r.lvl || 'state') === lvl && Date.now() - r.t < 2.6e9 && inRegion(r, lat, lon)) return r;

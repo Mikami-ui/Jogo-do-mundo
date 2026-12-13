@@ -8,6 +8,7 @@
 // • Espécies: folhosa de copa redonda, folhosa de copa larga (tropical), pinheiro, araucária (serra do Sul),
 //   acácia de copa chata e baobá (savana), palmeira (litoral tropical, oásis), cacto (deserto da América, caatinga),
 //   conífera fina (taiga, montanha), árvore alta da mata tropical e arbusto seco — cada bioma tem a sua mistura.
+import { climateAt } from './climate.js';
 import * as THREE from 'three';
 import { getTextures } from './textures.js';
 
@@ -662,34 +663,38 @@ void main(){ vec4 t = texture2D(uMap, vU); ${isLeaf ? 'if (t.a < 0.5) discard;' 
 }
 
 // ---------------- biomas ----------------
-// quanto (0..1) o ponto está dentro de uma caixa de latitude/longitude — a borda é gradual (e graus), sem linha reta no mapa
-const box = (la, lo, a0, a1, o0, o1, e = 1.5) => Math.min(1, Math.max(0, Math.min(la - a0, a1 - la, lo - o0, o1 - lo) / e + 0.5));
 const lerpT = (T, x) => { if (x >= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x >= T[i][0]) { const [a, va] = T[i - 1], [b, vb] = T[i]; return va + (vb - va) * (x - a) / (b - a); } return T[T.length - 1][1]; };
 const CAA_L = [[-3, -35.5], [-4, -35.5], [-5.5, -35.6], [-7, -35.9], [-8, -36.2], [-9, -36.9], [-10, -37.5], [-11, -38.1], [-12, -38.9], [-13, -39.6], [-14, -40.3], [-15, -41], [-16, -41.8], [-17, -42.6]];
 const CAA_O = [[-3, -41.5], [-7, -43.5], [-10, -44.8], [-13, -44.2], [-17, -44.8]];
 const caatinga = (la, lo) => (la > -2 || la < -18 ? 0 : Math.min(1, Math.max(0, Math.min(-2.8 - la, la + 17, lo - lerpT(CAA_O, la), lerpT(CAA_L, la) - lo) + 0.5)));
-// peso de cada bioma no lugar (a ordem é a prioridade quando duas caixas se encostam); guarda o último resultado:
-// as árvores de um mesmo pedaço do mapa pedem o mesmo lugar (só a altitude muda, e ela só conta de 100 em 100 m)
-let bK0 = NaN, bK1 = NaN, bK2 = NaN, bV = null;
-function biomas(la, lo, alt) {
-  const ak = Math.floor(alt / 100);
-  if (la === bK0 && lo === bK1 && ak === bK2) return bV;
-  bK0 = la; bK1 = lo; bK2 = ak; bV = biomas0(la, lo, alt); return bV;
-}
-function biomas0(la, lo, alt) {
-  if (alt > 2600) return []; // montanha alta: fica como sempre foi
-  return [
-    ['tropical', alt < 1400 ? Math.max(box(la, lo, -11, 5, -79, -47), box(la, lo, -5.5, 5, 9, 30), box(la, lo, 4, 7.5, -13.5, 9, 1), box(la, lo, -10, 7, 94, 155), box(la, lo, 7, 17, -89, -76.5)) : 0],
-    ['deserto', alt < 1600 ? Math.max(box(la, lo, 16.5, 31.5, -17, 33.5), box(la, lo, 12.5, 30.5, 35.5, 59.5)) : 0],
-    ['secoAm', alt < 1700 ? Math.max(box(la, lo, 25, 37, -117.5, -103), box(la, lo, -18, -5, -81.5, -75.5, 1), box(la, lo, -30, -17, -72.5, -69.5, 1)) : 0],
-    ['caatinga', caatinga(la, lo)],
-    ['sahel', alt < 1800 ? Math.max(box(la, lo, 12, 16.5, -17.5, 40), box(la, lo, 2, 12, 40.5, 51.5)) : 0],
-    ['madagascar', box(la, lo, -25.5, -12, 43, 46.5, 1)],
-    ['savana', alt < 2200 ? Math.max(box(la, lo, -25, 12, -17.5, 41), box(la, lo, -33, -22, 17.5, 33)) : 0],
-    ['outback', box(la, lo, -31, -19, 116, 145)],
-    ['cerrado', Math.max(box(la, lo, -21.5, -3, -60, -42), box(la, lo, -23, -17, -58, -52, 1))],
-    ['estepe', box(la, lo, -50, -38, -71, -64, 1)],
-  ];
+// A mesma célula de vegetação consulta muitas vezes o mesmo ponto.
+// A classe vem do clima observado; a região só especializa o tipo de árvore.
+let bLat, bLon, weights;
+function biomas(lat, lon) {
+  if (lat === bLat && lon === bLon) return weights;
+  bLat = lat; bLon = lon;
+  weights = [];
+  const climate = climateAt(lat, lon);
+  const africa = lon > -18 && lon < 52 && lat < 36 && lat > -36;
+  for (let [name, w] of Object.entries(climate)) {
+    if (name === 'savana' || name === 'semiarido') {
+      if (lon < -34 && lon > -82 && lat < 10) {
+        const caa = caatinga(lat, lon);
+        if (caa) weights.push(['caatinga', w * caa]);
+        w *= 1 - caa;
+        name = name === 'savana' ? 'cerrado' : 'secoAm';
+      } else if (lon > 110 && lat < 0) name = 'outback';
+      else if (africa && lon > 43 && lat < -12) name = 'madagascar';
+      else if (africa && name === 'semiarido') name = 'sahel';
+      else if (!africa) name = name === 'savana' ? 'cerrado' : 'estepe';
+    } else if (name === 'deserto') {
+      if (lon > 110 && lat < 0) name = 'outback';
+      else if (lon < -60 && lat > -32) name = 'secoAm';
+      else if (Math.abs(lat) > 35) name = 'estepe';
+    }
+    if (w) weights.push([name, w]);
+  }
+  return weights;
 }
 // árvores soltas por "mancha escura" da foto em lugar seco (capim com árvores espalhadas): força por bioma
 const DRY = { savana: 0.45, sahel: 0.25, caatinga: 0.5, cerrado: 0.4, madagascar: 0.3, outback: 0.2, secoAm: 0.12, estepe: 0.1 };
@@ -697,6 +702,9 @@ const SECO = new Set(['deserto', 'secoAm', 'caatinga', 'sahel', 'madagascar', 's
 // mistura de espécies (fração de cada uma) por bioma e tipo de lugar; o que sobra fica com a escolha comum (pelo clima)
 // 'savana' = árvore solta no capim; 'mata' vale também para o que não está na lista
 const MIX = {
+  taiga: { mata: [[CONIFERA, 0.7], [PINHEIRO, 0.25]], rua: [], arbusto: [[ARBUSTO, 0.8]] },
+  temperada: { mata: [[FOLHOSA, 0.48], [LARGA, 0.18]] },
+  mediterraneo: { mata: [[LARGA, 0.25], [PINHEIRO, 0.23]], arbusto: [[ARBUSTO, 0.55]] },
   tropical: { mata: [[TROPICAL, 0.38], [PALMEIRA, 0.08]], parque: [[TROPICAL, 0.12], [PALMEIRA, 0.15]], rua: [[PALMEIRA, 0.12]], arbusto: [[PALMEIRA, 0.1]] },
   deserto: { mata: [[PALMEIRA, 0.6], [ACACIA, 0.25], [ARBUSTO, 0.15]], parque: [[PALMEIRA, 0.55], [ACACIA, 0.1]], rua: [[PALMEIRA, 0.5]], arbusto: [[ARBUSTO, 0.55], [ACACIA, 0.3], [PALMEIRA, 0.15]] },
   secoAm: { mata: [[ARBUSTO, 0.5], [CACTO, 0.3], [LARGA, 0.2]], parque: [[PALMEIRA, 0.35]], rua: [[PALMEIRA, 0.35]], arbusto: [[ARBUSTO, 0.6], [CACTO, 0.3], [LARGA, 0.1]], savana: [[ARBUSTO, 0.55], [CACTO, 0.4], [LARGA, 0.05]] },
@@ -834,14 +842,20 @@ export class Trees {
     // bioma: números novos tirados dos mesmos sorteios
     const u = (r1 * 7919.37 + r2 * 104.73) % 1, ub = (r2 * 5113.7 + r1 * 71.3) % 1;
     let zona = null;
-    for (const [n, w] of biomas(lat, lon, alt)) if (w > ub) { zona = n; break; }
+    let cumulative = 0;
+    for (const [n, w] of biomas(lat, lon)) {
+      cumulative += w;
+      if (ub < cumulative) { zona = n; break; }
+    }
+    if ((zona === 'tropical' && alt >= 1400) || (SECO.has(zona) && alt >= 2600)) zona = null;
     const k = kind === 'rua' || kind === 'parque' || kind === 'arbusto' || kind === 'savana' ? kind : 'mata';
     let nv = -1;
     if (v === PINHEIRO) { // conífera fina (abeto) na taiga e nas montanhas do hemisfério norte
       const sp = lat >= 50 ? 0.7 : lat >= 40 && alt > 1000 ? 0.55 : lat >= 28 && alt > 1600 ? 0.4 : 0;
       if (u < sp) nv = CONIFERA;
     }
-    if (zona && (v === FOLHOSA || v === LARGA || (v === PINHEIRO && SECO.has(zona)))) {
+    if (zona === 'tundra' || zona === 'gelo') nv = ARBUSTO;
+    else if (zona && MIX[zona] && (v === FOLHOSA || v === LARGA || (v === PINHEIRO && (SECO.has(zona) || zona === 'taiga')))) {
       const M = MIX[zona], L = M[k] || M.mata; let acc = 0;
       for (const [sp, p] of L) { acc += p; if (u < acc) { nv = sp; break; } }
     } else if (!zona && a < 27 && alt < 1400 && (v === FOLHOSA || v === LARGA)) { // resto dos trópicos (Mata Atlântica, Índia, Caribe, Flórida...)
@@ -859,17 +873,19 @@ export class Trees {
       else if (v === CACTO) h = rr(3, 8);
       else if (v === ARBUSTO) h = rr(1.8, 4.5);
       else if (v === TROPICAL) h = zona === 'tropical' ? rr(30, 45) : rr(24, 36);
-      else if (v === LARGA && k !== 'rua') h = zona === 'caatinga' ? rr(4, 9) : rr(5, 12); // árvore de lugar seco: baixa e esparramada
+      else if (v === LARGA && SECO.has(zona) && k !== 'rua') h = zona === 'caatinga' ? rr(4, 9) : rr(5, 12); // árvore de lugar seco: baixa e esparramada
     } else if (zona && SECO.has(zona) && zona !== 'cerrado' && (k === 'mata' || k === 'savana') && (v === FOLHOSA || v === LARGA)) h = zona === 'caatinga' ? rr(4, 9) : rr(5, 12);
+    if (zona === 'tundra' || zona === 'gelo') h = rr(0.35, 1.3);
     if (alt > 2500 && kind !== 'rua') h *= 0.6; // perto do limite das árvores na montanha ficam baixas
     return { v, h, w: h * (0.92 + R() * 0.16) };
   }
   // quanto o lugar é deserto (Saara, Arábia) 0..1: lá a pedra escura (verniz do deserto) tem cor de copa na foto
-  desert(lat, lon, alt) { for (const [n, w] of biomas(lat, lon, alt)) if (n === 'deserto') return w; return 0; }
+  desert(lat, lon) { return climateAt(lat, lon).deserto || 0; }
   // força das árvores soltas no capim (savana, caatinga, cerrado...) no lugar; 0 = lugar comum (nada muda)
   dry(lat, lon, alt) {
     let d = 0, tro = 0;
-    for (const [n, w] of biomas(lat, lon, alt)) { if (n === 'tropical') tro = w; else if (DRY[n]) d = Math.max(d, w * DRY[n]); }
+    if (alt > 2600) return 0;
+    for (const [n, w] of biomas(lat, lon)) { if (n === 'tropical') tro = w; else if (DRY[n]) d = Math.max(d, w * DRY[n]); }
     return d * (1 - tro);
   }
   // espaçamento típico (m) entre árvores de mata no lugar, para a quantidade de cartões

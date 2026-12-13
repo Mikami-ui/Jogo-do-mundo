@@ -1,6 +1,6 @@
 // Personagem original (traje wingsuit azul/laranja com botas-jato), física de voo e câmera.
 import * as THREE from 'three';
-import { clamp, lerp, speedOfSound } from './geo.js';
+import { RE, clamp, lerp, speedOfSound } from './geo.js';
 
 const SUIT = 0x1c3f9e, SUIT2 = 0x14245a, ACC = 0xff6a1a, SKIN = 0xeeeeee;
 
@@ -136,6 +136,8 @@ export const BOOSTS = [
 ];
 const angDiff = (a, b) => { let d = (a - b) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 
+const MAX_WALK_SLOPE = 1.4; // desnível por metro horizontal, como no limite de paredão das árvores
+
 export class Player {
   constructor() {
     this.x = 0; this.y = 2000; this.z = 0;
@@ -165,11 +167,11 @@ export class Player {
   }
   // terreno, água e construções num ponto
   probe(terrain, world, x, z) {
-    const g = terrain.heightAt(x, z);
+    const g = terrain.heightAt(x, z, true);
     const lake = world.waterAt(x, z);
     let sea = !!g.water;
     if (sea) { const c = terrain.colorAt(x, z); if (c && c[0] > c[2] * 1.12 && c[0] + c[1] + c[2] > 300) sea = false; } // areia clara na foto: é praia
-    else if (g.ok && g.h < 6 && !lake && !world.surfaceAt(x, z) && !world.waterKnown?.(x, z)) { // costa: o relevo às vezes marca o mar 1–4 m acima de zero; a foto azul-escura decide (até 6 m e fora da rua: sombra de prédio na foto também é azul-escura, e em Haia o jogador nadava no meio da cidade). Só enquanto o mapa de água do lugar não chegou: depois o mar e o lago vêm dos polígonos (em Miami Beach a piscina do hotel na foto virava mar e o jogador nadava no chão)
+    else if (g.ok && !g.ice && g.h < 6 && !lake && !world.surfaceAt(x, z) && !world.waterKnown?.(x, z)) { // costa: o relevo às vezes marca o mar 1–4 m acima de zero; a foto azul-escura decide (até 6 m e fora da rua: sombra de prédio na foto também é azul-escura, e em Haia o jogador nadava no meio da cidade). Só enquanto o mapa de água do lugar não chegou: depois o mar e o lago vêm dos polígonos (em Miami Beach a piscina do hotel na foto virava mar e o jogador nadava no chão)
       const c = terrain.colorAt(x, z);
       if (c) { const l = (v) => (v / 255) ** 2.2, r = l(c[0]), gg = l(c[1]), bb = l(c[2]); if (bb > r * 2.2 && bb > gg * 0.85 && 0.21 * r + 0.72 * gg + 0.07 * bb < 0.22) sea = true; }
     }
@@ -192,6 +194,49 @@ export class Player {
     if (r.hit) { const d = this.vx * r.nx + this.vz * r.nz; if (d < 0) { this.vx -= r.nx * d; this.vz -= r.nz * d; } }
     return r.hit;
   }
+  // Entre dois quadros o voo pode cruzar uma crista inteira. Procurar
+  // contato também no caminho, com limite de amostras para o turbo.
+  moveAir(dt, terrain) {
+    const x = this.x, z = this.z, y = this.y;
+    // Velocidade em m/s na altitude de voo. Só a projeção horizontal
+    // na superfície percorre um arco menor, a subida continua em metros.
+    const radius = RE + Math.max(0,y + this.vy*dt/2);
+    const hit = this.move(dt * RE / radius, 0);
+    this.y += this.vy * dt;
+    const dx = this.x - x, dz = this.z - z, dy = this.y - y;
+    if (Math.min(y, this.y) > 9000) return hit;
+    const steps = Math.min(48, Math.ceil(Math.hypot(dx, dz) / 5));
+    if (steps <= 1) return hit; // o destino já será resolvido no passo normal
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, px = x + dx * t, pz = z + dz * t;
+      const g = terrain.heightAt(px, pz, true);
+      if (g.ok && !g.water && g.h + 1 > y + dy * t) {
+        // Refinar a entrada na encosta, sem lançar o jogador até o topo.
+        let lo = (i - 1) / steps, hi = t;
+        for (let j = 0; j < 6; j++) {
+          const mid = (lo + hi) / 2;
+          const h = terrain.heightAt(x + dx * mid, z + dz * mid, true);
+          if (h.ok && !h.water && h.h + 1 > y + dy * mid) hi = mid;
+          else lo = mid;
+        }
+        this.x = x + dx * hi; this.z = z + dz * hi; this.y = y + dy * hi;
+        this.pfloor = -Infinity;
+        return false; // o contato com a encosta precede o obstáculo no destino
+      }
+    }
+    return hit;
+  }
+  // A seleção de detalhe ocorre depois da física. Manter o apoio na
+  // nova malha no próprio quadro, sem puxar saltos ou telhados para baixo.
+  syncGround(terrain, world) {
+    if (this.mode !== 'walk' || !this.onGround || this.onWater) return;
+    const e = this.probe(terrain, world, this.x, this.z);
+    if (!e.ok || e.water) return;
+    const floor = this.floorOf(e, this.y - 1);
+    if (Math.abs(this.y - 1 - this.ground) < 0.01 || floor > this.y) this.y = floor;
+    this.ground = e.ground;
+    this.agl = this.y - floor;
+  }
   toggleFly() {
     if (this.mode === 'fly') { this.landing = !this.landing; if (this.landing) this.events.push('landing'); }
     else {
@@ -207,7 +252,8 @@ export class Player {
   update(dt, inp, terrain, world, cam) {
     this.t += dt;
     const here = this.probe(terrain, world, this.x, this.z);
-    this.ground = here.ground; this.onWater = here.water; this.waterLevel = here.level;
+    this.waterLevel = here.level;
+    let e;
     const alt = Math.max(this.y, 0), rho = Math.exp(-alt / 8500);
     const B = BOOSTS[this.boost];
     const turbo = !!inp.turbo;
@@ -241,10 +287,18 @@ export class Player {
       // durante a investida a velocidade se mantém (sem atrito) e cai pouco
       const acc = this.dashT > 0 ? 0 : 1 - Math.exp(-dt * (swim ? 3 : this.onGround ? 11 : 2.2));
       this.vx += (tx - this.vx) * acc; this.vz += (tz - this.vz) * acc;
-      const v0 = this.hspeed;
+      const v0 = this.hspeed, x0 = this.x, z0 = this.z, prevFloor = this.pfloor;
       if (this.move(dt, 0.45) && v0 > 8 && this.hspeed < v0 * 0.6 && this.t - (this.bonkT || 0) > 0.5) { this.bonkT = this.t; this.events.push('bonk'); }
-      const e = this.probe(terrain, world, this.x, this.z);
+      e = this.probe(terrain, world, this.x, this.z);
       const feet = this.y - 1;
+      const stride = Math.hypot(this.x - x0, this.z - z0);
+      // Um paredão não é um degrau. Comparar com a inclinação local
+      // para o mesmo limite valer em passos curtos e longos.
+      if (!swim && here.ok && e.ok && !e.water && stride > 0 &&
+          e.ground > feet && e.ground - here.ground > stride * MAX_WALK_SLOPE && !e.surf) {
+        this.x = x0; this.z = z0; this.pfloor = prevFloor;
+        this.vx = this.vz = 0; e = here;
+      }
       const floor = this.floorOf(e, feet);
       if (swim) {
         if (!e.water) { this.mode = 'walk'; this.y = Math.max(this.y, floor); this.vy = 0; this.onGround = true; this.events.push('land'); }
@@ -252,7 +306,7 @@ export class Player {
           this.y = lerp(this.y, e.level + 0.02 + Math.sin(this.t * 2.2) * 0.035, 1 - Math.exp(-dt * 6)); this.vy = 0;
           if (inp.jump()) this.toggleFly();
         }
-        this.onGround = false;
+        if (e.water) this.onGround = false;
       } else {
         const was = this.onGround;
         // pulo com tolerância: vale apertar um pouco antes de tocar o chão (buffer) ou logo depois de sair da beirada
@@ -260,12 +314,19 @@ export class Player {
         this.coyote = this.onGround ? 0.12 : Math.max(0, this.coyote - dt);
         this.jumpBuf = inp.jump() ? 0.15 : Math.max(0, this.jumpBuf - dt);
         if (this.onGround) this.jumps = 0;
-        if (this.jumpBuf > 0 && (this.onGround || this.coyote > 0) && this.jumps === 0) { this.vy = turbo ? 9.5 : 6.8; this.onGround = false; this.coyote = 0; this.jumpBuf = 0; this.jumps = 1; this.events.push('jump'); }
+        if (this.jumpBuf > 0 && (this.onGround || this.coyote > 0) && this.jumps === 0) {
+          // O passo horizontal já aconteceu. Saltar do novo piso na subida.
+          if (was) this.y = Math.max(this.y, floor);
+          this.vy = turbo ? 9.5 : 6.8; this.onGround = false; this.coyote = 0;
+          this.jumpBuf = 0; this.jumps = 1; this.events.push('jump');
+        }
         else if (this.jumpBuf > 0 && !this.onGround && this.jumps < 2) { this.vy = turbo ? 11 : 8.6; this.jumpBuf = 0; this.jumps = 2; this.events.push('jump2'); }
         this.vy -= (this.dashT > 0 ? 6 : 19) * dt;
         this.fallMax = this.onGround ? 0 : Math.min(this.fallMax, this.vy);
         this.y += this.vy * dt;
-        if (this.y <= floor || (was && this.vy <= 0 && this.y - floor < 0.75)) {
+        const followSlope = was && this.vy <= 0 && this.y - floor < Math.max(0.75, stride * MAX_WALK_SLOPE) &&
+          (this.y - floor < 0.75 || (!here.surf && !e.surf && prevFloor === -Infinity));
+        if (this.y <= floor || followSlope) {
           if (this.vy < -11) { this.landT = 0.32; this.events.push(this.vy < -30 ? 'impact' : 'land'); if (this.vy < -17) this.events.push('superland'); }
           this.y = floor; this.vy = 0; this.onGround = true;
         } else this.onGround = false;
@@ -324,9 +385,12 @@ export class Player {
       this.speed = s; this.hover = !flight; this.onGround = false;
       const py = this.y;
       // parede: em voo rápido quica para cima; pairando só desliza (dá para subir rente à parede)
-      if (this.move(dt, 0) && flight && s > 12) { if (s > 20) this.events.push('impact'); s *= 0.25; this.speed = s; d.y = Math.abs(d.y) + 0.3; d.normalize(); this.vx = d.x * s; this.vz = d.z * s; this.vy = d.y * s; }
-      this.y += this.vy * dt;
-      const e = this.probe(terrain, world, this.x, this.z);
+      if (this.moveAir(dt, terrain) && flight && s > 12) {
+        if (s > 20) this.events.push('impact');
+        s *= 0.25; this.speed = s; d.y = Math.abs(d.y) + 0.3; d.normalize();
+        this.vx = d.x * s; this.vz = d.z * s; this.vy = d.y * s; this.y = py + this.vy * dt;
+      }
+      e = this.probe(terrain, world, this.x, this.z);
       const floor = this.floorOf(e, py - 1);
       if (e.water && this.y < e.level + 1.0 && floor <= e.level + 1.1) {
         if (this.landing || (s < 18 && this.vy < 1)) { this.mode = 'swim'; this.landing = false; this.events.push('splash'); this.vy = 0; }
@@ -352,18 +416,19 @@ export class Player {
       this.vx = d.x * s; this.vy = d.y * s; this.vz = d.z * s;
       this.roll = lerp(this.roll, -inp.mx * 0.7, 1 - Math.exp(-dt * 4));
       const py = this.y;
-      const hit = this.move(dt, 0);
-      this.y += this.vy * dt;
-      const e = this.probe(terrain, world, this.x, this.z);
+      const hit = this.moveAir(dt, terrain);
+      e = this.probe(terrain, world, this.x, this.z);
       const floor = this.floorOf(e, py - 1);
-      if (turbo || inp.jump()) { this.mode = 'fly'; this.hover = false; this.events.push('takeoff'); }
+      this.onGround = false;
+      if (turbo || inp.jump()) { this.mode = 'fly'; this.hover = false; this.y = Math.max(this.y, floor); this.events.push('takeoff'); }
       else if (e.water && this.y < e.level + 1.0 && floor <= e.level + 1.1) { this.mode = 'swim'; this.events.push('splash'); this.vx *= 0.2; this.vz *= 0.2; this.vy = 0; }
       else if (this.y < floor || hit) {
         if (s > 32 || hit) this.events.push('impact');
-        this.y = Math.max(this.y, floor); this.mode = 'walk'; this.onGround = !hit; this.landT = 0.35; this.vx *= 0.15; this.vz *= 0.15; this.vy = 0; this.events.push('land'); if (!hit) this.events.push('superland');
+        this.y = Math.max(this.y, floor); this.mode = 'walk'; this.onGround = this.y <= floor; this.landT = 0.35; this.vx *= 0.15; this.vz *= 0.15; this.vy = 0; this.events.push('land'); if (!hit) this.events.push('superland');
       }
-      this.hover = false; this.onGround = false; this.agl = this.y - floor;
+      this.hover = false; this.agl = this.y - floor;
     }
+    this.ground = e.ground; this.onWater = e.water; this.waterLevel = e.level;
     // Mach 1: estrondo sônico
     const mc = this.mach;
     if (this.machPrev < 1 && mc >= 1 && rho > 0.05) this.events.push('boom');
@@ -401,10 +466,9 @@ export class CameraRig {
     this.near = !fp && dist < 1.1; // parede logo atrás: a câmera encosta na cabeça e o personagem some (senão o capacete tapa a tela)
     const up = fp ? (ground ? 0.72 : 0.2) : ground ? 0.95 : p.hover ? 1.0 : 1.25;
     const C = { x: p.x - L.x * dist + (fp ? L.x * 0.25 : 0), y: p.y + up - L.y * dist, z: p.z - L.z * dist + (fp ? L.z * 0.25 : 0) };
-    const g = terrain.heightAt(C.x, C.z);
-    // a malha visível do terreno pode ficar alguns metros acima da altura exata em cristas e encostas íngremes:
-    // a câmera respeita o ponto mais alto ao redor dela, para não entrar no chão
-    if (g.ok) { let top = g.h; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, h2 = terrain.heightAt(C.x + Math.cos(a) * 4, C.z + Math.sin(a) * 4); if (h2.ok) top = Math.max(top, h2.h); } if (C.y < top + 1.2) C.y = top + 1.2; }
+    const g = terrain.heightAt(C.x, C.z, true);
+    // Em cristas e encostas a câmera precisa de folga também nas laterais.
+    if (g.ok) { let top = g.h; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, h2 = terrain.heightAt(C.x + Math.cos(a) * 4, C.z + Math.sin(a) * 4, true); if (h2.ok) top = Math.max(top, h2.h); } if (C.y < top + 1.2) C.y = top + 1.2; }
     // tremor em alta velocidade / perto do Mach 1 / impactos
     const m = p.mach;
     const trans = Math.exp(-((m - 1) ** 2) / 0.01) * 0.25;
