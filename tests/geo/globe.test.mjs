@@ -119,3 +119,76 @@ test('A cobertura mundial por aeroportos mantém posições quando a OpenSky fal
   assert.equal(p.src.W.parts,'3/3');
   assert.equal(p.map.size,3);
 });
+
+test('Voltas completas com a física de voo e a câmera em quatro sentidos e em diagonal',()=>{
+  const input={mx:0,my:0,fly:()=>false,glide:()=>false,jump:()=>false};
+  const world={waterAt:()=>null,surfaceAt:()=>null};
+  for (const [lat,angle] of [[88,0],[-88,180],[0,90],[0,-90],[46,32]]) {
+    const f=new Frame(lat, -48), terrain=new Terrain(null,new Scene(),f,{});
+    const p=new Player(), rig={yaw:angle*Math.PI/180,pitch:-.28};
+    p.y=400000;
+    p.launch(rig.yaw,0,120000);
+    const period=2*Math.PI*(RE+p.y)/p.speed, steps=12000;
+    let poles=0;
+    for (let i=0;i<steps;i++){
+      p.update(period/steps,input,terrain,world,rig);
+      if(Math.hypot(p.x,p.z)>20000){
+        if(Math.abs(f.rebase(p,rig))>3) poles++;
+        near(Math.sin(p.yaw-rig.yaw),0);
+      }
+    }
+    const ll=f.position(p.x,p.z,p.y);
+    near(ll.lat,lat,1e-5);near(wrapLon(ll.lon+48),0,1e-5);
+    near(p.y,400000);near(p.speed,120000,.01);
+    assert.equal(poles,Math.abs(lat)===88?2:0);
+  }
+});
+
+test('A imagem orbital permanece contínua ao trocar de meridiano em ambos os polos',()=>{
+  const g=new Globe(new Scene(),{});
+  for (const sign of [-1,1]) {
+    const f=new Frame(sign*89.99,75), C={x:0,y:400000,z:0};
+    const images=[-1,1].map(distance=>{
+      C.z=-sign*(RE*Math.PI/180*.01+distance);
+      const ll=f.position(0,C.z,C.y);
+      g.update(ll.lat,ll.lon,C.y,C,f,f.turnTo(ll));
+      return new Vector3(.5,.5,sign*.707).applyMatrix4(g.mesh.matrix);
+    });
+    assert.ok(images[0].distanceTo(images[1])<2.1);
+  }
+});
+
+import { rotateGlobe, invertedProjection } from '../../src/mapGlobe.js';
+
+test('O mapa atravessa os polos, mantém a seleção e completa a rotação vertical',()=>{
+  for (const sign of [-1,1]) {
+    const view={lat:0,lon:43,inverted:false};
+    const angle=val=>val*Math.PI/180*150;
+    rotateGlobe(view,0,angle(sign*92),150);
+    near(view.lat,sign*88);near(view.lon,-137);
+    assert.equal(view.inverted,true);
+    const m=invertedProjection(projection(480,300,view.lat,view.lon,1.6),480,300);
+    const coords=m.toLL(...m.toXY(sign*82,-68));
+    near(coords[0],sign*82);near(coords[1],-68);
+    assert.equal(m.toLL(0,0),null);
+    for(let i=0;i<4;i++) rotateGlobe(view,0,angle(sign*67),150);
+    near(view.lat,0);near(view.lon,43);assert.equal(view.inverted,false);
+  }
+});
+
+test('Mundo busca o interior dos EUA e desenha voos mesmo sem tipo de avião',async t=>{
+  const p=traffic('world'), spots=[];
+  p.setFocus({lat:41,lon:-100});
+  t.mock.method(globalThis,'fetch',async url=>{
+    const [lat,lon,r]=url.match(/lat\/(-?[\d.]+)\/lon\/(-?[\d.]+)\/dist\/(\d+)/).slice(1).map(Number);
+    spots.push([lat,lon,r]);
+    return Response.json({aircraft:[{hex:'abcd0'+spots.length,lat,lon,alt_baro:30000,flight:'TEST1'}]});
+  });
+  await p.refreshA(41,-100);
+  await p.refreshW(null,41,-100);
+  assert.deepEqual(spots[0],[41,-100,237]);
+  assert.ok(spots[1][1]<-105 && spots[2][1]>-95);
+  assert.equal(p.map.size,4);
+  for (const row of p.map.values()) { assert.ok(row.fam); assert.equal(row.type,''); }
+  assert.equal(p.hubT.size,1);
+});

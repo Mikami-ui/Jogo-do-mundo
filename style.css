@@ -374,3 +374,25 @@ kbd { font: 600 12px Inter; border: 1px solid var(--line); border-bottom-width: 
   #wmap-tools .fl-scope button { padding: 8px 4px; font-size: 11px; }
   #wmap-act button { padding: 9px 5px; }
 }
+
+#st-earth { display: flex; gap: 7px; }
+#st-earth button, #wmap-expand { min-height: 40px; padding: 8px 10px; font-size: 13px; font-weight: 600; border: 1px solid rgba(var(--acc-rgb),.35); border-radius: 12px; background: #081724ed; color: var(--ink); }
+#st-earth button { flex: 1; }
+#st-earth button:first-child, #wmap-expand { color: var(--acc); }
+#st-earth button:active, #wmap-expand:active { border-color: var(--acc); }
+#wmap-expand { position: absolute; bottom: 10px; left: 10px; }
+#menu.map-open.map-expanded { padding: var(--sat) var(--sar) var(--sab) var(--sal); background: #060f1c; }
+.map-open.map-expanded .menu-panel { width: 100%; height: 100%; padding: 4px; border: 0; border-radius: 0; position: relative; }
+.map-expanded .tabs { display: none; }
+.map-expanded .menu-head { position: absolute; top: 10px; right: 10px; background: transparent; }
+.map-expanded #wmap-tools .wmap-fl > span { min-height: 36px; display: flex; align-items: center; }
+@media (max-aspect-ratio: 6/5), (max-width: 549px) {
+  .map-expanded #wmap-zoom { top: 56px; }
+  .map-expanded #wmap-tools .wmap-fl > span { min-height: 0; }
+  #wmap-tools { max-height: 42dvh; }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  #v-main .logo { font-size: 33px; margin: 4px 0; }
+  #v-main .mbtn:not(.primary) small { display: none; }
+  #v-main .mbtn:not(.primary) { padding-block: 6px; }
+}

@@ -1,6 +1,6 @@
 // Personagem original (traje wingsuit azul/laranja com botas-jato), física de voo e câmera.
 import * as THREE from 'three';
-import { clamp, lerp, speedOfSound } from './geo.js';
+import { RE, clamp, lerp, speedOfSound } from './geo.js';
 
 const SUIT = 0x1c3f9e, SUIT2 = 0x14245a, ACC = 0xff6a1a, SKIN = 0xeeeeee;
 
@@ -198,7 +198,10 @@ export class Player {
   // contato também no caminho, com limite de amostras para o turbo.
   moveAir(dt, terrain) {
     const x = this.x, z = this.z, y = this.y;
-    const hit = this.move(dt, 0);
+    // Velocidade em m/s na altitude de voo. Só a projeção horizontal
+    // na superfície percorre um arco menor, a subida continua em metros.
+    const radius = RE + Math.max(0,y + this.vy*dt/2);
+    const hit = this.move(dt * RE / radius, 0);
     this.y += this.vy * dt;
     const dx = this.x - x, dz = this.z - z, dy = this.y - y;
     if (Math.min(y, this.y) > 9000) return hit;

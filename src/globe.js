@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { RE, DEG, smooth, latToMy, MERC_MAX } from './geo.js';
+import { withArcticIce } from './arctic.js';
+import { OrbitalWeather } from './orbitalWeather.js';
 import { south } from './antarctica.js';
 import { IMAGERY } from './terrain.js';
 
@@ -94,6 +96,7 @@ const CLOUD_FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
+uniform sampler2D uCloudGrid; uniform float uGridOn;
 uniform float uCover; uniform float uFadeShell; uniform float uTime;
 varying vec2 vUv; varying vec3 vUp; varying vec3 vWp; varying vec3 vE;
 float h31(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -109,6 +112,15 @@ void main(){
   float band = 0.08*cos(lat*9.0) + 0.06;  // faixas climáticas
   float thr = mix(0.7, 0.5, clamp(uCover, 0.0, 1.0)) - band;
   float d = smoothstep(thr, thr + 0.2, f);
+  if (uGridOn > .5) {
+    // Colunas centradas em -172,5° ... 172,5°. As linhas extremas
+    // ficam nos polos. O alfa indica amostras válidas na interpolação.
+    vec4 grid=texture2D(uCloudGrid,vec2(vUv.x,(vUv.y*12.+.5)/13.));
+    float cover=grid.r/max(grid.a,.001);
+    float rank=clamp(smoothstep(.255,.73,f),.06,.94);
+    float mask=smoothstep(.95,1.05,rank+cover);
+    d=mix(d,mask,grid.a);
+  }
   vec3 up = normalize(vUp);
   float mu = dot(up, uSunDir);
   vec3 ts = sunTransmit(7000.0, mu);
@@ -122,6 +134,7 @@ const CLOUD_VERT = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 varying vec2 vUv; varying vec3 vUp; varying vec3 vWp; varying vec3 vE;
 void main(){
+  vUv = uv;
   vE = position;
   vUp = normalize(mat3(modelMatrix) * position);
   vWp = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -219,8 +232,9 @@ export class Globe {
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
     scene.add(this.mesh);
+    this.weather = new OrbitalWeather();
     this.cloudMat = new THREE.ShaderMaterial({ vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false,
-      uniforms: { ...G, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
+      uniforms: { ...G, uGridOn: {value:0}, uCloudGrid: {value:this.weather.map}, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
     this.clouds = new THREE.Mesh(sphereGeometry(192, 96), this.cloudMat);
     this.clouds.matrixAutoUpdate = false; this.clouds.frustumCulled = false; this.clouds.renderOrder = 5;
     scene.add(this.clouds);
@@ -238,8 +252,9 @@ export class Globe {
     };
     await base.decode().catch(() => {});
     if (request !== this.request) return;
-    if (base.naturalWidth && !this.mat.uniforms.uDay.value) setDay(base);
-    const day = await mercatorToEquirect(IMAGERY[src].url, 3, 4096, base.naturalWidth ? base : null);
+    const earth=base.naturalWidth ? withArcticIce(base) : null;
+    if (earth && !this.mat.uniforms.uDay.value) setDay(earth);
+    const day = await mercatorToEquirect(IMAGERY[src].url, 3, 4096, earth);
     if (request !== this.request) return;
     if (day) setDay(day);
     if (this.mat.uniforms.uHasNight.value) return;
@@ -249,7 +264,7 @@ export class Globe {
       this.mat.uniforms.uNight.value = t; this.mat.uniforms.uHasNight.value = 1;
     }
   }
-  update(lat, lon, camAlt, C, frame) {
+  update(lat, lon, camAlt, C, frame, viewTurn = 0, live = false) {
     const showIce = Math.abs(lat) >= 84 && camAlt < 200000;
     if (showIce && !this.ice) { this.ice = iceCap(this.G); this.mesh.parent.add(this.ice); }
     if (this.ice) {
@@ -262,6 +277,7 @@ export class Globe {
     const sp = Math.sin(p), cp = Math.cos(p), sl = Math.sin(l), cl = Math.cos(l);
     // linhas: leste, cima, sul
     this.rot.set(-sl, cl, 0, 0, cp * cl, cp * sl, sp, 0, sp * cl, sp * sl, -cp, 0, 0, 0, 0, 1);
+    if (viewTurn) this.rot.premultiply(this.tmp.makeRotationY(viewTurn));
     const place = (mesh, r) => {
       mesh.matrix.makeTranslation(0, -RE, 0).multiply(this.rot).multiply(this.tmp.makeScale(r, r, r));
       mesh.matrixWorldNeedsUpdate = true;
@@ -273,6 +289,8 @@ export class Globe {
     const fade = Math.min(Math.max((camAlt - 9000) / 14000, 0), 1);
     this.cloudMat.uniforms.uFadeShell.value = fade;
     this.clouds.visible = fade > 0.01;
+    this.weather.update(live && this.clouds.visible);
+    this.cloudMat.uniforms.uGridOn.value = this.weather.enabled && this.weather.count ? 1 : 0;
   }
 }
 

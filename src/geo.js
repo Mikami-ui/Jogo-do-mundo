@@ -62,6 +62,36 @@ export class Frame {
   localToMx(x) { return this.omx + x / this.k; }
   localToMy(z) { return this.omy - z / this.k; }
   toLatLon(x, z) { return this.polar ? offsetLL(this.lat0, this.lon0, x, z) : { lat: myToLat(this.localToMy(z)), lon: wrapLon(mxToLon(this.localToMx(x))) }; }
+  // O relevo usa o plano dos tiles. Acima dele, medir o deslocamento sobre
+  // a esfera, sem acumular a variação de escala da projeção Mercator.
+  position(x,z,alt) {
+    if (this.polar || alt >= 20000) return offsetLL(this.lat0,this.lon0,x,z);
+    const ll = this.toLatLon(x,z);
+    if (alt > 9000) {
+      const g = offsetLL(this.lat0,this.lon0,x,z), t = smooth(9000,20000,alt);
+      ll.lat = lerp(ll.lat,g.lat,t);
+      ll.lon = wrapLon(ll.lon + t*wrapLon(g.lon-ll.lon));
+    }
+    return ll;
+  }
+  // Rotação entre as bases tangentes pelo arco de grande círculo. Usar
+  // a meia diferença de longitude evita subtrair rumos quase paralelos.
+  turnTo({lat,lon}) {
+    const dl = wrapLon(lon-this.lon0)*DEG/2;
+    return 2*Math.atan2(Math.sin((lat+this.lat0)*DEG/2)*Math.sin(dl),
+                        Math.cos((lat-this.lat0)*DEG/2)*Math.cos(dl));
+  }
+  rebase(player,rig) {
+    const ll = this.position(player.x,player.z,player.y);
+    const turn = this.turnTo(ll);
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const rotate = (o,x,z) => { const a=o[x], b=o[z]; o[x]=c*a-s*b; o[z]=s*a+c*b; };
+    rotate(player,'vx','vz'); rotate(player.dir,'x','z');
+    player.yaw += turn; rig.yaw += turn;
+    this.set(ll.lat,ll.lon);
+    player.x = player.z = 0;
+    return turn;
+  }
   toLocal(lat, lon) {
     if (this.polar || Math.abs(lat) > MERC_LAT) return surfaceOffset(this.lat0, this.lon0, lat, lon);
     let mx = lonToMx(lon);

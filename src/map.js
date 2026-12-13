@@ -1,5 +1,5 @@
 // Minimapa e mapa-múndi (mapa deslizante simples em canvas 2D).
-import { drawGlobe } from './mapGlobe.js';
+import { drawGlobe, rotateGlobe, invertedProjection } from './mapGlobe.js';
 import { DEG, clamp, wrapLon } from './geo.js';
 
 // cor de destaque (segue a cor da interface escolhida nos ajustes)
@@ -105,12 +105,12 @@ export class WorldMap {
       if (pts.size === 1) {
         const dx = p[0]-o[0], dy = p[1]-o[1]; moved += Math.abs(dx)+Math.abs(dy);
         if (this.m?.radius) {
-          this.lon = wrapLon(this.lon - dx / (this.m.radius * Math.max(.2,Math.cos(this.lat*DEG))) / DEG);
-          this.lat = clamp(this.lat + dy / this.m.radius / DEG,-90,90);
+          rotateGlobe(this,dx,dy,this.m.radius);
         } else {
+          const sign=this.inverted ? -1 : 1;
           const world = 256 * 2 ** this.zoom;
-          this.lon = wrapLon(this.lon - dx*360/world);
-          this.lat = latOf(ny(this.lat)-dy/world);
+          this.lon = wrapLon(this.lon - sign*dx*360/world);
+          this.lat = latOf(ny(this.lat)-sign*dy/world);
         }
       }
       else if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) this.zoom = clamp(this.zoom + Math.log2(d / pinch), 1.6, 16.5); pinch = d; moved = 99; }
@@ -136,15 +136,19 @@ export class WorldMap {
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = clamp(this.zoom - e.deltaY * 0.003, 1.6, 16.5); this.draw(); }, { passive: false });
   }
   zoomBy(d) { this.zoom = clamp(this.zoom + d, 1.6, 16.5); this.draw(); }
-  center(lat, lon, zoom) { this.lat = lat; this.lon = lon; if (zoom) this.zoom = zoom; this.draw(); }
+  center(lat, lon, zoom) { this.inverted=false; this.lat = lat; this.lon = lon; if (zoom) this.zoom = zoom; this.draw(); }
   draw() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2), w = this.c.clientWidth, h = this.c.clientHeight;
     if (!w || !h) return;
     if (this.c.width !== Math.round(w * dpr) || this.c.height !== Math.round(h * dpr)) { this.c.width = Math.round(w * dpr); this.c.height = Math.round(h * dpr); }
     const ctx = this.ctx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.save();
+    if (this.inverted) { ctx.translate(w,h); ctx.scale(-1,-1); }
     this.m = this.zoom < 6.6 || Math.abs(this.lat)>83
       ? drawGlobe(ctx,w,h,this.lat,this.lon,this.zoom,this)
       : drawMap(ctx, w, h, this.lat, this.lon, this.zoom, () => { clearTimeout(this.rt); this.rt = setTimeout(() => this.draw(), 60); });
+    ctx.restore();
+    if (this.inverted) this.m=invertedProjection(this.m,w,h);
     // aviões: primeiro só os que estão na tela; com mais de 400, viram pontinhos
     const marks = this.marks(), pts = [], rest = []; let me = null, sel = null;
     for (const k of marks) {
@@ -160,6 +164,7 @@ export class WorldMap {
       else if (k.type === 'lm') dot(ctx, x, y, 4.5, k.found ? '#ffd21a' : '#8a93a3');
       else if (k.type === 'dest') dot(ctx, x, y, 6, ACC);
     }
+    this.visiblePlanes=pts.length+(sel ? 1 : 0);
     if (pts.length > 400) planeBatch(ctx, pts, this.zoom < 3 ? 2.6 : 3.4);
     else for (const [x, y, hd, g] of pts) plane(ctx, x, y, hd, 7.5, g ? '#c9ced6' : '#ffd21a');
     if (sel) plane(ctx, sel[0], sel[1], sel[2], 11, ACC);

@@ -1,10 +1,34 @@
 // Projeção ortográfica. O toque faz a transformação inversa da usada para
 // os marcadores. Pontos atrás do horizonte não podem ser selecionados.
+import { withArcticIce } from './arctic.js';
 import { DEG, clamp, wrapLon } from './geo.js';
+
+// Ao cruzar um polo, o meridiano oposto fica no centro e o norte passa
+// a apontar para baixo. O toque e os símbolos acompanham a mesma rotação.
+export function rotateGlobe(view,dx,dy,radius) {
+  const sign=view.inverted ? -1 : 1;
+  view.lon=wrapLon(view.lon-sign*dx/(radius*Math.max(.2,Math.cos(view.lat*DEG)))/DEG);
+  const lat=wrapLon(view.lat+sign*dy/radius/DEG);
+  if (Math.abs(lat)>90) {
+    view.lat=Math.sign(lat)*180-lat;
+    view.lon=wrapLon(view.lon+180);
+    view.inverted=!view.inverted;
+  } else view.lat=lat;
+}
+export function invertedProjection(m,w,h) {
+  return { ...m,
+    toXY(la,lo) {
+      const [x,y]=m.toXY(la,lo);
+      return Number.isFinite(x) ? [w-x,h-y] : [x,y];
+    },
+    toLL(x,y) { return m.toLL(w-x,h-y); },
+    heading(la,lo,angle) { return (m.heading?.(la,lo,angle) ?? angle)+Math.PI; }
+  };
+}
 
 export function projection(w,h,lat,lon,zoom) {
   const s=Math.sin(lat*DEG), c=Math.cos(lat*DEG);
-  const base=.46*Math.min(w,h);
+  const base=.48*Math.min(w,h);
   // Aproximar a escala das ruas ao passar para os blocos de detalhe.
   const scale=256*2**6.6/(2*Math.PI*Math.max(.15,c));
   const radius=zoom<6.6 ? base*(scale/base)**((zoom-1.6)/5) : scale*2**(zoom-6.6);
@@ -36,11 +60,8 @@ function loadEarth() {
   if (!loading) {
     const img=new Image(); img.src='assets/earth.jpg';
     loading=img.decode().then(()=>{
-      const canvas=document.createElement('canvas');
-      const w=canvas.width=img.naturalWidth, h=canvas.height=img.naturalHeight;
-      const g=canvas.getContext('2d');
-      g.drawImage(img,0,0);
-      raster=g.getImageData(0,0,w,h);
+      const canvas=withArcticIce(img);
+      raster=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
     });
   }
   return loading;
