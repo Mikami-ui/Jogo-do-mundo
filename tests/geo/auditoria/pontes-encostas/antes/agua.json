@@ -1,0 +1,158 @@
+{
+  "lago": {
+    "checks": {
+      "asphalt": {
+        "wet": true,
+        "level": 1.7,
+        "kind": "road"
+      },
+      "middle": {
+        "wet": true,
+        "level": 1.7,
+        "kind": null
+      }
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      3.6
+    ],
+    "wet": 8208.0029296875,
+    "jump": 0,
+    "range": [
+      3.6,
+      3.6
+    ],
+    "width": 3.6,
+    "vertices": 288,
+    "water": 102,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.7999999970197678,
+    "clearance": null
+  },
+  "ilha": {
+    "checks": {
+      "island": {
+        "wet": false,
+        "level": 1,
+        "kind": null
+      },
+      "water": {
+        "wet": true,
+        "level": 1.7,
+        "kind": null
+      }
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 8040,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": 24,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.30000001192092896,
+    "clearance": null
+  },
+  "rio": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 4480,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": 162,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.20000000298023224,
+    "clearance": null
+  },
+  "poligono": {
+    "checks": {
+      "levelError": 8.850000190734864,
+      "faces": 6
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 6432,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": 18,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.10000000894069672,
+    "clearance": null
+  },
+  "umida": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 8640.011718753725,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": 6,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.09999999403953552,
+    "clearance": null
+  },
+  "seca": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 0,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.20000000298023224,
+    "clearance": null
+  }
+}

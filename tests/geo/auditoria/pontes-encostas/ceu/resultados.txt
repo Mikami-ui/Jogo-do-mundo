@@ -1,0 +1,9 @@
+orbita [106, True]
+orbita12 [106, True]
+solo [2115, True]
+alto [2115, True]
+teto [3200, True]
+camada [3200, True]
+Mudança RGB média > 15 em 38603 pixels
+vento de 270 deslocamento 4 px, mudança na fase 0.005308641975308641
+vento de 90 deslocamento -4 px, mudança na fase 0.005478395061728387

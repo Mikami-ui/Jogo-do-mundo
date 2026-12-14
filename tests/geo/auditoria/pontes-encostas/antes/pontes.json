@@ -1,0 +1,277 @@
+{
+  "entradaCurva": {
+    "checks": {
+      "approach": 8.8,
+      "deck": 8.8,
+      "gap": 378,
+      "total": 5103,
+      "step": 0
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      12
+    ],
+    "width": 12,
+    "vertices": 186,
+    "water": null,
+    "maxError": 3.19632860090735e-06,
+    "miss": 0,
+    "ms": 1,
+    "clearance": null
+  },
+  "entradaInclinada": {
+    "checks": {
+      "approach": 8.8,
+      "deck": 8.8,
+      "gap": 0,
+      "total": 5103,
+      "step": 0.3413731945939389
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      12
+    ],
+    "width": 12,
+    "vertices": 168,
+    "water": null,
+    "maxError": 3.1963322846273456e-06,
+    "miss": 0,
+    "ms": 0.699999988079071,
+    "clearance": null
+  },
+  "entradaCurta": {
+    "checks": {
+      "approach": 12,
+      "deck": 8.8,
+      "gap": 0,
+      "total": 5103,
+      "step": 0
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      12
+    ],
+    "width": 12,
+    "vertices": 96,
+    "water": null,
+    "maxError": 3.19632860090735e-06,
+    "miss": 0,
+    "ms": 0.4000000059604645,
+    "clearance": null
+  },
+  "ponteCurva": {
+    "checks": {
+      "seam": 2.3356782099288447,
+      "rails": 26
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      8.8
+    ],
+    "width": 8.8,
+    "vertices": 78,
+    "water": null,
+    "maxError": 4.039918955367483e-06,
+    "miss": 0,
+    "ms": 1,
+    "clearance": null
+  },
+  "vaoInclinado": {
+    "checks": {
+      "min": 4.270000095363134,
+      "n": 185
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8,
+      8.8,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      12
+    ],
+    "width": 8.8,
+    "vertices": 510,
+    "water": null,
+    "maxError": 3.490040704434705e-06,
+    "miss": 0,
+    "ms": 1.7999999970197678,
+    "clearance": 4.9
+  },
+  "vaoRestrito": {
+    "checks": {
+      "min": 3.4313174438433585,
+      "n": 185
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8,
+      8.8,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      12
+    ],
+    "width": 8.8,
+    "vertices": 510,
+    "water": null,
+    "maxError": 3.490040704434705e-06,
+    "miss": 0,
+    "ms": 1.7999999970197678,
+    "clearance": 4.061317605084396
+  },
+  "viaduto": {
+    "checks": {
+      "min": 4.900000095367432,
+      "n": 185
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8,
+      8.8,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      12
+    ],
+    "width": 8.8,
+    "vertices": 510,
+    "water": null,
+    "maxError": 3.4900450018859885e-06,
+    "miss": 0,
+    "ms": 1.0999999940395355,
+    "clearance": 4.9
+  }
+}
