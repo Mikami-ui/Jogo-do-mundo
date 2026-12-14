@@ -1180,7 +1180,7 @@ async function go(p) {
   $('wmap-act').classList.add('hidden');
   $('wmap-info').textContent='Arraste para girar. Aproxime com dois dedos e toque para escolher um destino.';
   frame.set(p.lat, p.lon);
-  terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.cellKey = ''; game.stop(true);
+  terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.resetOrigin(); game.stop(true);
   player.x = 0; player.z = 0;
   player.y = p.alt ?? (Math.abs(p.lat)>=MERC_LAT ? iceHeight(p.lat,p.lon)+650 : 1500);
   follow = null; watchPlane = null;
@@ -1329,7 +1329,9 @@ function tick() {
   // rebase da origem para manter precisão
   if (Math.hypot(player.x, player.z) > 20000) {
     const ox = player.x, oz = player.z;
+    const mx=frame.localToMx(ox);
     prevYaw += frame.rebase(player, rig);
+    clouds.shift(ox,oz,player.y,mx);
     for (const tr of [effects.trailL, effects.trailR]) for (const p of tr.pts) { p.x -= ox; p.z -= oz; }
     for (let i = 0; i < effects.NP; i++) { effects.pw[i * 3] -= ox; effects.pw[i * 3 + 2] -= oz; }
     game.shift(ox, oz);

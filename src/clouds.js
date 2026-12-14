@@ -1,7 +1,7 @@
 // Nuvens locais (aglomerados de "puffs" em billboard) e precipitação (chuva/neve) ao redor da câmera.
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
-import { hash2, mulberry } from './geo.js';
+import { hash2, mulberry, MERC_MAX } from './geo.js';
 
 const CLOUD_VERT = /* glsl */`
 #include <common>
@@ -109,7 +109,23 @@ export class Clouds {
     scene.add(this.mesh);
     this.cover = -1; this.base = 2000; this.cellKey = ''; this.puffs = []; this.sortT = 0;
     this.CM = 4200; // tamanho da célula em metros Mercator
+    this.cirrusX=this.cirrusZ=0;
     this.dMx = 0; this.dMy = 0; // quanto o vento já levou as nuvens (Mercator)
+  }
+  // Os dois desenhos contínuos usam metros locais. Os aglomerados
+  // trabalham em Mercator e só precisam de ajuste na volta de longitude.
+  resetOrigin() {
+    this.cellKey='';
+    this.dMx=this.dMy=this.cirrusX=this.cirrusZ=0;
+    this.G.uCloudOff.value.set(0,0);
+  }
+  shift(dx,dz,alt,oldMx) {
+    if(alt>=22000) {this.resetOrigin();return;}
+    const low=this.G.uCloudOff.value;
+    low.x-=dx;low.y-=dz;
+    this.cirrusX-=dx;this.cirrusZ-=dz;
+    const cycle=2*MERC_MAX;
+    this.dMx+=Math.round((this.frame.omx-oldMx)/cycle)*cycle;
   }
   set(cover, base, dark) {
     if (Math.abs(cover - this.cover) > 0.02 || Math.abs(base - this.base) > 50) { this.cover = cover; this.base = base; this.cellKey = ''; }
@@ -150,15 +166,14 @@ export class Clouds {
   update(dt, C, wind, low=null, high=null) {
     const f = this.frame;
     if (wind) {
-      this.dMx += (low?.x ?? wind.x*1.8)*dt/f.k;
-      this.dMy -= (low?.z ?? wind.z*1.8)*dt/f.k;
-      this.G.uCloudOff.value.set(this.dMx*f.k,-this.dMy*f.k);
-      const cirrus=this.G.uCirrusOff?.value;
-      if(cirrus) {
-        cirrus.x+=(high?.x ?? wind.x*3.96)*dt;
-        cirrus.y+=(high?.z ?? wind.z*3.96)*dt;
-      }
+      const dx=(low?.x ?? wind.x*1.8)*dt,dz=(low?.z ?? wind.z*1.8)*dt;
+      this.dMx+=dx/f.k;this.dMy-=dz/f.k;
+      this.G.uCloudOff.value.x+=dx;
+      this.G.uCloudOff.value.y+=dz;
+      this.cirrusX+=(high?.x ?? wind.x*3.96)*dt;
+      this.cirrusZ+=(high?.z ?? wind.z*3.96)*dt;
     }
+    this.G.uCirrusOff?.value.set(this.cirrusX-C.x,this.cirrusZ-C.z);
     this.rebuild(f.localToMx(C.x) - this.dMx, f.localToMy(C.z) - this.dMy);
     const ax = f.mercToLocalX(this.anchorMx + this.dMx) - C.x, az = f.mercToLocalZ(this.anchorMy + this.dMy) - C.z;
     this.mat.uniforms.uAnchor.value.set(ax, 0, az);
