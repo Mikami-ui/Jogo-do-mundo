@@ -1,4 +1,4 @@
-"""Verifica os arquivos de /teste/ com rede controlada. Uso: preview.py pasta-do-site saída"""
+"""Verifica os arquivos de /teste-relevo/ com rede controlada. Uso: preview.py pasta-do-site saída"""
 from pathlib import Path
 import sys
 from urllib.parse import urlparse,parse_qs
@@ -14,7 +14,7 @@ def serve(route):
     url=urlparse(route.request.url)
     cors={'Access-Control-Allow-Origin':'*'}
     if url.hostname=='localhost':
-        path=url.path.removeprefix('/Jogo-do-mundo/teste/') or 'index.html'
+        path=url.path.removeprefix('/Jogo-do-mundo/teste-relevo/') or 'index.html'
         assert '..' not in path and (root/path).is_file(),path
         return route.fulfill(path=root/path)
     if url.hostname=='api.open-meteo.com':
@@ -44,8 +44,8 @@ with sync_playwright() as pw:
     p.add_init_script("""const raf=window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame=cb=>setTimeout(()=>raf(cb),180);
       localStorage.setItem('jdm-settings','{"weather":"snow"}');
-      localStorage.setItem('atlas-teste-jdm-settings','{"quality":"baixa","full":false,"weather":"live"}');""")
-    p.goto('http://localhost/Jogo-do-mundo/teste/',wait_until='domcontentloaded')
+      localStorage.setItem('atlas-relevo-jdm-settings','{"quality":"baixa","full":false,"weather":"live"}');""")
+    p.goto('http://localhost/Jogo-do-mundo/teste-relevo/',wait_until='domcontentloaded')
     p.wait_for_function('!!window.__jdm || document.body.innerText.includes("Não foi possível carregar o jogo")')
     print('Abertura',p.evaluate("document.body.innerText.slice(0,120)"),errors,flush=True)
     p.wait_for_function('__jdm.avatar.ready && __jdm.globe.mat.uniforms.uHasDay.value===1')
