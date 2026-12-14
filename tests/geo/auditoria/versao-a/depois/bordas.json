@@ -1,0 +1,133 @@
+{
+  "limite": {
+    "walk": {
+      "samples": 44,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      4.3,
+      4.3
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      4.3,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 2.2000000029802322,
+    "clearance": null
+  },
+  "dono": {
+    "walk": {
+      "samples": 44,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 1,
+    "center": [
+      4.3,
+      4.3
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      4.3,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.8999999910593033,
+    "clearance": null
+  },
+  "justa": {
+    "walk": {
+      "samples": 38,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 1,
+    "center": [
+      2.5,
+      2.5
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      2.5,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 1,
+    "clearance": null
+  },
+  "retorno": {
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8,
+      8
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 540,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.5,
+    "clearance": null
+  },
+  "cotovelo": {
+    "walk": {
+      "samples": 24,
+      "missing": 0,
+      "error": 2.6645352591003757e-14,
+      "inside": 0
+    },
+    "owned": 1,
+    "center": [
+      8.3,
+      9.5,
+      9.5
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.3,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 108,
+    "water": null,
+    "maxError": 6.191001900468507e-06,
+    "miss": 0,
+    "ms": 0.5,
+    "clearance": null
+  }
+}
