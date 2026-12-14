@@ -2,6 +2,7 @@ import * as T from 'three';
 import {Terrain} from '/src/terrain.js';
 import {Trees} from '/src/trees.js';
 import {Physics} from '/src/collision.js';
+import {pavement} from '/src/roads.js';
 import {World} from '/src/world.js';
 import {Player} from '/src/player.js';
 import {Frame,tileSize,sunPosition,sunDirLocal} from '/src/geo.js';
@@ -34,7 +35,7 @@ export function run(name){
     uShadowOn:0,uShadowMatrix:new T.Matrix4(),uShadowTexel:0,uShadowMap:null
   }).map(([k,value])=>[k,{value}]));
   if(['encosta','mata','clareira','recarga'].includes(name)) return encosta(scene,camera,G,name);
-  const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name.startsWith('vao')?1+.14*z:name==='entradaInclinada'?1+.12*z:name==='poligono'?(x> -60?18:1):name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
+  const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name==='esquina'?1+.15*z:name.startsWith('vao')?1+.14*z:name==='entradaInclinada'?1+.12*z:name==='poligono'?(x> -60?18:1):name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
   const world=new World(scene,f,terrain,G,camera);world.setQuality('baixa');
   function box(x,y,z,l,w,t,angle,col) {
     const m=new T.Mesh(new T.BoxGeometry(l,t,w),new T.MeshStandardMaterial({color:col}));
@@ -107,6 +108,12 @@ export function run(name){
     case 'cotovelo':
       road({class:'minor'},[[-24,0],[-6,0],[0,0],[4,6],[4,24]]);
       feature('building',{render_height:4},rect(-15,-13,-5,-6));
+      break;
+    case 'esquina':
+      road({class:'primary',width:'12'},[[-60,0],[0,0],[60,0]]);
+      road({class:'minor',width:'7'},[[0,0],[0,60]]);
+      feature('building',{render_height:4},rect(-23,10,-10,25));
+      box(-16.5,2.5,17.5,13,15,4,0xc8af8e);
       break;
     case 'fachada':
       road({class:'minor'});
@@ -257,7 +264,20 @@ export function run(name){
   if(mesh){
     const p=mesh.geometry.attributes.position;
     let i=0;
+    if(name==='esquina'){
+      const main=c.segs.filter(s=>s.li===0),side=c.segs.filter(s=>s.li===1);
+      checks.gap=Math.min(...side.flatMap(s=>(s.swR||[]).map(([t])=>s.az+(s.bz-s.az)*t-h)))-main[0].wa;
+      const height=(road,x,z)=>road.map(s=>pavement(s,h+x,h+z)).find(Number.isFinite);
+      checks.step=0;
+      for(let x=-3;x<=3;x++) for(let z=.1;z<6;z+=.1)
+        checks.step=Math.max(checks.step,Math.abs(height(main,x,z)-height(side,x,z)));
+    }
     for(const sg of c.segs){
+      if(name==='fachada'){
+        const u=mesh.geometry.attributes.ruv;
+        const t=u.getX(i)/(u.getX(i)-u.getX(i+2));
+        checks.offset=Math.max(checks.offset||0,Math.abs(p.getZ(i)*(1-t)+p.getZ(i+2)*t-h));
+      }
       for(const j of [i,i+3]){
       const mean=fn=>(fn(j)+fn(j+1)+fn(j+2))/3;
       const y=mean(k=>p.getY(k)),s=world.surfaceAt(mean(k=>p.getX(k))-h,mean(k=>p.getZ(k))-h-shift,y);

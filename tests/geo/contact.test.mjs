@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Scene } from 'three';
-import { Player } from '../../src/player.js';
+import { Scene, PerspectiveCamera } from 'three';
+import { Player, CameraRig } from '../../src/player.js';
 import { Physics } from '../../src/collision.js';
 import { Terrain } from '../../src/terrain.js';
 import { Frame, mulberry } from '../../src/geo.js';
@@ -282,5 +282,36 @@ test('Sair da água aceita um degrau baixo, sem saltar para o alto de um barranc
     } else {
       assert.equal(p.mode,'walk');near(p.y,61.25);
     }
+  }
+});
+
+test('Após pouso, câmera atenua ondulações sem tirar os pés do piso',()=>{
+  for(const hz of [30,60,120]) {
+    const dt=1/hz, rig=new CameraRig(new PerspectiveCamera()), p=new Player();
+    const t=land(x=>30+.04*Math.sin(x*12));
+    Object.assign(p,{mode:'walk',onGround:false,y:32,phys:new Physics(new Frame())});
+    function frame(mx,jump=false){
+      p.update(dt,{...input,mx,jump:()=>jump},t,dry,rig);
+      return rig.update(dt,p,t).y;
+    }
+    for(let i=0;i<4*hz;i++) frame(0);
+    assert.ok(p.onGround);
+    const base=frame(0)-p.y;
+    let raw=0, filtered=0;
+    for(let i=0;i<3*hz;i++){
+      const y=frame(1);
+      near(p.y,t.heightAt(p.x,p.z).h+1);
+      if(i>hz){
+        raw+=(p.y-31)**2;
+        filtered+=(y-31-base)**2;
+      }
+    }
+    const rms=x=>Math.sqrt(x/(2*hz-1))*1000;
+    console.log(hz,'Hz RMS mm',rms(raw),rms(filtered));
+    assert.ok(raw>0 && filtered<raw*.16);
+    for(let i=0;i<3*hz;i++) frame(0);
+    near(frame(0)-p.y,base);
+    near(frame(0,true)-p.y,base);
+    assert.ok(!p.onGround);
   }
 });

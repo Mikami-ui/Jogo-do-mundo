@@ -131,17 +131,18 @@ export function makeMaterials(quality, uniforms) {
   const road = M({ vertexColors: true, map: T.asphalt, normalMap: T.asphaltN, normalScale: 0.5, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide });
   road.onBeforeCompile = (sh) => {
     sh.uniforms.uNightW = uniforms.night;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 ruv; varying vec4 vRuv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRuv = ruv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vRuv; uniform float uNightW;\n#define STREET_LIGHT ' + STREET_LIGHT)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 ruv; varying vec4 vRuv; varying float vRoadHalf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRuv = ruv; vRoadHalf = abs(ruv.x);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vRuv; varying float vRoadHalf; uniform float uNightW;\n#define STREET_LIGHT ' + STREET_LIGHT)
       // Etapa 4 — rua da cidade à noite: luz dos postes (alaranjada), mais forte perto da calçada
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vRuv.w * uNightW * STREET_LIGHT * (0.8 + 0.2 * abs(vRuv.x));')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vRuv.w * uNightW * STREET_LIGHT * (0.8 + 0.2 * abs(vRuv.x)/max(vRoadHalf,.001));')
       .replace('#include <color_fragment>', `#include <color_fragment>
   {
-    float fu = fwidth(vRuv.x), au = abs(vRuv.x), far = 1.0 - smoothstep(0.25, 0.7, fu * 6.0);
+    float across = vRuv.x/max(vRoadHalf,.001);
+    float fu = fwidth(across), au = abs(across), far = 1.0 - smoothstep(0.25, 0.7, fu * 6.0);
     if (vRuv.z > 0.5) {
       float mk = (1.0 - smoothstep(0.035, 0.035 + fu, au)) * step(0.45, fract(vRuv.y / 9.0));
       if (vRuv.z > 2.5) {
-        float lane=(vRuv.x+1.)*vRuv.z*.5;
+        float lane=(across+1.)*vRuv.z*.5;
         float line=floor(lane+.5);
         mk=(line>0. && line<vRuv.z ? 1.-smoothstep(.018,.018+fu*vRuv.z*.5,abs(lane-line)) : 0.)*step(.45,fract(vRuv.y/9.));
       } else if (vRuv.z > 1.5) mk = max(mk, smoothstep(0.8 - fu, 0.8, au) * (1.0 - smoothstep(0.88, 0.88 + fu, au)));

@@ -437,3 +437,82 @@ export function fitOverpasses(lines,segments,grid,cell) {
     }
   }
 }
+
+// Recortar na última posição livre em vez de perder todo o módulo da calçada.
+export function walkIntervals(length, free) {
+  const first = free(0);
+  if (first && free(.5) && free(1)) return [[0,1,0]];
+  const pieces = [], n = 2 * Math.max(2, Math.ceil(length / 3));
+  let open = first, start = 0;
+  for (let i=1; i<=n; i++) {
+    const next = free(i/n);
+    if (open === next) continue;
+    let a=(i-1)/n, b=i/n;
+    for (let j=0; j<7; j++) {
+      const mid=(a+b)/2;
+      if (free(mid) === open) a=mid;
+      else b=mid;
+    }
+    if (open && (a-start)*length>.01) pieces.push([start,a,0]);
+    if (next) start=b;
+    open=next;
+  }
+  if (open && (1-start)*length>.01) pieces.push([start,1,0]);
+  return pieces;
+}
+
+// Só unir vias que compartilham um nó no mesmo nível. Uma aproximação
+// plana local evita dois caimentos incompatíveis na boca do cruzamento.
+export function alignJunctions(lines, height, sidewalk) {
+  const nodes = new Map();
+  for (const L of lines) {
+    if (L.bridge || L.custom || L.cl==='rail' || L.cl==='pier') continue;
+    L.pts.forEach(([x,z],i)=>{
+      const key = L.profile.layer+'/'+x+'/'+z;
+      if (!nodes.has(key)) nodes.set(key,[]);
+      nodes.get(key).push({L,i});
+    });
+  }
+  for (const entries of nodes.values()) {
+    if (entries.length<2) continue;
+    const {L:road,i:index}=entries[0], [nx,nz]=road.ns[index];
+    if (!entries.some(({L,i})=>L!==road && Math.abs(nx*L.ns[i][1]-nz*L.ns[i][0])>.45)) continue;
+    const [x,z]=road.pts[index], y=height(x,z)+.5;
+    const r=Math.max(4,...entries.map(({L,i})=>L.widths?.[i]??L.hw));
+    const gx=(height(x+r,z)-height(x-r,z))/(2*r);
+    const gz=(height(x,z+r)-height(x,z-r))/(2*r);
+    if (Math.hypot(gx,gz)>.24 || !Number.isFinite(gx+gz+y)) continue;
+    // A pista contínua tem prioridade visual. Desempatar superfícies
+    // coincidentes por milímetros evita cintilação das faixas na sobreposição.
+    const rank=({L,i})=>(i>0 && i<L.pts.length-1 ? 100 : 0)+(L.widths?.[i]??L.hw);
+    entries.sort((a,b)=>rank(b)-rank(a));
+    for (const [order,{L,i}] of entries.entries()) {
+      for (const dir of [-1,1]) {
+        for (let j=dir<0?i-1:i; j>=0 && j<L.pts.length; j+=dir) {
+          const d=Math.abs(L.cum[j]-L.cum[i]);
+          const weight=Math.min(1,(r+14-d)/8);
+          if (weight<=0) break;
+          const [px,pz]=L.pts[j], [a,b]=L.ns[j], w=L.widths?.[j]??L.hw;
+          const delta=y-.003*order+gx*(px-x)+gz*(pz-z)-L.ys[j], slope=gx*a+gz*b;
+          // Não prolongar o plano sobre cristas, depressões ou muros.
+          if (Math.abs(delta)>.35 || Math.abs(slope*w)>1.5) break;
+          if (L.lf && [0,1].some(side=>{
+            const m=side?slope:-slope, edge=L.lf[side];
+            return (edge[2*j]>0 && edge[2*j]-m*w-delta>.22) ||
+                   (edge[2*j+1]>0 && edge[2*j+1]-m*(w+sidewalk)-delta>.22);
+          })) break;
+          if (!L.lf && !slope && !delta) continue;
+          L.lf ??= [Array(2*L.pts.length).fill(0),Array(2*L.pts.length).fill(0)];
+          L.ys[j]+=delta*weight;
+          for (const side of [0,1]) {
+            const offsets=L.lf[side], m=side? slope:-slope;
+            for (const k of [0,1]) {
+              const id=2*j+k;
+              offsets[id]+=(m*(w+k*sidewalk)-offsets[id])*weight;
+            }
+          }
+        }
+      }
+    }
+  }
+}

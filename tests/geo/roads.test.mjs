@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Player} from '../../src/player.js';
 import {Frame,RE} from '../../src/geo.js';
 import {vehicles,sweep} from './auditoria/sweep.mjs';
-import {metres,roadProfile,hasWalk,sampleRoad,limitExpansion,crossSection,pavement,sidewalkHeight,transitions,fitOverpasses} from '../../src/roads.js';
+import {alignJunctions,walkIntervals,metres,roadProfile,hasWalk,sampleRoad,limitExpansion,crossSection,pavement,sidewalkHeight,transitions,fitOverpasses} from '../../src/roads.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
 const width=p=>roadProfile({class:'minor',...p}).width;
 test('Metros, unidades imperiais e limites sem conversão ambígua',()=>{
@@ -177,4 +177,21 @@ test('Cabeceira invertida combina normais e caimento sem mudar a outra ponta',()
   near(b.lf[1][0],.3);near(b.lf[0][0],-.1);near(b.lf[1][4],0);
   const c=make(true);c.ys[0]=4;
   transitions([a,c]);assert.equal(c.lf,undefined);
+});
+
+test('Recorte termina do lado livre da esquina e preserva as duas calçadas',()=>{
+  const [[a,b],[c,d]]=walkIntervals(9,t=>t<.28 || t>.73);
+  assert.equal(a,0);assert.equal(d,1);
+  assert.ok(b<.28 && b>.278 && c>.73 && c<.732);
+  assert.deepEqual(walkIntervals(9,()=>false),[]);
+});
+
+test('Plano de encontro só se aplica ao nó compartilhado no mesmo nível',()=>{
+  const make=()=>({pts:[[0,0],[6,0]],cum:[0,6],ys:[1.5,1.5],ns:[[0,1],[0,1]],hw:4,profile:{layer:0}});
+  for(const props of [{bridge:true},{profile:{layer:1}},{custom:true},{cl:'rail'},{}]){
+    const a=make(),b={...make(),pts:[[0,0],[0,6]],ys:[1.5,2.4],ns:[[-1,0],[-1,0]],...props};
+    alignJunctions([a,b],(_,z)=>1+.15*z,1.6);
+    if(Object.keys(props).length) assert.ok(!a.lf && !b.lf);
+    else {near(a.lf[0][0],-.6);near(a.lf[1][0],.6);}
+  }
 });

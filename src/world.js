@@ -1,7 +1,7 @@
 import { openRings, riverLevels, riverSurface, riverHeight, clipWater } from './waterGeometry.js';
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
-import { roadProfile, sampleRoad, limitExpansion, crossSection, transitions, pavement, sidewalkHeight, hasWalk, isBridge, fitOverpasses } from './roads.js';
+import { alignJunctions, walkIntervals, roadProfile, sampleRoad, limitExpansion, crossSection, transitions, pavement, sidewalkHeight, hasWalk, isBridge, fitOverpasses } from './roads.js';
 import { halfWidth, banks } from './waterways.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
@@ -595,6 +595,7 @@ export class World {
       // Não manter as amostras temporárias nos perfis retidos pela física.
       for(const profile of profiles.values()) profile.samples=null;
       transitions(lines);
+      alignJunctions(lines,H,SW);
       fitOverpasses(lines,c.segs,c.roadGrid,RC);
       for(const L of lines) for(let i=0;i<L.pts.length-1;i++) {
         const sg=c.segs[L.s0+i];
@@ -804,7 +805,10 @@ export class World {
           const mx = (pts[i][0] + pts[i + 1][0]) / 2, mz = (pts[i][1] + pts[i + 1][1]) / 2, o = hw + 4;
           const lit = L.cl !== 'rail' && (urban(mx, mz) || urban(mx + ns[i][0] * o, mz + ns[i][1] * o) || urban(mx - ns[i][0] * o, mz - ns[i][1] * o)) ? 1 : 0;
           quad(rp, E(i, -hw, 0), E(i, hw, 0), E(i + 1, hw, 0), E(i + 1, -hw, 0));
-          ru.push(-1, cum[i], mark, lit, 1, cum[i], mark, lit, 1, cum[i + 1], mark, lit, -1, cum[i], mark, lit, 1, cum[i + 1], mark, lit, -1, cum[i + 1], mark, lit);
+          // Interpolar distâncias em metros para manter o eixo nas transições de largura.
+          const wa=L.widths?.[i]??hw, wb=L.widths?.[i+1]??hw;
+          ru.push(-wa,cum[i],mark,lit, wa,cum[i],mark,lit, wb,cum[i+1],mark,lit,
+                  -wa,cum[i],mark,lit, wb,cum[i+1],mark,lit, -wb,cum[i+1],mark,lit);
           rt.push(0, cum[i] / 4, hw / 2, cum[i] / 4, hw / 2, cum[i + 1] / 4, 0, cum[i] / 4, hw / 2, cum[i + 1] / 4, 0, cum[i + 1] / 4);
           for (let v = 0; v < 6; v++) rc.push(g0, g0, g0 * 1.06);
           if (!L.bridge) for (const sd of [-1, 1]) { // na ponte, a viga de concreto faz a lateral
@@ -829,7 +833,7 @@ export class World {
             L.profile.source==='width' || L.profile.source==='width:lanes';
           const free = (t) => [hw + 0.25, hw + SW / 2, hw + SW - (checkHouse ? 0 : 0.1)].every((o) => {
             const [x,,z]=SP(t,o,0);
-            if(this.roadNear(c,x,z,L.li,.45)) return false;
+            if(this.roadDist(c,x,z,L.li,1,true)<.05) return false;
             if(checkHouse) {
               const records=c.recGrid.get(Math.floor(x/32)*4096+Math.floor(z/32));
               if(records?.some(r=>r.minH<=1 && inRing(r.rings[0],x,z) && !r.rings.slice(1).some(h=>inRing(h,x,z)))) return false;
@@ -839,13 +843,8 @@ export class World {
           const mid = SP(0.5, hw + SW / 2, 0);
           if (!urban(mid[0], mid[2])) continue;
           // a calçada para antes das ruas que cruzam: o trecho é cortado em pedaços e só ficam os livres
-          let pieces;
-          if (free(0) && free(0.5) && free(1)) pieces = [[0, 1, 0]];
-          else {
-            pieces = []; const np = Math.max(2, Math.ceil((cum[i + 1] - cum[i]) / 3));
-            for (let q = 0; q < np; q++) { if (!(free(q / np) && free((q + 0.5) / np) && free((q + 1) / np))) continue; const last = pieces[pieces.length - 1]; if (last && last[1] === q / np) last[1] = (q + 1) / np; else pieces.push([q / np, (q + 1) / np, 0]); }
-            if (!pieces.length) continue;
-          }
+          const pieces=walkIntervals(cum[i+1]-cum[i],free);
+          if (!pieces.length) continue;
           c.segs[L.s0 + i][sd > 0 ? 'swR' : 'swL'] = pieces;
           const ci = Math.min(CG - 1, Math.max(0, Math.floor(mid[0] / sizeL * CG))) + CG * Math.min(CG - 1, Math.max(0, Math.floor(mid[2] / sizeL * CG)));
           const W = walks[ci] || (walks[ci] = { p: [], c: [], t: [] });

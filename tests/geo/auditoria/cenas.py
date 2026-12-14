@@ -29,6 +29,7 @@ with sync_playwright() as pw:
         'recarga':'recarga',
         'pontes':'entradaCurva entradaInclinada entradaCurta ponteCurva vaoInclinado vaoRestrito viaduto',
         'bordas':'limite dono justa retorno cotovelo',
+        'parobe':'esquina fachada',
         'vias':'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira',
         'agua':'lago ilha rio canal poligono umida seca'
     }
@@ -50,6 +51,10 @@ with sync_playwright() as pw:
             assert (out/'mata.png').read_bytes()==(out/'clareira.png').read_bytes()
         elif sys.argv[3]=='encosta':
             assert data['encosta']['total']>0 and data['encosta']['cliffs']==0
+        elif sys.argv[3]=='parobe':
+            corner=data['esquina']['checks']
+            assert 0<=corner['gap']<.07 and corner['step']<.004
+            assert data['fachada']['checks']['offset']<.001
         elif sys.argv[3]=='vias':
             assert all(row['maxError']<.001 and not row['miss'] for row in data.values())
             assert abs(data['fachada']['range'][0]-5.7)<.01 and data['fachada']['range'][1]==(14.8 if wide else 9.5)

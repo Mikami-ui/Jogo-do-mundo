@@ -481,6 +481,14 @@ export class CameraRig {
     this.near = !fp && dist < 1.1; // parede logo atrás: a câmera encosta na cabeça e o personagem some (senão o capacete tapa a tela)
     const up = fp ? (ground ? 0.72 : 0.2) : ground ? 0.95 : p.hover ? 1.0 : 1.25;
     const C = { x: p.x - L.x * dist + (fp ? L.x * 0.25 : 0), y: p.y + up - L.y * dist, z: p.z - L.z * dist + (fp ? L.z * 0.25 : 0) };
+    // Filtrar somente a altura visual dos passos. A física continua sobre
+    // o triângulo exato, e a proteção contra encostas tem a última palavra.
+    if (p.mode === 'walk' && p.onGround) {
+      const delta = (this.walkY ?? p.y) - p.y;
+      const lag = Math.abs(delta) < .75 ? clamp(delta * Math.exp(-dt * 10), -.16, .16) : 0;
+      this.walkY = p.y + lag;
+      C.y += lag;
+    } else this.walkY = null;
     const g = terrain.heightAt(C.x, C.z, true);
     // Em cristas e encostas a câmera precisa de folga também nas laterais.
     if (g.ok) { let top = g.h; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, h2 = terrain.heightAt(C.x + Math.cos(a) * 4, C.z + Math.sin(a) * 4, true); if (h2.ok) top = Math.max(top, h2.h); } if (C.y < top + 1.2) C.y = top + 1.2; }
