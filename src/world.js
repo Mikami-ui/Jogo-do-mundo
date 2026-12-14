@@ -1,4 +1,4 @@
-import { openRings, riverLevels, clipWater } from './waterGeometry.js';
+import { openRings, riverLevels, riverSurface, clipWater } from './waterGeometry.js';
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
 import { roadProfile, sampleRoad, limitExpansion, crossSection, transitions, pavement, hasWalk, isBridge, fitOverpasses } from './roads.js';
@@ -426,17 +426,19 @@ export class World {
           }
           (c.waterPolys ||= []).push({ x0, x1, z0, z1, rings, level: lake ? lvl + 0.7 : null, ocean, small });
           // rio: o contorno do mapa às vezes sobe pelo barranco; a altura de cada ponto é o fundo do vale ali perto
-          // (menor altura num raio de 40 m), e triângulos com desnível grande ficam planos — nada de água subindo o paredão
-          const lvlAt = new Map();
-          const wl = (p) => { let v = lvlAt.get(p); if (v == null) { v = H(p[0], p[1]); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; for (const d of [15, 35, 60]) v = Math.min(v, H(p[0] + Math.cos(a) * d, p[1] + Math.sin(a) * d)); } lvlAt.set(p, v); } return v; };
+          // (menor altura num raio de 60 m). As faces vizinhas compartilham a cota nos vértices.
+          const cached = reuse && wys.length + 3 * tris.length <= wold.ys.length;
+          const river = !cached && !lake && tris.length ? riverSurface(flat.map(([x,z]) => {
+            let v = H(x,z);
+            for (let i=0; i<8; i++) {
+              const a=i*Math.PI/4;
+              for (const d of [15,35,60]) v=Math.min(v,H(x+Math.cos(a)*d,z+Math.sin(a)*d));
+            }
+            return v+.3;
+          }),tris) : null;
           for (const tr of tris) {
             const q = tr.map((ii) => flat[ii]); if (q.some((p) => !p)) continue;
-            let ys;
-            if (reuse && wys.length + 3 <= wold.ys.length) ys = [wold.ys[wys.length], wold.ys[wys.length + 1], wold.ys[wys.length + 2]];
-            else {
-              ys = lake ? q.map(() => lvl + 0.7) : q.map((p) => wl(p) + 0.3);
-              if (Math.max(...ys) - Math.min(...ys) > 6) { const m = Math.min(...ys); ys = ys.map(() => m); }
-            }
+            const ys = cached ? tr.map((_,i)=>wold.ys[wys.length+i]) : tr.map(i=>lake ? lvl+.7 : river[i]);
             wys.push(ys[0], ys[1], ys[2]);
             q.forEach((p, i) => wpos.push(p[0], ys[i], p[1]));
           }

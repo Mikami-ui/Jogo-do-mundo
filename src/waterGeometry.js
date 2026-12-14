@@ -16,6 +16,28 @@ export function riverLevels(levels) {
   return levels;
 }
 
+// O mesmo vértice pertence a várias faces. Limitar o desnível de 6 m
+// por aresta uma única vez para a superfície toda, sem elevar o fundo.
+export function riverSurface(levels,tris) {
+  if(!tris.some(([a,b,c])=>Math.max(levels[a],levels[b],levels[c])-Math.min(levels[a],levels[b],levels[c])>6)) return levels;
+  const adjacent=levels.map(()=>[]);
+  for(const [a,b,c] of tris) {
+    adjacent[a].push(b,c);
+    adjacent[b].push(a,c);
+    adjacent[c].push(a,b);
+  }
+  const pending=levels.map((_,i)=>i),queued=new Uint8Array(levels.length).fill(1);
+  while(pending.length) {
+    const i=pending.pop(),limit=levels[i]+6;
+    queued[i]=0;
+    for(const j of adjacent[i]) if(levels[j]>limit) {
+      levels[j]=limit;
+      if(!queued[j]) {pending.push(j);queued[j]=1;}
+    }
+  }
+  return levels;
+}
+
 // Subtrair uma quadra convexa da face molhada, preservando altura e
 // coordenada da margem. As partes externas são disjuntas e convexas.
 function subtract(poly,quad,next) {
@@ -44,11 +66,32 @@ function subtract(poly,quad,next) {
   }
 }
 
-function quad(s,sw) {
-  const l=s.swL?sw:0,r=s.swR?sw:0;
+// As calçadas podem parar no meio de um trecho junto a um cruzamento.
+// Interpolar nos mesmos intervalos e com as mesmas normais de World.
+function cutRoad(polys,s,sw) {
+  const full=pieces=>pieces?.length===1&&pieces[0][0]===0&&pieces[0][1]===1;
+  const l=full(s.swL)?sw:0,r=full(s.swR)?sw:0;
+  function cut(q) {
+    const next=[];
+    for(const p of polys) subtract(p,q,next);
+    polys=next;
+  }
   const edge=(x,z,n,w)=>[x+n[0]*w,z+n[1]*w];
-  return [edge(s.ax,s.az,s.na,-s.wa-l),edge(s.ax,s.az,s.na,s.wa+r),
-          edge(s.bx,s.bz,s.nb,s.wb+r),edge(s.bx,s.bz,s.nb,-s.wb-l)];
+  cut([edge(s.ax,s.az,s.na,-s.wa-l),edge(s.ax,s.az,s.na,s.wa+r),
+       edge(s.bx,s.bz,s.nb,s.wb+r),edge(s.bx,s.bz,s.nb,-s.wb-l)]);
+  function partial(pieces,side) {
+    const at=(t,d)=>{
+      const a=edge(s.ax,s.az,s.na,(s.wa+d)*side),b=edge(s.bx,s.bz,s.nb,(s.wb+d)*side);
+      return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+    };
+    for(const [a,b] of pieces) {
+      const q=[at(a,0),at(a,sw),at(b,sw),at(b,0)];
+      cut(side>0?q:q.reverse());
+    }
+  }
+  if(s.swL&&!l) partial(s.swL,-1);
+  if(s.swR&&!r) partial(s.swR,1);
+  return polys;
 }
 
 // Reutiliza o índice local de ruas. Uma ponte nunca corta o rio.
@@ -75,9 +118,7 @@ export function clipWater(arr,linear,c,cell,sw,bank) {
             if(Math.min(s.ax,s.bx)>x1+pad||Math.max(s.ax,s.bx)<x0-pad||
                Math.min(s.az,s.bz)>z1+pad||Math.max(s.az,s.bz)<z0-pad) continue;
             polys??=[[[arr[i],arr[i+1],arr[i+2],-1],[arr[i+3],arr[i+4],arr[i+5],1],[arr[i+6],arr[i+7],arr[i+8],last]]];
-            const next=[],q=quad(s,sw);
-            for(const p of polys) subtract(p,q,next);
-            polys=next;
+            polys=cutRoad(polys,s,sw);
           }
         }
     }

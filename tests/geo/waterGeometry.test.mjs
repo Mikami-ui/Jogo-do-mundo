@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ShapeUtils,Vector2} from 'three';
-import {openRings,riverLevels,clipWater} from '../../src/waterGeometry.js';
+import {openRings,riverLevels,riverSurface,clipWater} from '../../src/waterGeometry.js';
 
 test('Fechamento repetido não desloca índices das ilhas',()=>{
   const rings=openRings([[[0,0],[120,0],[120,72],[0,72],[0,0]],[[30,10],[30,30],[60,30],[60,10],[30,10]]]);
@@ -28,5 +28,25 @@ test('A rua recorta só seu corredor, a ponte não remove água',()=>{
     assert.equal(bank.length,a.length/3);
     assert.ok(bank.every(v=>v>=-1&&v<=1));
     if(br)assert.deepEqual(a,water);
+  }
+});
+test('A margem só perde a área da calçada efetivamente desenhada',()=>{
+  const s={na:[0,1],nb:[0,1],ax:0,az:4,bx:12,bz:4,hw:1,wa:1,wb:1};
+  const c={roadGrid:new Map([[0,[0]]]),segs:[s]};
+  const water=[0,1,0,12,1,0,12,1,12,0,1,0,12,1,12,0,1,12];
+  for(const side of ['swL','swR']){
+    s[side]=[[0,.25],[.75,1]];
+    const a=clipWater(water,false,c,16,1.6,[]);
+    let area=0;
+    for(let i=0;i<a.length;i+=9)area+=Math.abs((a[i+3]-a[i])*(a[i+8]-a[i+2])-(a[i+6]-a[i])*(a[i+5]-a[i+2]))/2;
+    assert.ok(Math.abs(area-110.4)<1e-6,'área restante '+area);
+    delete s[side];
+  }
+});
+test('Faces adjacentes do rio usam uma cota por vértice independente da triangulação percorrida',()=>{
+  const faces=[[0,1,2],[1,2,3],[3,2,4],[3,4,5]];
+  for(const tris of [faces,faces.slice().reverse()]){
+    assert.deepEqual(riverSurface([1,1,18,18,18,19],tris),[1,1,7,7,13,13]);
+    assert.deepEqual(riverSurface([1,2,4,7,8,9],tris),[1,2,4,7,8,9]);
   }
 });

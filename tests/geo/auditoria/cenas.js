@@ -14,7 +14,7 @@ export function run(name){
   if(bridge) Object.assign(C,{x:6,y:3,z:19});
   if(name==='ponte') Object.assign(C,{x:32,y:23,z:42});
   if(name==='beco') Object.assign(C,{x:0,y:11,z:16});
-  if(['lago','ilha','rio','umida','seca'].includes(name)) Object.assign(C,{x:0,y:100,z:38});
+  if(['lago','ilha','rio','poligono','umida','seca'].includes(name)) Object.assign(C,{x:0,y:100,z:38});
   camera.position.set(0,C.y,0);camera.lookAt(-C.x,bridge?2.6:0,-C.z);
   scene.background=new T.Color(0xc4def3);
   const light=new T.DirectionalLight(0xfff5d5,2);light.position.set(-8,12,7);
@@ -28,7 +28,7 @@ export function run(name){
     uWindS:3,uWet:0,uFrozen:0,uSeaCol:new T.Vector3(.035,.14,.27),uFreshCol:new T.Vector3(.06,.12,.075),
     uShadowOn:0,uShadowMatrix:new T.Matrix4(),uShadowTexel:0,uShadowMap:null
   }).map(([k,value])=>[k,{value}]));
-  const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
+  const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name==='poligono'?(x> -60?18:1):name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
   const world=new World(scene,f,terrain,G,camera);world.setQuality('baixa');
   function box(x,y,z,l,w,t,angle,col) {
     const m=new T.Mesh(new T.BoxGeometry(l,t,w),new T.MeshStandardMaterial({color:col}));
@@ -65,6 +65,8 @@ export function run(name){
       const close=ring=>[...ring,ring[0]];
       feature('water',{class:'lake'},close(rect(-60,-36,60,36)),close(rect(-15,-10,15,10).reverse()));break;
     }
+    case 'poligono':
+      feature('water',{class:'river'},[[-80,-20],[-20,-22],[16,-18],[80,-21],[80,20],[16,22],[-20,18],[-80,20]]);break;
     case 'rio':
       feature('waterway',{class:'river',width:'28 m'},[[-80,0],[80,0]]);break;
     case 'paralelas':

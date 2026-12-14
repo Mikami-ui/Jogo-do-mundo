@@ -22,7 +22,7 @@ with sync_playwright() as pw:
     wide='--amplas' in sys.argv
     page.goto('http://localhost/'+('?vias=amplas' if wide else ''))
     data={}
-    for name in (['grade'] if sys.argv[3]=='grade' else 'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira'.split() if sys.argv[3]=='vias' else 'lago ilha rio umida seca'.split()):
+    for name in (['grade'] if sys.argv[3]=='grade' else 'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira'.split() if sys.argv[3]=='vias' else 'lago ilha rio poligono umida seca'.split()):
         data[name]=page.evaluate("async name=>(await import('/cenas.js')).run(name)",name)
         print(name,data[name],flush=True)
         page.screenshot(path=out/(name+'.png'))
@@ -38,5 +38,5 @@ with sync_playwright() as pw:
             assert data['viaduto']['clearance']>=4.7 and data['ponte']['water']
         elif sys.argv[3]=='agua':
             assert abs(data['lago']['wet']-8208)<.01 and data['ilha']['wet']==8040
-            assert data['rio']['jump']==0 and data['umida']['wet']>0 and data['seca']['wet']==0
+            assert data['poligono']['jump']==data['rio']['jump']==0 and data['umida']['wet']>0 and data['seca']['wet']==0
     browser.close()
