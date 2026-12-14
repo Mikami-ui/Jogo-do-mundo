@@ -81,7 +81,7 @@ export function hasWalk(p,side) {
 // Distância da fachada à faixa de asfalto, projetada na direção do
 // segmento. A grade já está em metros locais. A margem inclui o passeio
 // quando ele existe. O limite é local, nunca o mínimo de um bloco inteiro.
-function facadeLimit(a,b,grid,half,left,right,start,end) {
+function facadeLimit(a,b,grid,half,left,right,start,end,original) {
   const [x,z]=a, dx=b[0]-x,dz=b[1]-z, len=Math.hypot(dx,dz);
   if(!len) return half;
   const reachLimit=half+Math.max(left,right)+.25;
@@ -97,12 +97,19 @@ function facadeLimit(a,b,grid,half,left,right,start,end) {
     const records=grid.get(i*4096+j);
     if(!records) continue;
     for(const rec of records) {
-      if(rec.minH>1 || (rec.det && rec.area<20)) continue;
+      if(rec.minH>1) continue;
+      const small=rec.det && rec.area<20;
+      if(small && half<=original) continue;
       const ring=rec.rings[0],prev=ring.at(-1);
       let u=(prev[0]-x)*ux+(prev[1]-z)*uz,v=(prev[1]-z)*ux-(prev[0]-x)*uz;
       for(const p of ring) {
         const t=(p[0]-x)*ux+(p[1]-z)*uz,d=(p[1]-z)*ux-(p[0]-x)*uz;
-        if(Math.min(u,t)<=high && Math.max(u,t)>=low && v*d>0) {
+        if(Math.min(u,t)<=high && Math.max(u,t)>=low) {
+          if(v*d<=0) {
+            // Conflito de origem. Não ampliar nem deslocar a construção.
+            limit=Math.min(limit,original);
+            u=t;v=d;continue;
+          }
           let reach=Math.min(Math.abs(v),Math.abs(d));
           if(reach<pad && t!==u) {
             const at=k=>v+(d-v)*Math.max(0,Math.min(1,(k-u)/(t-u)));
@@ -110,8 +117,9 @@ function facadeLimit(a,b,grid,half,left,right,start,end) {
           }
           // Se o eixo já atravessa uma detecção, não tentar solucionar
           // um erro de posição criando uma pista de largura zero.
-          if(reach>=1.5 && reach<pad)
-            limit=Math.min(limit,Math.max(1.25,reach-.25-(v<0?left:right)));
+          if(reach<1.5) limit=Math.min(limit,original);
+          else if(reach<pad)
+            limit=Math.min(limit,Math.max(small?original:1.25,reach-.25-(v<0?left:right)));
         }
         u=t;v=d;
       }
@@ -144,7 +152,7 @@ export function sampleRoad(profile,line,scale,grid,walk=0) {
   for(const i of corners) if(i>0) normals[i]=crossSection(pts,i,half);
   let widths;
   for(let i=1;i<pts.length;i++) {
-    const limit=facadeLimit(pts[i-1],pts[i],grid,half,left,right,normals[i-1],normals[i]);
+    const limit=facadeLimit(pts[i-1],pts[i],grid,half,left,right,normals[i-1],normals[i],(profile.original??profile.width)/2);
     if(limit>=half) continue;
     widths??=pts.map(()=>half);
     widths[i-1]=Math.min(widths[i-1],limit);

@@ -139,3 +139,11 @@ test('Acesso alargado volta à medida da ponte no apoio alinhado, sem modificar 
   near(approach.widths[2],6);
   assert.equal(span.widths,undefined);
 });
+test('Não ampliar sobre construções pequenas ou já em conflito com o eixo',()=>{
+  for(const [z,det] of [[1.2,false],[-2,false],[3,true]]){
+    const grid=new Map([[0,[{rings:[[[2,z],[5,z],[5,z+3],[2,z+3]]],det,area:9}]]]);
+    const p=roadProfile({class:'minor'},true);
+    const s=sampleRoad(p,[[0,0],[12,0]],1,grid);
+    assert.ok((s.widths?.[0]??p.width/2)<=p.original/2);
+  }
+});
