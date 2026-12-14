@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Player} from '../../src/player.js';
 import {Frame,RE} from '../../src/geo.js';
 import {vehicles,sweep} from './auditoria/sweep.mjs';
-import {metres,roadProfile,hasWalk,sampleRoad,crossSection,pavement,transitions,fitOverpasses} from '../../src/roads.js';
+import {metres,roadProfile,hasWalk,sampleRoad,limitExpansion,crossSection,pavement,transitions,fitOverpasses} from '../../src/roads.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
 const width=p=>roadProfile({class:'minor',...p}).width;
 test('Metros, unidades imperiais e limites sem conversão ambígua',()=>{
@@ -14,8 +15,8 @@ test('Metros, unidades imperiais e limites sem conversão ambígua',()=>{
 test('Hierarquia e separação das faixas, serviço, rampa, calçada e túnel',()=>{
   near(width({width:5,lanes:2,'width:lanes':'3|3'}),5);
   near(width({'width:lanes':'3|3.5'}),6.5);
-  near(width({class:'primary','lanes:forward':2,'lanes:backward':2}),14.8);
-  near(width({class:'motorway',lanes:3,oneway:1}),10.8);
+  near(width({class:'primary','lanes:forward':2,'lanes:backward':2}),18);
+  near(width({class:'motorway',lanes:3,oneway:1}),13.5);
   near(width({class:'motorway',ramp:1}),4);
   near(width({oneway:-1}),4.2);near(width({class:'service',service:'alley'}),3.2);
   near(width({width:10,'parking:right:width':2,'shoulder:left:width':1}),7);
@@ -80,13 +81,13 @@ test('A via recupera largura após uma fachada e não estreita outras ruas da fe
   const profile=roadProfile({class:'minor'});
   const grid=new Map([[0,[{rings:[[[4,4.6],[10,4.6],[10,8],[4,8]]]}]]]);
   const {pts,widths}=sampleRoad(profile,[[0,0],[90,0]],1,grid,1.6);
-  near(widths[0],2.75);near(widths[1],2.75);near(widths.at(-1),3.7);
+  near(widths[0],2.75);near(widths[1],2.75);near(widths.at(-1),4.75);
   for(let i=1;i<pts.length;i++)assert.ok(Math.abs(widths[i]-widths[i-1])<=(pts[i][0]-pts[i-1][0])/8);
   assert.equal(sampleRoad(profile,[[0,25],[90,25]],1,grid,1.6).widths,undefined);
-  assert.equal(profile.width,7.4);
-  near(width({class:'primary'}),8.8);near(width({class:'secondary'}),8.2);
+  assert.equal(profile.width,9.5);
+  near(width({class:'primary'}),12);near(width({class:'secondary'}),11);
   near(width({class:'minor',width:3}),3);
-  near(width({class:'service',service:'industrial'}),8.5);
+  near(width({class:'service',service:'industrial'}),13);
 });
 test('Esquina externa também reserva espaço e becos continuam estreitos',()=>{
   const grid=new Map([[0,[{rings:[[[12.5,6],[15,6],[15,7.5],[12.5,7.5]]]}]]]);
@@ -96,4 +97,45 @@ test('Esquina externa também reserva espaço e becos continuam estreitos',()=>{
   near(width({narrow:'yes'}),3.2);
   near(width({class:'primary',lanes:2,'width:lanes':'3.1|3.2'}),6.3);
   assert.equal(sampleRoad(roadProfile({class:'minor',brunnel:'bridge'}),s.pts,1,grid).widths,undefined);
+});
+test('Três cilindros do jogador na largura de referência e duas faixas de caminhão',()=>{
+  const player=new Player();let diameter;
+  player.phys={resolve(x,z,r){diameter=r*2;return {x,z,floor:0};}};
+  player.move(.016,0);
+  near(diameter*3,2.04);
+  assert.ok(diameter*3+.4<vehicles.truck[1]);
+  for(const wide of [false,true]) {
+    const profile=roadProfile({class:'minor'},wide);
+    assert.ok(profile.width>=2*(vehicles.truck[1]+.5));
+    near(profile.width,wide?14.8:9.5);
+    for(const tags of [{width:4.2},{'width:lanes':'3|3.1'},{maxwidth:2.3},{narrow:'yes'},{bridge:'yes'},{access:'private'}]){
+      const p=roadProfile({class:'minor',...tags},wide);
+      near(p.width,p.original);
+    }
+  }
+});
+test('Pistas paralelas deixam canteiro e os dois modos respeitam a margem do lago',()=>{
+  for(const wide of [false,true]){
+    const build=(z,layer=0)=>{
+      const p=roadProfile({class:'minor',layer},wide);
+      p.samples=[sampleRoad(p,[[0,z],[120,z]],1,new Map())];
+      return p;
+    };
+    const a=build(20),b=build(31),c=build(25,1);
+    limitExpansion([a,b,c],{},128,1.6);
+    for(const p of [a,b]) near(p.samples[0].widths?.[5]??p.width/2,wide?5:4.75);
+    assert.equal(c.samples[0].widths,undefined);
+    const d=build(20);
+    limitExpansion([d],{water:{extent:128,features:[{props:{class:'lake'},geom:[[[0,0],[120,0],[120,14],[0,14]]]}]}},128,1.6);
+    near(d.samples[0].widths[5],4.05);
+  }
+});
+test('Acesso alargado volta à medida da ponte no apoio alinhado, sem modificar o tabuleiro',()=>{
+  const line=(x,bridge)=>({bridge,hw:bridge?4.4:6,profile:{layer:+bridge,source:'class'},pts:[[x,0],[x+8,0],[x+32,0]],ys:[0,0,0],ns:[[0,1],[0,1],[0,1]],cum:[0,8,32]});
+  const span=line(0,true),approach=line(32,false);
+  transitions([span,approach]);
+  near(approach.widths?.[0]??approach.hw,4.4);
+  assert.ok(approach.widths[1]>4.4&&approach.widths[1]<6);
+  near(approach.widths[2],6);
+  assert.equal(span.widths,undefined);
 });

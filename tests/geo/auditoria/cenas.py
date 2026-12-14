@@ -6,7 +6,7 @@ root,out=map(Path,sys.argv[1:3])
 out.mkdir(parents=True,exist_ok=True)
 def serve(route):
     p=route.request.url.split('/',3)[-1]
-    if not p:
+    if not p or p.startswith('?'):
         return route.fulfill(content_type='text/html',body='<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>')
     if p=='three.js': f=Path('node_modules/three/build/three.module.min.js')
     elif p in ['cenas.js','sweep.mjs']: f=Path(__file__).with_name(p)
@@ -19,9 +19,10 @@ with sync_playwright() as pw:
     errors=[]
     page.on('console',lambda m:errors.append(m.text[:500]) if m.type=='error' else None)
     page.on('pageerror',lambda m:errors.append(str(m)))
-    page.goto('http://localhost/')
+    wide='--amplas' in sys.argv
+    page.goto('http://localhost/'+('?vias=amplas' if wide else ''))
     data={}
-    for name in (['grade'] if sys.argv[3]=='grade' else 'dupla fachada avenida curva viaduto ponte beco ladeira'.split() if sys.argv[3]=='vias' else 'lago ilha rio umida seca'.split()):
+    for name in (['grade'] if sys.argv[3]=='grade' else 'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira'.split() if sys.argv[3]=='vias' else 'lago ilha rio umida seca'.split()):
         data[name]=page.evaluate("async name=>(await import('/cenas.js')).run(name)",name)
         print(name,data[name],flush=True)
         page.screenshot(path=out/(name+'.png'))
@@ -30,7 +31,10 @@ with sync_playwright() as pw:
     if root.resolve()==Path.cwd():
         if sys.argv[3]=='vias':
             assert all(row['maxError']<.001 and not row['miss'] for row in data.values())
-            assert abs(data['fachada']['range'][0]-5.7)<.01 and data['fachada']['range'][1]==7.4
+            assert abs(data['fachada']['range'][0]-5.7)<.01 and data['fachada']['range'][1]==(14.8 if wide else 9.5)
+            assert data['paralelas']['range'][1]<=10.01
+            assert data['margem']['range'][1]<=8.11
+            assert data['beco']['range']==[3,3]
             assert data['viaduto']['clearance']>=4.7 and data['ponte']['water']
         elif sys.argv[3]=='agua':
             assert abs(data['lago']['wet']-8208)<.01 and data['ilha']['wet']==8040

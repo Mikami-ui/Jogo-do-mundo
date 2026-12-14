@@ -1,7 +1,7 @@
 import { openRings, riverLevels, clipWater } from './waterGeometry.js';
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
-import { roadProfile, sampleRoad, crossSection, transitions, pavement, hasWalk, isBridge, fitOverpasses } from './roads.js';
+import { roadProfile, sampleRoad, limitExpansion, crossSection, transitions, pavement, hasWalk, isBridge, fitOverpasses } from './roads.js';
 import { halfWidth, banks } from './waterways.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
@@ -123,6 +123,7 @@ function landcoverGrid(LC, LU) {
 export class World {
   constructor(scene, frame, terrain, G, camera) {
     this.scene = scene; this.frame = frame; this.terrain = terrain; this.G = G; this.camera = camera;
+    this.wideRoads=typeof location!=='undefined' && new URLSearchParams(location.search).get('vias')==='amplas';
     this.cells = new Map(); this.inflight = 0; this.inflightO = 0; this.template = null; this.failed = false; this.on = true; this.labelsOn = true;
     this.radius = 1; this.snowRoof = false; this.night = { value: 0 }; this.pm = null; this.bDist = 900; this.pDist = 300;
     this.group = new THREE.Group(); scene.add(this.group);
@@ -315,12 +316,13 @@ export class World {
     const profiles=new Map();
     for(const ft of c.layers.transportation?.features||[]) {
       if(ft.type!==2) continue;
-      const profile=roadProfile(ft.props);
+      const profile=roadProfile(ft.props,this.wideRoads);
       if(!profile) continue;
       const scale=sizeL/c.layers.transportation.extent;
       profile.samples=ft.geom.map(line=>sampleRoad(profile,line,scale,c.recGrid,SW));
       profiles.set(ft,profile);
     }
+    limitExpansion(profiles,c.layers,sizeL,SW);
     // relevo de radar nas cidades: aplaina o morrinho de cada prédio antes de assentar ruas e casas, e corta a ladeira forte
     // na beira das ruas (terrain.flatten).
     // Máscara = pixels do tile de altitude de detalhe com prédio a até 2 pixels; só em célula com casas de verdade e longe
@@ -654,7 +656,7 @@ export class World {
         for (const i of a) {
           const sg = c.segs[i]; if (sg.li === li || sg.rail) continue;
           const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez, t = l2 > 0 ? Math.max(0, Math.min(1, ((x - sg.ax) * ex + (z - sg.az) * ez) / l2)) : 0;
-          if (Math.hypot(x - sg.ax - ex * t, z - sg.az - ez * t) < sg.hw - 0.15 && Math.abs(sg.ya + (sg.yb - sg.ya) * t - y) < 1.5) return true;
+          if (Math.hypot(x - sg.ax - ex * t, z - sg.az - ez * t) < sg.wa + (sg.wb-sg.wa)*t - 0.15 && Math.abs(sg.ya + (sg.yb - sg.ya) * t - y) < 1.5) return true;
         }
         return false;
       };

@@ -67,6 +67,13 @@ export function run(name){
     }
     case 'rio':
       feature('waterway',{class:'river',width:'28 m'},[[-80,0],[80,0]]);break;
+    case 'paralelas':
+      for(const z of [-5.5,5.5]) road({class:'minor',sidewalk:'no'},[[-110,z],[110,z]]);
+      break;
+    case 'margem':
+      road({class:'minor'});
+      feature('water',{class:'lake'},rect(-180,-80,180,-6));
+      break;
     case 'fachada':
       road({class:'minor'});
       feature('building',{render_height:4},rect(-12,-12,-1,-4.7));

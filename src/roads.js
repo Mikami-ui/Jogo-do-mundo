@@ -1,5 +1,9 @@
+import {halfWidth} from './waterways.js';
 // Metros na base tangente do World. As tags opcionais dependem do provedor MVT.
 const estimates={motorway:7.5,trunk:8,primary:8.8,secondary:8.2,tertiary:7.8,minor:7.4,service:3.6,busway:7.4};
+// A comparação é por URL e não grava preferências. Medidas explícitas,
+// acessos estreitos e obras de arte não participam do alargamento.
+const targets={motorway:9.4,trunk:10,primary:12,secondary:11,tertiary:10,minor:9.5,busway:9};
 const enabled=v=>v!=null && !['0','false','no',''].includes(String(v));
 export const isTunnel=p=>p.brunnel==='tunnel'||enabled(p.tunnel);
 export const isBridge=p=>p.brunnel==='bridge'||enabled(p.bridge);
@@ -12,7 +16,7 @@ export function metres(value) {
   return +m[1]*({cm:.01,ft:.3048,feet:.3048,"'":.3048,in:.0254,'"':.0254}[m[2]?.toLowerCase()]??1);
 }
 function lanes(v) {return /^([1-9]|1[0-6])$/.test(String(v))?+v:0;}
-export function roadProfile(p) {
+export function roadProfile(p,wide=false) {
   const cl=p.class;
   if(isTunnel(p)) return null;
   if(cl==='rail'||cl==='pier') return {width:cl==='rail'?2.6:4,source:cl,tags:p,lanes:0};
@@ -52,9 +56,20 @@ export function roadProfile(p) {
     if(width-sides>=Math.max(2,n*1.8)) width-=sides;
   }
   if(!n) n=width>=6?2:1;
+  const original=width;
+  const industrial=p.service==='industrial'&&!one;
+  const fixed=ramp || isBridge(p) || p.narrow==='yes' || p.service==='alley' ||
+    type==='living_street' || p.junction==='roundabout' || p.hgv==='no' ||
+    ['private','no'].includes(p.access) || metres(p.maxwidth)!=null || p.layer<0;
+  if(!fixed && (targets[cl]||industrial)) {
+    if(source==='class' && (!one||express))
+      width=wide ? original*2 : industrial ? 13 : targets[cl];
+    else if(source==='lanes' && n>=2)
+      width=Math.max(width,n*(wide?5:4.5));
+  }
   // A faixa útil não recebe a largura de acostamentos, estacionamento ou calçadas.
   // As tags brutas ficam disponíveis, inclusive limites legais distintos da geometria.
-  return {width,lanes:n,one,source,tags:p,layer:Number(p.layer)||0,
+  return {width,original,lanes:n,one,source,tags:p,layer:Number(p.layer)||0,
     maxheight:metres(p.maxheight),maxwidth:metres(p.maxwidth),maxlength:metres(p.maxlength)};
 }
 export function hasWalk(p,side) {
@@ -135,6 +150,11 @@ export function sampleRoad(profile,line,scale,grid,walk=0) {
     widths[i-1]=Math.min(widths[i-1],limit);
     widths[i]=limit;
   }
+  smoothWidths(pts,widths);
+  return {pts,widths};
+}
+
+function smoothWidths(pts,widths) {
   // Reabrir o corredor de forma gradual, no máximo 1 m por 8 m de cada lado.
   if(widths) for(const step of [1,-1]) {
     for(let i=step>0?1:pts.length-2;i>=0&&i<pts.length;i+=step) {
@@ -142,7 +162,100 @@ export function sampleRoad(profile,line,scale,grid,walk=0) {
       widths[i]=Math.min(widths[i],widths[i-step]+Math.hypot(a[0]-b[0],a[1]-b[1])/8);
     }
   }
-  return {pts,widths};
+}
+
+// Índice temporário por bloco. Usa os mesmos eixos OSM, sem solicitações
+// extras. Preservar o canteiro entre pistas separadas e a margem de água.
+export function limitExpansion(profiles,layers,size,walk) {
+  const grid=new Map(),cell=32;
+  function add(a,b,margin,profile,line) {
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    if(!len) return;
+    const edge={a,b,margin,profile,line,ux:dx/len,uz:dz/len};
+    const n=Math.ceil(len/cell);
+    // Divisão só para o índice, inclusive em costas com diagonais longas.
+    for(let k=0;k<n;k++) {
+      const x=a[0]+dx*(k+.5)/n,z=a[1]+dz*(k+.5)/n;
+      const pad=margin+len/(2*n);
+      for(let i=Math.floor((x-pad)/cell);i<=Math.floor((x+pad)/cell);i++)
+        for(let j=Math.floor((z-pad)/cell);j<=Math.floor((z+pad)/cell);j++){
+          const key=i*4096+j;
+          let list=grid.get(key);
+          if(!list) grid.set(key,list=[]);
+          if(list.at(-1)!==edge) list.push(edge);
+        }
+    }
+  }
+  let needed=false;
+  for(const p of profiles.values()) if(p.width>p.original) {needed=true;break;}
+  if(!needed) return;
+  for(const p of profiles.values()) {
+    if(isBridge(p.tags)||p.source==='pier') continue;
+    for(const line of p.samples) for(let i=1;i<line.pts.length;i++)
+      add(line.pts[i-1],line.pts[i],p.width/2,p,line);
+  }
+  for(const name of ['water','waterway']) {
+    const layer=layers[name];
+    if(!layer) continue;
+    const scale=size/layer.extent;
+    for(const ft of layer.features) {
+      const linear=name==='waterway';
+      const margin=linear?halfWidth(ft.props):0;
+      if(isTunnel(ft.props)||ft.props.intermittent===1&&linear||linear&&!margin) continue;
+      for(const ring of ft.geom) {
+        let a=linear?null:ring.at(-1)?.map(v=>v*scale);
+        for(const pt of ring) {
+          const b=[pt[0]*scale,pt[1]*scale];
+          if(a) add(a,b,margin,null,null);
+          a=b;
+        }
+      }
+    }
+  }
+  const seen=new Set();
+  for(const p of profiles.values()) {
+    if(!(p.width>p.original)) continue;
+    const half=p.width/2;
+    const sw=['primary','secondary','tertiary','minor'].includes(p.tags.class)?walk:0;
+    for(const line of p.samples) {
+      const {pts}=line;
+      for(let k=1;k<pts.length;k++) {
+        const a=pts[k-1],b=pts[k],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+        const ux=dx/len,uz=dz/len,pad=half+sw+1;
+        let limit=half;
+        seen.clear();
+        for(let i=Math.floor((Math.min(a[0],b[0])-pad)/cell);i<=Math.floor((Math.max(a[0],b[0])+pad)/cell);i++)
+          for(let j=Math.floor((Math.min(a[1],b[1])-pad)/cell);j<=Math.floor((Math.max(a[1],b[1])+pad)/cell);j++) {
+            const list=grid.get(i*4096+j);
+            if(!list) continue;
+            for(const e of list) {
+              if(e.line===line||seen.has(e)) continue;
+              seen.add(e);
+              const other=e.profile;
+              if(other && ((other.layer??0)!==p.layer || Math.abs(ux*e.ux+uz*e.uz)<.94)) continue;
+              const x=e.a[0]-a[0],z=e.a[1]-a[1],X=e.b[0]-a[0],Z=e.b[1]-a[1];
+              const u=x*ux+z*uz,v=X*ux+Z*uz;
+              if(Math.max(u,v)<=0 || Math.min(u,v)>=len) continue;
+              const l=z*ux-x*uz,r=Z*ux-X*uz;
+              if(l*r<=0 && other) continue;
+              const side=t=>l+(r-l)*Math.min(1,Math.max(0,(t-u)/(v-u)));
+              const distance=l*r<=0?0:u===v?Math.min(Math.abs(l),Math.abs(r)):
+                Math.min(Math.abs(side(0)),Math.abs(side(len)));
+              const clearance=other?.width>other?.original ?
+                Math.min((distance-1)/2,distance-other.original/2-1) :
+                distance-e.margin-(other?1:sw+.35);
+              limit=Math.min(limit,Math.max(p.original/2,clearance));
+            }
+          }
+        if(limit<half) {
+          const widths=line.widths??=pts.map(()=>half);
+          widths[k-1]=Math.min(widths[k-1],limit);
+          widths[k]=Math.min(widths[k],limit);
+        }
+      }
+      smoothWidths(pts,line.widths);
+    }
+  }
 }
 
 // Bissetriz das direções unitárias, independente do comprimento dos segmentos.
@@ -163,9 +276,9 @@ export function crossSection(pts,i,half) {
 export function transitions(lines) {
   const ends=new Map();
   for(const l of lines) {
-    if(l.bridge||l.cl==='rail') continue;
+    if(l.cl==='pier'||l.cl==='rail') continue;
     for(const i of [0,l.pts.length-1]) {
-      const k=l.pts[i].join('/')+'/'+l.profile.layer;
+      const k=l.pts[i].join('/');
       if(!ends.has(k)) ends.set(k,[]);
       ends.get(k).push([l,i]);
     }
@@ -173,12 +286,14 @@ export function transitions(lines) {
   for(const pair of ends.values()) {
     if(pair.length!==2) continue;
     const [[a,i],[b,j]]=pair;
+    // O apoio da ponte pode mudar de layer sem mudar a cota da entrada.
+    if(a.bridge&&b.bridge || !a.bridge&&!b.bridge&&a.profile.layer!==b.profile.layer) continue;
     const ha=a.widths?.[i]??a.hw,hb=b.widths?.[j]??b.hw;
     if(a===b||ha===hb||Math.abs(a.ys[i]-b.ys[j])>.25) continue;
     const dot=(a.ns[i][0]*b.ns[j][0]+a.ns[i][1]*b.ns[j][1])*(i?1:-1)*(j?1:-1);
     if(dot>-.9) continue;
     const [wide,start]=ha>hb?[a,i]:[b,j];
-    if(['width','width:lanes'].includes(wide.profile.source)) continue;
+    if(wide.bridge||['width','width:lanes'].includes(wide.profile.source)) continue;
     const delta=wide.hw-Math.min(ha,hb),run=Math.min(24,Math.max(9,delta*6));
     if(wide.cum.at(-1)<run) continue;
     wide.widths??=wide.pts.map(()=>wide.hw);
