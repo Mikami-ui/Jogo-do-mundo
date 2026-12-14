@@ -120,8 +120,21 @@ void main(){
   float h = position.y;
   float th = dp/ATM_R;
   vec2 dir = dp > 1e-3 ? p/dp : vec2(0.0, 1.0);
+  // Perto da câmera, um pequeno erro absoluto de sin(th) na GPU é
+  // multiplicado pelo raio da Terra. Usar as séries de sinc e 1-cos
+  // na projeção esférica local, preservando altitude e curvatura.
   float s = sin(th), c = cos(th), hs = sin(th*0.5);
   vec3 wp = vec3(dir.x*(ATM_R+h)*s, h*c - ATM_R*2.0*hs*hs, dir.y*(ATM_R+h)*s);
+  if (dp < 20000.0) {
+    float t2 = th*th;
+    float sinc = 1.0 - t2/6.0;
+    float drop = t2*(0.5 - t2/24.0);
+    float fade = smoothstep(10000.0, 20000.0, dp);
+    s = mix(th*sinc, s, fade);
+    c = mix(1.0 - drop, c, fade);
+    vec2 xz = p*((1.0 + h/ATM_R)*sinc);
+    wp = mix(vec3(xz.x, h - (ATM_R+h)*drop, xz.y), wp, fade);
+  }
   vec3 ax = vec3(dir.y, 0.0, -dir.x);
   vec3 n = normal;
   vN = n*c + cross(ax, n)*s + ax*dot(ax, n)*(1.0-c);

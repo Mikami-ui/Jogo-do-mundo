@@ -1234,19 +1234,22 @@ function seasonal(lat, doy) {
 }
 
 // ---------------- laço principal ----------------
-const clock = new THREE.Clock();
+let previousFrame;
 const tmpV = new THREE.Vector3(), fwdV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 let stepAcc = 0, prevYaw = 0, lastStroke = -1;
 const menuT = Math.floor(Date.now() / 86400000) * 86400000 + 11.5 * 3600000; // 11h30 no Mont Blanc (fuso ~UTC)
 let hudT = 0, fps = 60;
 // um erro num quadro não pode apagar a tela para sempre: é mostrado na tela e o jogo tenta seguir
-function loop() {
+function loop(stamp) {
   requestAnimationFrame(loop);
-  try { tick(); } catch (e) { reportError(e); }
+  // O início da execução pode atrasar mesmo em quadros igualmente espaçados.
+  // Usar a linha do tempo do navegador evita alternar passos longos e curtos.
+  const dt = Math.min(Math.max(0, stamp - (previousFrame ?? stamp)) / 1000, 0.1);
+  previousFrame = stamp;
+  try { tick(dt); } catch (e) { reportError(e); }
 }
-function tick() {
+function tick(dt) {
   const t0 = performance.now();
-  const dt = Math.min(clock.getDelta(), 0.1);
   fps = lerp(fps, 1 / Math.max(dt, 1e-3), 0.05);
   autoQuality(dt, fps);
   G.uTime.value += dt;
@@ -1628,7 +1631,7 @@ resize();
 G.uSunDir.value.set(0.3, 0.6, -0.5).normalize();
 globe.loadTextures(S.img);
 $('boot').textContent = 'Versão ' + (typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev');
-loop();
+requestAnimationFrame(loop);
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0); rig.mode = 1;
 document.addEventListener('visibilitychange', () => { if (sound.ctx) { if (document.hidden) sound.ctx.suspend?.(); else sound.ctx.resume?.(); } }); // sem som com o jogo em segundo plano
