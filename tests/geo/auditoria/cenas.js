@@ -11,7 +11,7 @@ export function run(name){
   const lat=name==="seca"?24:name==="umida"?-29.991:-22.958,lon=name==="seca"?18:name==="umida"?-51.151:-43.178,f=new Frame(lat,lon),size=tileSize(14),extent=size*f.k,h=extent/2;
   const C={x:0,y:15,z:23},snow=false,mountain=false,woods=false;
   const shift=name==='limite'?3.5-h:name==='dono'?3.5+h:0;
-  const hill=name==='ladeira'||name==='cotovelo',bridge=name==='viaduto';
+  const hill=name==='ladeira'||name==='cotovelo',bridge=['viaduto','vaoInclinado','vaoRestrito'].includes(name);
   if(bridge) Object.assign(C,{x:6,y:3,z:19});
   if(name==='ponte') Object.assign(C,{x:32,y:23,z:42});
   if(name==='beco') Object.assign(C,{x:0,y:11,z:16});
@@ -29,7 +29,7 @@ export function run(name){
     uWindS:3,uWet:0,uFrozen:0,uSeaCol:new T.Vector3(.035,.14,.27),uFreshCol:new T.Vector3(.06,.12,.075),
     uShadowOn:0,uShadowMatrix:new T.Matrix4(),uShadowTexel:0,uShadowMap:null
   }).map(([k,value])=>[k,{value}]));
-  const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name==='poligono'?(x> -60?18:1):name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
+  const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name.startsWith('vao')?1+.14*z:name==='entradaInclinada'?1+.12*z:name==='poligono'?(x> -60?18:1):name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
   const world=new World(scene,f,terrain,G,camera);world.setQuality('baixa');
   function box(x,y,z,l,w,t,angle,col) {
     const m=new T.Mesh(new T.BoxGeometry(l,t,w),new T.MeshStandardMaterial({color:col}));
@@ -40,6 +40,11 @@ export function run(name){
   const floor=box(0,hill?7.85:-.15,0,800,800,.2,0,0x808d68);
   if(hill) floor.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-.17,1,-.16).normalize());
   const layers={};
+  let rails=[];
+  if(name==='ponteCurva') world.physics={
+    addGroup(x,z,k,size,items){rails=items.filter(item=>item.id?.startsWith('brp:'));},
+    removeGroup(){}
+  };
   function feature(layer,props,...rings){
     (layers[layer]??={extent,features:[]}).features.push({type:['transportation','waterway'].includes(layer)?2:3,props,
       geom:rings.map(line=>line.map(([x,z])=>[h+x,h+z+shift]))});
@@ -109,6 +114,23 @@ export function run(name){
       box(4+(wb+nose)/2,1.5,0,wb+nose,w,y,0,0xf9a932);
       box(4-back/2*Math.cos(a),1.5,-back/2*Math.sin(a),back,w,y,a,0x349cc0);break;
     }
+    case 'entradaCurva':
+    case 'entradaInclinada':
+    case 'entradaCurta': {
+      const start=name==='entradaCurta'?[-7,0]:name==='entradaCurva'?[-45,18]:[-45,0];
+      road({class:'primary'},[start,[0,0]]);
+      road({class:'primary',brunnel:'bridge',layer:1},[[0,0],[110,0]]);
+      break;
+    }
+    case 'ponteCurva':
+      road({class:'primary',brunnel:'bridge',layer:1},[[-60,0],[0,0],[42,24]]);
+      break;
+    case 'vaoInclinado':
+    case 'vaoRestrito':
+      road({class:'primary',brunnel:'bridge',layer:1});
+      road({class:'primary',...(name==='vaoRestrito'?{maxheight:'3.9 m'}:{})},[[0,-90],[0,90]]);
+      box(0,1.5,0,12,2.6,4.4,Math.PI/2,0xffb943).rotateZ(Math.atan(.14));
+      break;
     case 'viaduto':
       road({class:'primary',brunnel:'bridge',layer:1});road({class:'primary'},[[0,-90],[0,90]]);truck(-1.8,0,Math.PI/2);break;
     case 'ponte':
@@ -141,17 +163,70 @@ export function run(name){
     samples.sort((a,b)=>a-b);
     return {ms:samples[12],p95:samples[23],segments:c.segs.length,vertices:mesh.geometry.attributes.position.count};
   }
+  const checks={};
+  if(name.startsWith('entrada')){
+    const first=c.segs.find(s=>s.br),last=c.segs.filter(s=>!s.br).at(-1);
+    checks.approach=2*last.wb;checks.deck=2*first.wa;
+    let gap=0,total=0,step=0;
+    // Amostrar a faixa usada por dois caminhões de 2,60 m com folgas.
+    for(let j=-31;j<=31;j++){
+      const z=j/10;
+      for(let i=-40;i<=40;i++){
+        total++;
+        if(world.surfaceAt(i/20,z,1.5)?.kind!=='road')gap++;
+      }
+      if(name==='entradaInclinada'){
+        const y=x=>world.surfaceAt(x,z,1.5)?.y;
+        step=Math.max(step,Math.abs(y(-.001)-y(.001)));
+      }
+    }
+    Object.assign(checks,{gap,total,step});
+  }
+  if(name==='ponteCurva'){
+    let seam=0;
+    for(const side of [-1,1]){
+      const row=rails.filter(q=>q.id.endsWith(':'+side+':0'));
+      for(let i=1;i<row.length;i++){
+        const a=row[i-1],b=row[i];
+        seam=Math.max(seam,Math.hypot(a.x+a.hx*a.c-b.x+b.hx*b.c,a.z+a.hx*a.s-b.z+b.hx*b.s));
+      }
+    }
+    Object.assign(checks,{seam,rails:rails.length});
+  }
+  if(bridge){
+    // Interseção vertical com o concreto na face inferior, em coordenadas do bloco.
+    const pos=sidewalks[0].geometry.attributes.position;
+    const ray=new T.Ray(new T.Vector3(),new T.Vector3(0,1,0));
+    const a=new T.Vector3(),b=new T.Vector3(),d=new T.Vector3(),hit=new T.Vector3();
+    let min=Infinity,n=0;
+    for(const x of [-3.1,-1.55,0,1.55,3.1])for(let k=-18;k<=18;k++){
+      const z=k/4,y=world.surfaceAt(x,z,1.5+.14*z).y;
+      ray.origin.set(h+x,y,h+z);
+      let low=Infinity;
+      for(let i=0;i<pos.count;i+=3){
+        if(ray.intersectTriangle(a.fromBufferAttribute(pos,i),b.fromBufferAttribute(pos,i+1),d.fromBufferAttribute(pos,i+2),false,hit))low=Math.min(low,hit.y-y);
+      }
+      if(Number.isFinite(low)){min=Math.min(min,low);n++;}
+    }
+    Object.assign(checks,{min,n});
+  }
   let error=0,miss=0;
-  if(mesh && !bridge){
+  if(mesh){
     const p=mesh.geometry.attributes.position;
-    for(let i=0;i<p.count;i+=name==='ponte'?6:18)for(const j of [i,i+3]){
+    let i=0;
+    for(const sg of c.segs){
+      for(const j of [i,i+3]){
       const mean=fn=>(fn(j)+fn(j+1)+fn(j+2))/3;
       const y=mean(k=>p.getY(k)),s=world.surfaceAt(mean(k=>p.getX(k))-h,mean(k=>p.getZ(k))-h-shift,y);
       if(s?.kind!=='road')miss++;else error=Math.max(error,Math.abs(s.y-y));
+      }
+      i+=sg.br?6:18;
     }
+    if(i!==p.count)throw Error("malha de pista incompleta");
   }
   const walk={samples:0,missing:0,error:0,inside:0};
   for(const m of sidewalks){
+    if(!c.chunks.some(chunk=>chunk.props?.includes(m)))continue;
     const p=m.geometry.attributes.position;
     // Seis vértices de piso seguidos do meio-fio e do muro de arrimo.
     for(let i=0;i<p.count;i+=18)for(const j of [i,i+3]){
@@ -183,6 +258,6 @@ export function run(name){
   const asphalt=c.segs?.map(s=>2*(s.wa??s.hw));
   const range=asphalt?.length?[Math.min(...asphalt),Math.max(...asphalt)]:null;
   const center=c.segs?.filter(s=>Math.abs(s.ax-h)<5).map(s=>s.wa*2)??[];
-  return {walk,owned:c.chunks.reduce((n,ch)=>n+ch.recs.length,0),center,wet,jump,range,width:c.segs?.length?c.segs[0].hw*2:null,vertices:mesh?.geometry.attributes.position.count,water:water?.geometry.attributes.position.count,
+  return {checks,walk,owned:c.chunks.reduce((n,ch)=>n+ch.recs.length,0),center,wet,jump,range,width:c.segs?.length?c.segs[0].hw*2:null,vertices:mesh?.geometry.attributes.position.count,water:water?.geometry.attributes.position.count,
     maxError:error,miss,ms:samples.sort((a,b)=>a-b)[12],clearance:bridge?world.surfaceAt(0,0,12).y-1.03-world.surfaceAt(0,0,1.5).y:null};
 }

@@ -24,6 +24,7 @@ with sync_playwright() as pw:
     data={}
     groups={
         'grade':'grade',
+        'pontes':'entradaCurva entradaInclinada entradaCurta ponteCurva vaoInclinado vaoRestrito viaduto',
         'bordas':'limite dono justa retorno cotovelo',
         'vias':'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira',
         'agua':'lago ilha rio poligono umida seca'
@@ -42,6 +43,17 @@ with sync_playwright() as pw:
             assert data['margem']['range'][1]<=8.11
             assert data['beco']['range']==[3,3]
             assert data['viaduto']['clearance']>=4.7 and data['ponte']['water']
+        elif sys.argv[3]=='pontes':
+            assert all(row['maxError']<.001 and not row['miss'] for row in data.values())
+            measures={k:v['checks'] for k,v in data.items()}
+            for key in ['entradaCurva','entradaInclinada','entradaCurta']:
+                m=measures[key]
+                assert m['gap']==0 and m['total']==5103 and m['step']<.001
+                assert m['approach']==m['deck']==8.8
+            assert measures['ponteCurva']['seam']<.001 and measures['ponteCurva']['rails']>=20
+            for key in ['viaduto','vaoInclinado']:
+                assert measures[key]['min']>=4.899 and measures[key]['n']==185
+            assert abs(measures['vaoRestrito']['min']-3.4313)<.001
         elif sys.argv[3]=='bordas':
             assert data['limite']['owned']==0 and data['dono']['owned']==1
             assert data['limite']['center']==data['dono']['center']==[4.3,4.3]

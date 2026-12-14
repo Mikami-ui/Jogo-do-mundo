@@ -167,3 +167,14 @@ test('Consulta de calÃ§ada considera a diagonal e os recortes sem dar piso no vÃ
   near(at(1,.5),3.5);near(at(1.5,.25),2.25);near(at(.5,.75),2.75);
   near(at(4,.5),2);assert.equal(at(3,.5),null);assert.equal(at(1,2),null);
 });
+test('Cabeceira invertida combina normais e caimento sem mudar a outra ponta',()=>{
+  const make=bridge=>({bridge,profile:{layer:+bridge},hw:4,ys:[0,0,0],cum:[0,8,22],
+    pts:[[0,0],[bridge?8:-8,0],[bridge?22:-22,0]],ns:[[0,bridge?1:-1],[0,1],[0,1]]});
+  const a=make(false),b=make(true);
+  a.ns[0]=[.28,-.96];a.lf=[[.3,0,0,0,0,0],[-.1,0,0,0,0,0]];
+  transitions([a,b]);
+  near(a.ns[0][0],0);near(a.ns[0][1],-1);
+  near(b.lf[1][0],.3);near(b.lf[0][0],-.1);near(b.lf[1][4],0);
+  const c=make(true);c.ys[0]=4;
+  transitions([a,c]);assert.equal(c.lf,undefined);
+});

@@ -575,7 +575,6 @@ export class World {
           const L = { profile, widths, custom:!!endY, pts, cum, ys, ns, hw, cl, mark, g0, bridge, lf, li: lines.length, s0: c.segs.length };
           for (let i = 0; i < pts.length - 1; i++) {
             const sg = { profile, na:ns[i],nb:ns[i+1], ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ya: ys[i], yb: ys[i + 1], hw, li: L.li, rail: cl === 'rail', br: bridge };
-            if (lf) { sg.la = [lf[0][i * 2], lf[1][i * 2], lf[0][i * 2 + 1], lf[1][i * 2 + 1]]; sg.lb = [lf[0][i * 2 + 2], lf[1][i * 2 + 2], lf[0][i * 2 + 3], lf[1][i * 2 + 3]]; }
             gridAdd(c.segs.push(sg) - 1, sg);
           }
           lines.push(L);
@@ -588,6 +587,8 @@ export class World {
       fitOverpasses(lines,c.segs,c.roadGrid,RC);
       for(const L of lines) for(let i=0;i<L.pts.length-1;i++) {
         const sg=c.segs[L.s0+i];
+        const lf=L.lf;
+        if (lf) { sg.la = [lf[0][i * 2], lf[1][i * 2], lf[0][i * 2 + 1], lf[1][i * 2 + 1]]; sg.lb = [lf[0][i * 2 + 2], lf[1][i * 2 + 2], lf[0][i * 2 + 3], lf[1][i * 2 + 3]]; }
         sg.wa=L.widths?.[i]??L.hw; sg.wb=L.widths?.[i+1]??L.hw;
         sg.ya=L.ys[i]; sg.yb=L.ys[i+1];
       }
@@ -656,7 +657,10 @@ export class World {
       // laje entre p0 (altura y0) e p1 (y1): largura 2·ht, espessura th; segue a rampa
       const slab = (p0, y0, p1, y1, ht, th, col) => {
         const dx = p1[0] - p0[0], dz = p1[1] - p0[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * ht, nz = dx / l * ht;
-        const T4 = [[p0[0] - nx, y0, p0[1] - nz], [p1[0] - nx, y1, p1[1] - nz], [p1[0] + nx, y1, p1[1] + nz], [p0[0] + nx, y0, p0[1] + nz]], B4 = T4.map((v) => [v[0], v[1] - th, v[2]]);
+        slabFaces([[p0[0] - nx, y0, p0[1] - nz], [p1[0] - nx, y1, p1[1] - nz], [p1[0] + nx, y1, p1[1] + nz], [p0[0] + nx, y0, p0[1] + nz]],th,col);
+      };
+      const slabFaces = (T4,th,col) => {
+        const B4 = T4.map((v) => [v[0], v[1] - th, v[2]]);
         pq(T4[0], T4[1], T4[2], T4[3], col); pq(B4[0], B4[1], B4[2], B4[3], col);
         for (let i = 0; i < 4; i++) pq(B4[i], B4[(i + 1) % 4], T4[(i + 1) % 4], T4[i], col);
       };
@@ -732,18 +736,33 @@ export class World {
           const cl = clipT(a, b); if (!cl) continue;
           const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], yt = (t) => ys[i] + (ys[i + 1] - ys[i]) * t;
           const [t0, t1] = cl, A = at(t0), B = at(t1), lc = l * (t1 - t0);
-          slab(A, yt(t0) - 0.03, B, yt(t1) - 0.03, hw + 0.3, 1, cGird);
+          // Mesmas seções da malha do asfalto, inclusive na parte externa da curva.
+          const edge=(t,off)=>{
+            const p=at(t),n=L.ns[i],m=L.ns[i+1];
+            return [p[0]+off*(n[0]+(m[0]-n[0])*t),p[1]+off*(n[1]+(m[1]-n[1])*t)];
+          };
+          const height=(t,sd)=>{
+            const side=L.lf?.[sd>0?1:0];
+            return yt(t)+(side?side[2*i]*(1-t)+side[2*i+2]*t:0);
+          };
+          const corner=(t,sd)=>{
+            const [x,z]=edge(t,sd*(hw+.3));
+            return [x,height(t,sd)-.03,z];
+          };
+          if(rail) slab(A,yt(t0)-.03,B,yt(t1)-.03,hw+.3,1,cGird);
+          else slabFaces([corner(t0,-1),corner(t1,-1),corner(t1,1),corner(t0,1)],1,cGird);
           if (!rail) for (const sd of [-1, 1]) {
             const o = sd * (hw + 0.15), m = Math.max(1, Math.ceil(lc / 1.5)), keep = [];
-            for (let q = 0; q < m; q++) { const tq = t0 + (t1 - t0) * (q + 0.5) / m, p = at(tq); keep.push(!onOther(p[0] - uz * o, p[1] + ux * o, yt(tq), L.li)); }
+            for (let q = 0; q < m; q++) { const tq = t0 + (t1 - t0) * (q + 0.5) / m, p = edge(tq,o); keep.push(!onOther(p[0],p[1],height(tq,sd),L.li)); }
             for (let q = 0; q < m; ) {
               if (!keep[q]) { q++; continue; }
               let r = q; while (r + 1 < m && keep[r + 1]) r++;
-              const u0 = t0 + (t1 - t0) * q / m, u1 = t0 + (t1 - t0) * (r + 1) / m, p0 = at(u0), p1 = at(u1), y0 = yt(u0), y1 = yt(u1);
-              const q0 = [p0[0] - uz * o, p0[1] + ux * o], q1 = [p1[0] - uz * o, p1[1] + ux * o];
+              const u0 = t0 + (t1 - t0) * q / m, u1 = t0 + (t1 - t0) * (r + 1) / m, y0 = height(u0,sd), y1 = height(u1,sd);
+              const q0 = edge(u0,o), q1 = edge(u1,o);
               slab(q0, y0 + 0.85, q1, y1 + 0.85, 0.13, 1.15, cPar);
               const rx = (q0[0] + q1[0]) / 2, rz = (q0[1] + q1[1]) / 2, hl = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]) / 2;
-              items.push({ t: 'b', x: rx, z: rz, hx: hl, hz: 0.15, c: ux, s: uz, y0: Math.min(y0, y1) - 0.3, y1: Math.max(y0, y1) + 0.85, tag: null, id: `brp:${c.x}/${c.y}:${L.li}:${i}:${sd}:${q}`, ax: rx, az: rz, ay: (y0 + y1) / 2 + 0.8 });
+              if(hl<1e-5) {q=r+1;continue;}
+              items.push({ t: 'b', x: rx, z: rz, hx: hl, hz: 0.15, c: (q1[0]-q0[0])/(2*hl), s: (q1[1]-q0[1])/(2*hl), y0: Math.min(y0, y1) - 0.3, y1: Math.max(y0, y1) + 0.85, tag: null, id: `brp:${c.x}/${c.y}:${L.li}:${i}:${sd}:${q}`, ax: rx, az: rz, ay: (y0 + y1) / 2 + 0.8 });
               q = r + 1;
             }
           }

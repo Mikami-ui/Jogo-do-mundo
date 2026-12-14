@@ -284,6 +284,32 @@ export function crossSection(pts,i,half) {
   return [-(uz+vz)*m,(ux+vx)*m];
 }
 
+// A pista e o tabuleiro precisam terminar na mesma seção transversal.
+// Reaproveitar a normal do apoio sem alongar a ponte nem mover o eixo OSM.
+function joinDeck(deck,j,road,i) {
+  if(deck.custom||road.custom) return;
+  const sign=!!i===!!j?-1:1;
+  const n=road.ns[i],d=deck.ns[j];
+  const next=i?i-1:1;
+  const length=Math.abs(road.cum[next]-road.cum[i]);
+  if(Math.abs(n[0]*d[1]-n[1]*d[0])*road.hw>length*.8) return;
+  n[0]=sign*d[0];n[1]=sign*d[1];
+  if(!road.lf) return;
+  // Conservar o caimento da via no apoio e distribuir a mudança no vão.
+  const run=Math.min(18,deck.cum.at(-1)/2);
+  if(!run) return;
+  for(let side=0;side<2;side++) {
+    const edge=road.lf[sign>0?side:1-side][2*i];
+    if(!edge) continue;
+    deck.lf??=[new Float32Array(2*deck.pts.length),new Float32Array(2*deck.pts.length)];
+    for(let k=j;k>=0&&k<deck.pts.length;k+=j?-1:1) {
+      const distance=Math.abs(deck.cum[k]-deck.cum[j]);
+      if(distance>=run) break;
+      deck.lf[side][2*k]=edge*(1-distance/run);
+    }
+  }
+}
+
 // Afinar apenas a ponta mais larga de duas vias alinhadas no mesmo nível.
 export function transitions(lines) {
   const ends=new Map();
@@ -301,16 +327,19 @@ export function transitions(lines) {
     // O apoio da ponte pode mudar de layer sem mudar a cota da entrada.
     if(a.bridge&&b.bridge || !a.bridge&&!b.bridge&&a.profile.layer!==b.profile.layer) continue;
     const ha=a.widths?.[i]??a.hw,hb=b.widths?.[j]??b.hw;
-    if(a===b||ha===hb||Math.abs(a.ys[i]-b.ys[j])>.25) continue;
+    if(a===b||Math.abs(a.ys[i]-b.ys[j])>.25) continue;
     const dot=(a.ns[i][0]*b.ns[j][0]+a.ns[i][1]*b.ns[j][1])*(i?1:-1)*(j?1:-1);
     if(dot>-.9) continue;
+    if(a.bridge) joinDeck(a,i,b,j);
+    if(b.bridge) joinDeck(b,j,a,i);
+    if(ha===hb) continue;
     const [wide,start]=ha>hb?[a,i]:[b,j];
     if(wide.bridge||['width','width:lanes'].includes(wide.profile.source)) continue;
     const delta=wide.hw-Math.min(ha,hb),run=Math.min(24,Math.max(9,delta*6));
-    if(wide.cum.at(-1)<run) continue;
+    if(wide.cum.at(-1)<run && (!(a.bridge||b.bridge)||wide.cum.at(-1)<delta*4)) continue;
     wide.widths??=wide.pts.map(()=>wide.hw);
     for(let q=start;q>=0&&q<wide.pts.length;q+=start?-1:1) {
-      const t=Math.abs(wide.cum[q]-wide.cum[start])/run;
+      const t=Math.abs(wide.cum[q]-wide.cum[start])/Math.min(run,wide.cum.at(-1));
       if(t>=1) break;
       wide.widths[q]=Math.min(wide.widths[q],wide.hw-delta*(1-t));
     }
@@ -348,6 +377,31 @@ export function pavement(s,x,z) {
       ?? triangle(x,z,ax-axo,az-azo,al,bx+bxo,bz+bzo,br,bx-bxo,bz-bzo,bl);
 }
 
+// Maior cota da pista de baixo na faixa coberta pelo tabuleiro.
+// Recortar o intervalo longitudinal inclusive quando a subida atravessa
+// várias seções de pista. Usar a borda mais alta em cada seção.
+function underpassTop(lower,segment,index,u,reach) {
+  let top=segment.ya+(segment.yb-segment.ya)*u;
+  if(!lower) return top;
+  const {cum,ys,lf}=lower;
+  const j=index-lower.s0;
+  const center=cum[j]+(cum[j+1]-cum[j])*u;
+  const edge=k=>ys[k]+(lf?Math.max(0,lf[0][2*k],lf[1][2*k]):0);
+  for(const dir of [-1,1]){
+    for(let k=dir>0?j+1:j;k>=0&&k<cum.length;k+=dir){
+      const d=dir*(cum[k]-center);
+      if(d<=reach) top=Math.max(top,edge(k));
+      else {
+        const prev=k-dir;
+        const t=(d-reach)/Math.abs(cum[k]-cum[prev]);
+        top=Math.max(top,edge(k)*(1-t)+edge(prev)*t);
+        break;
+      }
+    }
+  }
+  return top;
+}
+
 // Só inferir o vão no cruzamento efetivo de eixos dentro da célula.
 // Não mudar os apoios nem criar uma rampa curta para acomodar uma carreta.
 export function fitOverpasses(lines,segments,grid,cell) {
@@ -367,10 +421,14 @@ export function fitOverpasses(lines,segments,grid,cell) {
         const t=(x*vz-z*vx)/det,u=(x*uz-z*ux)/det;
         if(t<0||t>1||u<0||u>1) continue;
         const center=l.cum[i-1]+t*(l.cum[i]-l.cum[i-1]);
-        const span=(b.hw+1)*Math.hypot(ux,uz)*Math.hypot(vx,vz)/Math.abs(det)+9;
-        const height=b.ya+(b.yb-b.ya)*u+4.9+1.03;
+        const scale=Math.hypot(ux,uz)*Math.hypot(vx,vz)/Math.abs(det);
+        const skew=Math.abs(ux*vx+uz*vz)/Math.abs(det);
+        const half=(l.hw??0)+.3;
+        const span=(b.hw+1)*scale+half*skew+9;
         const left=center-span,right=len-center-span;
-        if(height<=Math.max(l.ys[0],l.ys.at(-1))||Math.min(left,right)<1||height-l.ys[0]>.10*left||height-l.ys.at(-1)>.10*right) continue;
+        if(Math.min(left,right)<1) continue;
+        const height=underpassTop(lines[b.li],b,idx,u,half*scale+b.hw*skew)+4.9+1.03;
+        if(height<=Math.max(l.ys[0],l.ys.at(-1))||height-l.ys[0]>.10*left||height-l.ys.at(-1)>.10*right) continue;
         for(let k=1;k<l.ys.length-1;k++) {
           const d=l.cum[k],y=Math.min(height,l.ys[0]+(height-l.ys[0])*d/left,l.ys.at(-1)+(height-l.ys.at(-1))*(len-d)/right);
           l.ys[k]=Math.max(l.ys[k],y);
