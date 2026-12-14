@@ -117,17 +117,17 @@ export function riverHeight(p,range,x,z) {
 
 // Reutiliza o índice local de ruas. Uma ponte nunca corta o rio.
 // Triângulos inteiramente afastados das vias seguem sem subdivisão.
-export function clipWater(arr,linear,c,cell,sw,bank) {
+export function clipWater(arr,linear,c,cell,sw,bank,offset=0) {
   const keep=[],seen=new Set();
   // A subtração de ruas muda a quantidade de faces. Registrar os novos
-  // intervalos sem copiar posições nem incluir os canais em linha.
-  const rivers=!linear && c.waterPolys?.filter(w=>w.river);
+  // intervalos no buffer final. Os polígonos precedem os canais em linha.
+  const rivers=linear ? c.channels : c.waterPolys?.filter(w=>w.river);
   let cursor=0,active=null;
   for(let i=0;i<arr.length;i+=9) {
-    if(active && i===active.end) {active.end=keep.length;active=null;}
+    if(active && i===active.end) {active.end=offset+keep.length;active=null;}
     if(rivers && rivers[cursor]?.river.start===i) {
       active=rivers[cursor++].river;
-      active.start=keep.length;
+      active.start=offset+keep.length;
     }
     const last=i%18===0?1:-1;
     const x0=Math.min(arr[i],arr[i+3],arr[i+6]),x1=Math.max(arr[i],arr[i+3],arr[i+6]);
@@ -164,6 +164,6 @@ export function clipWater(arr,linear,c,cell,sw,bank) {
       if(linear) bank.push(a[3],b[3],d[3]);
     }
   }
-  if(active) active.end=keep.length;
+  if(active) active.end=offset+keep.length;
   return keep;
 }

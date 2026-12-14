@@ -29,7 +29,7 @@ with sync_playwright() as pw:
         'pontes':'entradaCurva entradaInclinada entradaCurta ponteCurva vaoInclinado vaoRestrito viaduto',
         'bordas':'limite dono justa retorno cotovelo',
         'vias':'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira',
-        'agua':'lago ilha rio poligono umida seca'
+        'agua':'lago ilha rio canal poligono umida seca'
     }
     for name in groups[sys.argv[3]].split():
         data[name]=page.evaluate("async name=>(await import('/cenas.js')).run(name)",name)
@@ -77,6 +77,12 @@ with sync_playwright() as pw:
             lake=data['lago']['checks']
             assert not lake['asphalt']['wet'] and lake['middle']['wet']
             assert not data['ilha']['checks']['island']['wet'] and data['ilha']['checks']['water']['wet']
+            for key in ['rio','canal']:
+                line=data[key]['checks']
+                assert line['deep']['wet'] and abs(line['deep']['level']-1.3)<.001
+                assert not line['shallow']['wet'] and not line['outside']['wet']
+            canal=data['canal']['checks']
+            assert canal['below']['wet'] and not canal['deck']['wet'] and canal['cut'] is None
             river=data['poligono']['checks']
             assert river['levelError']<.001 and river['faces']==6
             assert abs(data['lago']['wet']-8208)<.01 and data['ilha']['wet']==8040

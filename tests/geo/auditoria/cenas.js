@@ -18,7 +18,7 @@ export function run(name){
   if(bridge) Object.assign(C,{x:6,y:3,z:19});
   if(name==='ponte') Object.assign(C,{x:32,y:23,z:42});
   if(name==='beco') Object.assign(C,{x:0,y:11,z:16});
-  if(['lago','ilha','rio','poligono','umida','seca'].includes(name)) Object.assign(C,{x:0,y:100,z:38});
+  if(['lago','ilha','rio','poligono','umida','seca','canal'].includes(name)) Object.assign(C,{x:0,y:100,z:38});
   camera.position.set(0,C.y,0);camera.lookAt(-C.x,bridge?2.6:0,-C.z);
   scene.background=new T.Color(0xc4def3);
   const light=new T.DirectionalLight(0xfff5d5,2);light.position.set(-8,12,7);
@@ -77,6 +77,11 @@ export function run(name){
     }
     case 'poligono':
       feature('water',{class:'river'},[[-80,-20],[-20,-22],[16,-18],[80,-21],[80,20],[16,22],[-20,18],[-80,20]]);break;
+    case 'canal':
+      feature('waterway',{class:'canal',width:'12 m'},[[0,-80],[0,0],[0,80]]);
+      road({class:'minor'},[[-80,-24],[80,-24]]);
+      road({class:'primary',brunnel:'bridge',layer:1},[[-80,24],[80,24]]);
+      break;
     case 'rio':
       feature('waterway',{class:'river',width:'28 m'},[[-80,0],[80,0]]);break;
     case 'paralelas':
@@ -176,6 +181,23 @@ export function run(name){
   if(name==='lago'){
     checks.asphalt=probe(0,-12,2.5);
     checks.middle=probe(0,0,1.7);
+  }
+  if(name==='rio'||name==='canal'){
+    // Mesmo canal visto com o leito abaixo ou quase na cota da superfície.
+    const bed=h=>({heightAt:()=>({ok:true,h}),colorAt:()=>null});
+    const sample=(x,z,h,y=1.3)=>{
+      const player=new Player();player.y=y;
+      const hit=player.probe(bed(h),world,x,z);
+      return {wet:hit.water,level:hit.level};
+    };
+    checks.deep=sample(0,0,0);
+    checks.shallow=sample(0,0,1);
+    checks.outside=sample(20,20,0);
+    if(name==='canal'){
+      checks.below=sample(0,24,0);
+      checks.deck=sample(0,24,0,world.surfaceAt(0,24).y+1);
+      checks.cut=world.waterAt(0,-24);
+    }
   }
   if(name==='ilha'){
     checks.island=probe(0,0,2);checks.water=probe(20,0,1.7);

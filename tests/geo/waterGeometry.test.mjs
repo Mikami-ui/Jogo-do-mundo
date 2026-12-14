@@ -60,3 +60,19 @@ test('Nível do segundo rio continua correto após a pista recortar o primeiro',
   assert.equal(riverHeight(p,first,10,6),1);
   assert.equal(riverHeight(p,second,36,2),7);
 });
+
+test('Faixas de canais usam os índices finais depois de lagos, córregos e recortes de pista',()=>{
+  const quad=(x,y)=>[x,y,0,x+12,y,0,x+12,y,12,x,y,0,x+12,y,12,x,y,12];
+  const road={na:[0,1],nb:[0,1],ax:0,az:4,bx:12,bz:4,hw:1,wa:1,wb:1};
+  const first={start:0,end:18},last={start:36,end:54};
+  const c={channels:[{river:first},{river:last}],roadGrid:new Map([[0,[0]]]),segs:[road]};
+  const lake=quad(-20,90);
+  const water=clipWater([...quad(0,3),...quad(20,6),...quad(40,7)],true,c,16,1.6,[],lake.length);
+  const p=Float32Array.from([...lake,...water]);
+  assert.equal(first.start,lake.length);assert.equal(last.end,p.length);
+  assert.equal(last.start-first.end,18);
+  assert.equal(riverHeight(p,first,6,4),null);
+  assert.equal(riverHeight(p,first,6,8),3);
+  assert.equal(riverHeight(p,last,45,6),7);
+  assert.equal(riverHeight(p,last,25,6),null);
+});

@@ -250,3 +250,37 @@ test('O sorteio por posição preserva a sequência original de uma mata sem exc
   }
   assert.equal(indexed(0),mulberry(seed)());
 });
+
+test('A margem que emerge dentro do contorno do lago interrompe o nado',()=>{
+  const p=new Player(), lake={...dry,waterAt:()=>({level:60,small:false})};
+  Object.assign(p,{mode:'swim',y:60});
+  p.update(.05,input,land(()=>65),lake,cam());
+  assert.equal(p.mode,'walk');assert.equal(p.onWater,false);near(p.y,66);
+  assert.equal(p.probe(land(()=>58),lake,0,0).water,true);
+});
+
+test('No canal só entra em nado com água acima dos pés e do centro do corpo',()=>{
+  const p=new Player(), channel={...dry,waterAt:()=>({level:60,linear:true})};
+  Object.assign(p,{mode:'walk',y:60.5,onGround:true});
+  p.update(.05,input,land(()=>59.5),channel,cam());
+  assert.equal(p.mode,'walk');
+  p.y=59;
+  p.update(.05,input,land(()=>58),channel,cam());
+  assert.equal(p.mode,'swim');
+  p.update(.05,input,land(()=>59.75),channel,cam());
+  assert.equal(p.mode,'walk');
+});
+
+test('Sair da água aceita um degrau baixo, sem saltar para o alto de um barranco',()=>{
+  const world={...dry,waterAt:x=>x<=0 ? {level:60} : null};
+  for(const dt of [1/60,.05]) for(const delta of [0.25,8]){
+    const p=new Player(),t=land(x=>x<=0?55:60+delta);
+    Object.assign(p,{mode:'swim',y:60,x:0});
+    p.update(dt,{...input,mx:1},t,world,cam());
+    if(delta>1){
+      assert.equal(p.mode,'swim');near(p.x,0);assert.ok(Math.abs(p.y-60)<.04);
+    } else {
+      assert.equal(p.mode,'walk');near(p.y,61.25);
+    }
+  }
+});

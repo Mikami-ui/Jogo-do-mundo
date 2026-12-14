@@ -181,7 +181,12 @@ export class Player {
     const paved=surf && (surf.kind==='road'||surf.kind==='walk') &&
       (!surf.bridge || this.y-1>=surf.y-.9);
     const level=lake ? (lake.ocean ? Math.max(g.h,0) : lake.level??(g.h+.45)) : g.water ? 0 : g.h;
-    return { ground:g.h, ok:g.ok, water:!paved && (sea||!!lake&&!lake.small), level, surf };
+    // O contorno pode avançar pelo barranco. Uma lâmina enterrada
+    // não sustenta o nadador. Em canais, se o chão chega aos pés
+    // (1 m abaixo do centro), o personagem continua em pé.
+    const inland = lake && !lake.small &&
+      (lake.ocean || (lake.linear ? g.ok && level-g.h>1 : !g.ok || level>=g.h));
+    return { ground:g.h, ok:g.ok, water:!paved && (sea || !!inland), level, surf };
   }
   // piso sob os pés: terreno, pista/calçada/ponte e topo de objetos sólidos (telhado, pedra, banco, muro)
   floorOf(e, feet) {
@@ -300,8 +305,12 @@ export class Player {
       const stride = Math.hypot(this.x - x0, this.z - z0);
       // Um paredão não é um degrau. Comparar com a inclinação local
       // para o mesmo limite valer em passos curtos e longos.
-      if (!swim && here.ok && e.ok && !e.water && stride > 0 &&
-          e.ground > feet && e.ground - here.ground > stride * MAX_WALK_SLOPE && !e.surf) {
+      // Ao sair da água o apoio anterior é a superfície, não o fundo.
+      const limit = stride * MAX_WALK_SLOPE;
+      const steep = swim
+        ? here.water && e.ground - here.level > Math.max(.45,limit)
+        : !e.surf && e.ground > feet && e.ground - here.ground > limit;
+      if (steep && here.ok && e.ok && !e.water && stride > 0) {
         this.x = x0; this.z = z0; this.pfloor = prevFloor;
         this.vx = this.vz = 0; e = here;
       }

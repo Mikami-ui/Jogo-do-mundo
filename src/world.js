@@ -172,7 +172,7 @@ export class World {
     } catch (e) { this.failed = true; }
   }
   clear() { for (const c of this.cells.values()) this.disposeCell(c); this.cells.clear(); }
-  disposeCell(c) { c.dead = true; this.terrain?.unflatten?.(c.key); for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) { this.physics?.removeGroup(ch.pg); if (ch.tset) this.trees?.removeSet(ch.tset); } c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.waterPositions=null; c.segs = null; c.roadGrid = null; }
+  disposeCell(c) { c.dead = true; this.terrain?.unflatten?.(c.key); for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) { this.physics?.removeGroup(ch.pg); if (ch.tset) this.trees?.removeSet(ch.tset); } c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.waterPositions=null; c.channels=null; c.wsegs=null; c.segs = null; c.roadGrid = null; }
   wantCell(z, x, y, detail, kind) {
     const n = 2 ** z; if (y < 0 || y >= n) return null;
     const key = z + '/' + x + '/' + y;
@@ -470,6 +470,16 @@ export class World {
             const [nx, nz] = edges[i], [mx, mz] = edges[i+1];
             (c.wsegs ||= []).push([a[0], a[1], b[0], b[1], hw]);
             const np = Math.min(Math.ceil(l / 6), 60);
+            // Reutilizar as faces de rios e canais no contato. Córregos
+            // continuam transitáveis. As normais já incluem a curva.
+            if (ft.props.class !== 'stream') {
+              const rx=Math.max(Math.abs(nx),Math.abs(mx)), rz=Math.max(Math.abs(nz),Math.abs(mz));
+              (c.channels ||= []).push({
+                x0:Math.min(a[0],b[0])-rx, x1:Math.max(a[0],b[0])+rx,
+                z0:Math.min(a[1],b[1])-rz, z1:Math.max(a[1],b[1])+rz,
+                river:{start:wline.length,end:wline.length+18*np}
+              });
+            }
             for (let q = 0; q < np; q++) {
               const p0 = [a[0] + dx * q / np, a[1] + dz * q / np], p1 = [a[0] + dx * (q + 1) / np, a[1] + dz * (q + 1) / np];
               // fundo do vale perto do ponto (a linha do mapa nem sempre passa exatamente no leito)
@@ -942,7 +952,7 @@ export class World {
     // não contam: a água passa por baixo deles (antes ficava um rasgo escuro no rio embaixo da ponte de Imbé)
     const edgeSigns = [];
     {
-      const a1=clipWater(wpos,false,c,RC,SW,edgeSigns),a2=clipWater(wline,true,c,RC,SW,edgeSigns);
+      const a1=clipWater(wpos,false,c,RC,SW,edgeSigns),a2=clipWater(wline,true,c,RC,SW,edgeSigns,a1.length);
       wpos.length = 0; for (const v of a1) wpos.push(v); for (const v of a2) wpos.push(v);
     }
     if (wpos.length) {
@@ -1043,11 +1053,11 @@ export class World {
     }
     return best;
   }
-  // água doce sob o ponto (lago, rio largo): nível da superfície, ou null
+  // Consultar os contornos primeiro. Só testar os canais onde faltam polígonos.
   waterAt(x, z, levelNeeded = true) {
-    const c = this.cellAt(x, z); if (!c || !c.waterPolys) return null;
+    const c = this.cellAt(x, z); if (!c) return null;
     const lx = this._lx, lz = this._lz;
-    for (const w of c.waterPolys) {
+    if (c.waterPolys) for (const w of c.waterPolys) {
       if (lx < w.x0 || lx > w.x1 || lz < w.z0 || lz > w.z1 || !inRing(w.rings[0], lx, lz)) continue;
       let hole = false; for (let i = 1; i < w.rings.length; i++) if (inRing(w.rings[i], lx, lz)) { hole = true; break; }
       if (!hole) {
@@ -1055,7 +1065,15 @@ export class World {
         return { level, ocean: w.ocean, small: w.small };
       }
     }
-    return null;
+    // treeOk já verifica os eixos com uma folga para as margens.
+    if (!levelNeeded || !c.channels) return null;
+    let top=null;
+    for (const w of c.channels) {
+      if (lx<w.x0 || lx>w.x1 || lz<w.z0 || lz>w.z1) continue;
+      const h=riverHeight(c.waterPositions,w.river,lx,lz);
+      if (h!=null && (top==null || h>top)) top=h;
+    }
+    return top==null ? null : {level:top,linear:true};
   }
   // cria/descarta as malhas 3D dos quarteirões conforme a distância
   updateChunks(C) {
