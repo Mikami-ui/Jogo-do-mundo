@@ -67,6 +67,11 @@ export function run(name){
     }
     case 'rio':
       feature('waterway',{class:'river',width:'28 m'},[[-80,0],[80,0]]);break;
+    case 'fachada':
+      road({class:'minor'});
+      feature('building',{render_height:4},rect(-12,-12,-1,-4.7));
+      box(-6.5,0,-8.35,11,7.3,4,0,0xc8af8e);
+      break;
     case 'dupla':
       road({class:'minor'});truck(-2,-1.6,0);truck(2,1.6,0,0x349cc0);break;
     case 'avenida':
@@ -131,6 +136,8 @@ export function run(name){
     world.setQuality(quality);r.render(scene,camera);
     if(r.getContext().getError()) throw Error('WebGL '+quality);
   }
-  return {wet,jump,width:c.segs?.length?c.segs[0].hw*2:null,vertices:mesh?.geometry.attributes.position.count,water:water?.geometry.attributes.position.count,
+  const asphalt=c.segs?.map(s=>2*(s.wa??s.hw));
+  const range=asphalt?.length?[Math.min(...asphalt),Math.max(...asphalt)]:null;
+  return {wet,jump,range,width:c.segs?.length?c.segs[0].hw*2:null,vertices:mesh?.geometry.attributes.position.count,water:water?.geometry.attributes.position.count,
     maxError:error,miss,ms:samples.sort((a,b)=>a-b)[12],clearance:bridge?world.surfaceAt(0,0,12).y-1.03-world.surfaceAt(0,0,1.5).y:null};
 }

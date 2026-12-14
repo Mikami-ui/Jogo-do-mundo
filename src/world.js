@@ -1,7 +1,7 @@
 import { openRings, riverLevels, clipWater } from './waterGeometry.js';
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
-import { roadProfile, availableWidth, crossSection, transitions, pavement, hasWalk, isBridge, fitOverpasses } from './roads.js';
+import { roadProfile, sampleRoad, crossSection, transitions, pavement, hasWalk, isBridge, fitOverpasses } from './roads.js';
 import { halfWidth, banks } from './waterways.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
@@ -317,7 +317,8 @@ export class World {
       if(ft.type!==2) continue;
       const profile=roadProfile(ft.props);
       if(!profile) continue;
-      profile.width=availableWidth(profile,ft.geom,sizeL/c.layers.transportation.extent,c.recGrid);
+      const scale=sizeL/c.layers.transportation.extent;
+      profile.samples=ft.geom.map(line=>sampleRoad(profile,line,scale,c.recGrid,SW));
       profiles.set(ft,profile);
     }
     // relevo de radar nas cidades: aplaina o morrinho de cada prédio antes de assentar ruas e casas, e corta a ladeira forte
@@ -348,17 +349,18 @@ export class World {
       // também as da beira das células vizinhas (até mg m para fora), que cortam o chão desta célula perto da divisa
       const ox0 = (cxw & ((1 << dz) - 1)) * span, oy0 = (c.y & ((1 << dz) - 1)) * span, RS = [], TRf = c.layers.transportation;
       if (TRf) {
-        const s2 = sizeL / TRf.extent, mg = 16 + 1.25 * pm, sp = Math.max(6, pm * 0.45);
+        const mg = 16 + 1.25 * pm, sp = Math.max(6, pm * 0.45);
         for (const ft of TRf.features) {
           const profile=profiles.get(ft);
           if(!profile||profile.source==='rail'||profile.source==='pier'||ft.props.brunnel||isBridge(ft.props)) continue;
           const hw=profile.width/2;
-          for (const line of ft.geom) for (let i = 1; i < line.length; i++) {
-            const ax = line[i - 1][0] * s2, az = line[i - 1][1] * s2, bx = line[i][0] * s2, bz = line[i][1] * s2, nn = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / sp));
-            for (let q = i === 1 ? 0 : 1; q <= nn; q++) {
-              const x = ax + (bx - ax) * q / nn, z = az + (bz - az) * q / nn;
+          for (const {pts,widths} of profile.samples) for (let i=1;i<pts.length;i++) {
+            const [ax,az]=pts[i-1],[bx,bz]=pts[i],nn=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/sp));
+            for(let q=i===1?0:1;q<=nn;q++) {
+              const x=ax+(bx-ax)*q/nn,z=az+(bz-az)*q/nn;
+              const half=widths?widths[i-1]+(widths[i]-widths[i-1])*q/nn:hw;
               if (x < -mg || z < -mg || x >= sizeL + mg || z >= sizeL + mg || zones.some((w) => Math.hypot(x - w[0], z - w[1]) < w[2])) continue;
-              RS.push(ox0 + x / pm - 0.5, oy0 + z / pm - 0.5, hw + SW);
+              RS.push(ox0 + x / pm - 0.5, oy0 + z / pm - 0.5, half + SW);
             }
           }
         }
@@ -488,7 +490,6 @@ export class World {
     const urban = (x, z) => occ.has(Math.floor(x / 32) * 4096 + Math.floor(z / 32));
     c.occ = occ;
     if (TR) {
-      const s = sizeL / TR.extent;
       const lines = [], roadZones = this.exclude.filter((e) => e.road);
       // píeres por último: a numeração das outras ruas (que decide onde ficam árvores, postes e bancos) não muda
       for (const ft of [...TR.features.filter((f) => f.props.class !== 'pier'), ...TR.features.filter((f) => f.props.class === 'pier')]) {
@@ -501,14 +502,7 @@ export class World {
         const pier = cl === 'pier', bridge = isBridge(p) || pier;
         const mark = cl === 'rail' || pier ? 0 : profile.lanes>=3 ? profile.lanes : profile.lanes===2 ? (hw>=5.5?2:1) : 0;
         const g0 = cl === 'rail' ? 0.05 : cl === 'service' ? 0.085 : 0.06 + (c.x * 7 + c.y) % 3 * 0.004;
-        for (const line of ft.geom) {
-          const pts0 = []; // reamostra para acompanhar o relevo
-          for (let i = 0; i < line.length; i++) {
-            const a = [line[i][0] * s, line[i][1] * s];
-            if (i > 0 && a[0]===pts0.at(-1)[0] && a[1]===pts0.at(-1)[1]) continue;
-            if (i > 0) { const b = pts0[pts0.length - 1], l = Math.hypot(a[0] - b[0], a[1] - b[1]), n = Math.min(Math.ceil(l / 9), 120); for (let q = 1; q < n; q++) pts0.push([b[0] + (a[0] - b[0]) * q / n, b[1] + (a[1] - b[1]) * q / n]); }
-            pts0.push(a);
-          }
+        for (const {pts:pts0,widths:sampleWidths} of profile.samples) {
           if (pts0.length < 2) continue;
           // ponte que o jogo desenha como monumento (Golden Gate): a pista do mapa em cima dela sai, e o pedaço que
           // continua em terra começa na altura do tabuleiro (sem degrau na cabeceira)
@@ -524,6 +518,7 @@ export class World {
             }
           }
           for (const pts of pieces) {
+          const widths=sampleWidths && (pts===pts0?sampleWidths:pts.map(p=>sampleWidths[pts0.indexOf(p)]));
           const cum = [0];
           for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
           const tot = cum[cum.length - 1]; if (tot < 1) continue;
@@ -554,6 +549,7 @@ export class World {
             const cap = Math.min(1.5, hw * 0.3), A = [[], []];
             let any = false;
             for (let i = 0; i < pts.length; i++) {
+              const hw=widths?.[i]??profile.width/2;
               const need = [0, 1].map((q) => { const sd = q ? 1 : -1, nx = ns[i][0] * sd, nz = ns[i][1] * sd; return [H(pts[i][0] + nx * hw, pts[i][1] + nz * hw) + 0.25 - ys[i], H(pts[i][0] + nx * (hw + SW), pts[i][1] + nz * (hw + SW)) + 0.1 - ys[i] - 0.15]; });
               const up = need[0][0] > 0 || need[1][0] > 0;
               for (const q of [0, 1]) {
@@ -564,7 +560,7 @@ export class World {
             }
             if (any) lf = A;
           }
-          const L = { profile, custom:!!endY, pts, cum, ys, ns, hw, cl, mark, g0, bridge, lf, li: lines.length, s0: c.segs.length };
+          const L = { profile, widths, custom:!!endY, pts, cum, ys, ns, hw, cl, mark, g0, bridge, lf, li: lines.length, s0: c.segs.length };
           for (let i = 0; i < pts.length - 1; i++) {
             const sg = { profile, na:ns[i],nb:ns[i+1], ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ya: ys[i], yb: ys[i + 1], hw, li: L.li, rail: cl === 'rail', br: bridge };
             if (lf) { sg.la = [lf[0][i * 2], lf[1][i * 2], lf[0][i * 2 + 1], lf[1][i * 2 + 1]]; sg.lb = [lf[0][i * 2 + 2], lf[1][i * 2 + 2], lf[0][i * 2 + 3], lf[1][i * 2 + 3]]; }
@@ -574,6 +570,8 @@ export class World {
           }
         }
       }
+      // Não manter as amostras temporárias nos perfis retidos pela física.
+      for(const profile of profiles.values()) profile.samples=null;
       transitions(lines);
       fitOverpasses(lines,c.segs,c.roadGrid,RC);
       for(const L of lines) for(let i=0;i<L.pts.length-1;i++) {
@@ -822,7 +820,7 @@ export class World {
         }
         // placa de PARE onde a rua começa num cruzamento
         if (hasWalk(L.profile.tags,1) && (L.cl === 'minor' || L.cl === 'tertiary') && cum[cum.length - 1] > 30 && urban(pts[0][0], pts[0][1]) && this.roadNear(c, pts[0][0], pts[0][1], L.li, 1.2)) {
-          const t = Math.min(1, 6 / Math.max(cum[1], 0.1)), x = pts[0][0] + (pts[1][0] - pts[0][0]) * t, z = pts[0][1] + (pts[1][1] - pts[0][1]) * t, off = hw + 0.55;
+          const t = Math.min(1, 6 / Math.max(cum[1], 0.1)), x = pts[0][0] + (pts[1][0] - pts[0][0]) * t, z = pts[0][1] + (pts[1][1] - pts[0][1]) * t, off = (L.widths ? L.widths[0]*(1-t)+L.widths[1]*t : hw) + 0.55;
           const q = [x + ns[0][0] * off, ys[0] + 0.15 + LS(0, 1, off), z + ns[0][1] * off, Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])];
           if (inTile(q[0], q[2]) && !this.roadNear(c, q[0], q[2], L.li, 0.2)) signs.push(q);
         }

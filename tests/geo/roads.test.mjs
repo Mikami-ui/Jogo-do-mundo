@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Frame,RE} from '../../src/geo.js';
 import {vehicles,sweep} from './auditoria/sweep.mjs';
-import {metres,roadProfile,hasWalk,availableWidth,crossSection,pavement,transitions,fitOverpasses} from '../../src/roads.js';
+import {metres,roadProfile,hasWalk,sampleRoad,crossSection,pavement,transitions,fitOverpasses} from '../../src/roads.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
 const width=p=>roadProfile({class:'minor',...p}).width;
 test('Metros, unidades imperiais e limites sem conversão ambígua',()=>{
@@ -14,10 +14,10 @@ test('Metros, unidades imperiais e limites sem conversão ambígua',()=>{
 test('Hierarquia e separação das faixas, serviço, rampa, calçada e túnel',()=>{
   near(width({width:5,lanes:2,'width:lanes':'3|3'}),5);
   near(width({'width:lanes':'3|3.5'}),6.5);
-  near(width({class:'primary','lanes:forward':2,'lanes:backward':2}),14);
+  near(width({class:'primary','lanes:forward':2,'lanes:backward':2}),14.8);
   near(width({class:'motorway',lanes:3,oneway:1}),10.8);
   near(width({class:'motorway',ramp:1}),4);
-  near(width({oneway:-1}),3.8);near(width({class:'service',service:'alley'}),3.2);
+  near(width({oneway:-1}),4.2);near(width({class:'service',service:'alley'}),3.2);
   near(width({width:10,'parking:right:width':2,'shoulder:left:width':1}),7);
   assert.equal(roadProfile({class:'minor',brunnel:'tunnel'}),null);
   assert.equal(hasWalk({sidewalk:'right'},-1),false);
@@ -46,7 +46,11 @@ test('Curva completa, ônibus, semi e combinação longa exigem raios diferentes
 });
 test('A fachada limita a estimativa sem mover a casa ou alterar a medida OSM',()=>{
   const grid=new Map([[0,[{rings:[[[2,2.7],[10,2.7],[10,5],[2,5]]]}]]]);
-  const calc=p=>availableWidth(roadProfile({class:'minor',...p}),[[[0,0],[12,0]]],1,grid);
+  const calc=p=>{
+    const profile=roadProfile({class:'minor',...p});
+    const {widths}=sampleRoad(profile,[[0,0],[12,0]],1,grid);
+    return widths?widths[0]*2:profile.width;
+  };
   near(calc({}),4.9);near(calc({width:6}),6);
 });
 test('Curva assimétrica mantém largura normal nas duas tangentes e piso na diagonal',()=>{
@@ -70,4 +74,26 @@ test('Vão no cruzamento preserva apoios e respeita restrição documentada',()=
     near(l.ys[0],.5);near(l.ys[2],.5);return l.ys[1];
   };
   near(testBridge()-1.03-.5,4.9);near(testBridge('3.5'),4);
+});
+
+test('A via recupera largura após uma fachada e não estreita outras ruas da feição',()=>{
+  const profile=roadProfile({class:'minor'});
+  const grid=new Map([[0,[{rings:[[[4,4.6],[10,4.6],[10,8],[4,8]]]}]]]);
+  const {pts,widths}=sampleRoad(profile,[[0,0],[90,0]],1,grid,1.6);
+  near(widths[0],2.75);near(widths[1],2.75);near(widths.at(-1),3.7);
+  for(let i=1;i<pts.length;i++)assert.ok(Math.abs(widths[i]-widths[i-1])<=(pts[i][0]-pts[i-1][0])/8);
+  assert.equal(sampleRoad(profile,[[0,25],[90,25]],1,grid,1.6).widths,undefined);
+  assert.equal(profile.width,7.4);
+  near(width({class:'primary'}),8.8);near(width({class:'secondary'}),8.2);
+  near(width({class:'minor',width:3}),3);
+  near(width({class:'service',service:'industrial'}),8.5);
+});
+test('Esquina externa também reserva espaço e becos continuam estreitos',()=>{
+  const grid=new Map([[0,[{rings:[[[12.5,6],[15,6],[15,7.5],[12.5,7.5]]]}]]]);
+  const profile=roadProfile({class:'minor'});
+  const s=sampleRoad(profile,[[0,10],[10,10],[10,20]],1,grid);
+  near(s.widths[2],2.25);
+  near(width({narrow:'yes'}),3.2);
+  near(width({class:'primary',lanes:2,'width:lanes':'3.1|3.2'}),6.3);
+  assert.equal(sampleRoad(roadProfile({class:'minor',brunnel:'bridge'}),s.pts,1,grid).widths,undefined);
 });

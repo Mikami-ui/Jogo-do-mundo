@@ -1,5 +1,5 @@
 // Metros na base tangente do World. As tags opcionais dependem do provedor MVT.
-const estimates={motorway:7.3,trunk:7.4,primary:7.4,secondary:7.2,tertiary:7,minor:6.4,service:3.6,busway:6.8};
+const estimates={motorway:7.5,trunk:8,primary:8.8,secondary:8.2,tertiary:7.8,minor:7.4,service:3.6,busway:7.4};
 const enabled=v=>v!=null && !['0','false','no',''].includes(String(v));
 export const isTunnel=p=>p.brunnel==='tunnel'||enabled(p.tunnel);
 export const isBridge=p=>p.brunnel==='bridge'||enabled(p.bridge);
@@ -27,7 +27,7 @@ export function roadProfile(p) {
   const count=lanes(p.lanes) || (split.every(Boolean)||one ? Math.min(16,split[0]+split[1]+both):0);
   const widths=raw && (!count||raw.length===count) && raw.length<=16 && raw.every(w=>w>=1.8&&w<=6) ? raw:null;
   let n=count||widths?.length||0;
-  const lane=express ? (p.country==='US'?3.6576:3.6) : cl==='minor'?3.2:cl==='service'?3:3.5;
+  const lane=express ? (p.country==='US'?3.6576:3.6) : cl==='service'?3:cl==='primary'?3.7:3.5;
   const explicit=metres(p.width);
   let width,source;
   if(explicit>=1.5 && explicit<=60 && (!n || explicit/n>=1.6)) {
@@ -36,8 +36,9 @@ export function roadProfile(p) {
   else if(n) { width=lane*n;source='lanes'; }
   else {
     source='class';
-    width=p.service==='alley'||type==='living_street'?3.2 : ramp?4 :
-      cl==='service' && p.service==='industrial'&&!one?7 : one && !express ? 3.8 : estimates[cl];
+    width=p.service==='alley'||type==='living_street'||p.narrow==='yes'?3.2 : ramp?4 :
+      p.service==='industrial'&&!one?8.5 :
+      one && !express ? (cl==='primary'||cl==='secondary'?4.5:cl==='minor'?4.2:3.8) : estimates[cl];
   }
   // A largura total pode incluir faixas laterais. Só descontar medidas
   // conhecidas, sem somar esses elementos à circulação estimada.
@@ -62,42 +63,86 @@ export function hasWalk(p,side) {
   return p.sidewalk==null||['both','yes',dir].includes(p.sidewalk);
 }
 
-// Distância ao contorno das construções da grade já construída. Só reduz
-// estimativas, nunca muda uma medida explícita, um prédio ou o eixo OSM.
-export function availableWidth(profile,lines,scale,grid) {
-  const width=profile.width;
-  if(!grid.size||profile.source!=='class'||isBridge(profile.tags)) return width;
-  let limit=width/2;
-  for(const line of lines) for(let i=1;i<line.length;i++) {
-    const [x,z]=line[i-1].map(v=>v*scale), dx=line[i][0]*scale-x,dz=line[i][1]*scale-z;
-    const len=Math.hypot(dx,dz);
-    if(!len) continue;
-    const pad=limit+2;
-    const seen=new Set();
-    for(let u=Math.floor((x+Math.min(0,dx)-pad)/32);u<=Math.floor((x+Math.max(0,dx)+pad)/32);u++)
-      for(let v=Math.floor((z+Math.min(0,dz)-pad)/32);v<=Math.floor((z+Math.max(0,dz)+pad)/32);v++) {
-        const records=grid.get(u*4096+v);
-        if(!records) continue;
-        for(const rec of records) {
-          if(rec.det||rec.minH>1||seen.has(rec)) continue;
-          seen.add(rec);
-          const ring=rec.rings[0];
-          // Cortar cada fachada pelos planos das extremidades do segmento.
-          let prev=ring.at(-1), a=((prev[0]-x)*dx+(prev[1]-z)*dz)/len, b=((prev[1]-z)*dx-(prev[0]-x)*dz)/len;
-          for(const [px,pz] of ring) {
-            const c=((px-x)*dx+(pz-z)*dz)/len, d=((pz-z)*dx-(px-x)*dz)/len;
-            if(Math.min(a,c)<=len && Math.max(a,c)>=0 && b*d>0) {
-              const at=t=>b+(d-b)*Math.max(0,Math.min(1,t));
-              const reach=c===a ? Math.min(Math.abs(b),Math.abs(d)) :
-                Math.min(Math.abs(at(-a/(c-a))),Math.abs(at((len-a)/(c-a))));
-              if(reach>=1.5) limit=Math.min(limit,reach-.25);
-            }
-            a=c;b=d;
+// Distância da fachada à faixa de asfalto, projetada na direção do
+// segmento. A grade já está em metros locais. A margem inclui o passeio
+// quando ele existe. O limite é local, nunca o mínimo de um bloco inteiro.
+function facadeLimit(a,b,grid,half,left,right,start,end) {
+  const [x,z]=a, dx=b[0]-x,dz=b[1]-z, len=Math.hypot(dx,dz);
+  if(!len) return half;
+  const reachLimit=half+Math.max(left,right)+.25;
+  const pad=reachLimit*(start||end?1.35:1);
+  const x0=Math.floor((Math.min(x,b[0])-pad)/32),x1=Math.floor((Math.max(x,b[0])+pad)/32);
+  const z0=Math.floor((Math.min(z,b[1])-pad)/32),z1=Math.floor((Math.max(z,b[1])+pad)/32);
+  const ux=dx/len,uz=dz/len;
+  // O canto externo da bissetriz pode ir além da ponta do eixo.
+  const low=start?-reachLimit*Math.abs(ux*start[0]+uz*start[1]):0;
+  const high=len+(end?reachLimit*Math.abs(ux*end[0]+uz*end[1]):0);
+  let limit=half;
+  for(let i=x0;i<=x1;i++) for(let j=z0;j<=z1;j++) {
+    const records=grid.get(i*4096+j);
+    if(!records) continue;
+    for(const rec of records) {
+      if(rec.minH>1 || (rec.det && rec.area<20)) continue;
+      const ring=rec.rings[0],prev=ring.at(-1);
+      let u=(prev[0]-x)*ux+(prev[1]-z)*uz,v=(prev[1]-z)*ux-(prev[0]-x)*uz;
+      for(const p of ring) {
+        const t=(p[0]-x)*ux+(p[1]-z)*uz,d=(p[1]-z)*ux-(p[0]-x)*uz;
+        if(Math.min(u,t)<=high && Math.max(u,t)>=low && v*d>0) {
+          let reach=Math.min(Math.abs(v),Math.abs(d));
+          if(reach<pad && t!==u) {
+            const at=k=>v+(d-v)*Math.max(0,Math.min(1,(k-u)/(t-u)));
+            reach=Math.min(Math.abs(at(low)),Math.abs(at(high)));
           }
+          // Se o eixo já atravessa uma detecção, não tentar solucionar
+          // um erro de posição criando uma pista de largura zero.
+          if(reach>=1.5 && reach<pad)
+            limit=Math.min(limit,Math.max(1.25,reach-.25-(v<0?left:right)));
         }
+        u=t;v=d;
       }
+    }
   }
-  return limit*2;
+  return limit;
+}
+
+// Os mesmos pontos de até 9 m usados no desenho alimentam o corte no
+// terreno. Limites de fachadas valem nas duas pontas, inclusive em curvas.
+export function sampleRoad(profile,line,scale,grid,walk=0) {
+  const pts=[],half=profile.width/2;
+  const corners=[];
+  for(const p of line) {
+    const a=pts.at(-1),x=p[0]*scale,z=p[1]*scale;
+    if(a) {
+      const dx=x-a[0],dz=z-a[1];
+      if(!dx&&!dz) continue;
+      if(pts.length>1) corners.push(pts.length-1);
+      const n=Math.min(120,Math.ceil(Math.hypot(dx,dz)/9));
+      for(let k=1;k<n;k++) pts.push([a[0]+dx*k/n,a[1]+dz*k/n]);
+    }
+    pts.push([x,z]);
+  }
+  const tags=profile.tags;
+  if(!grid.size || !['class','lanes'].includes(profile.source) || isBridge(tags)) return {pts};
+  const sidewalk=['minor','primary','secondary','tertiary'].includes(tags.class)?walk:0;
+  const left=hasWalk(tags,-1)?sidewalk:0, right=hasWalk(tags,1)?sidewalk:0;
+  const normals=[];
+  for(const i of corners) if(i>0) normals[i]=crossSection(pts,i,half);
+  let widths;
+  for(let i=1;i<pts.length;i++) {
+    const limit=facadeLimit(pts[i-1],pts[i],grid,half,left,right,normals[i-1],normals[i]);
+    if(limit>=half) continue;
+    widths??=pts.map(()=>half);
+    widths[i-1]=Math.min(widths[i-1],limit);
+    widths[i]=limit;
+  }
+  // Reabrir o corredor de forma gradual, no máximo 1 m por 8 m de cada lado.
+  if(widths) for(const step of [1,-1]) {
+    for(let i=step>0?1:pts.length-2;i>=0&&i<pts.length;i+=step) {
+      const a=pts[i],b=pts[i-step];
+      widths[i]=Math.min(widths[i],widths[i-step]+Math.hypot(a[0]-b[0],a[1]-b[1])/8);
+    }
+  }
+  return {pts,widths};
 }
 
 // Bissetriz das direções unitárias, independente do comprimento dos segmentos.
@@ -128,12 +173,13 @@ export function transitions(lines) {
   for(const pair of ends.values()) {
     if(pair.length!==2) continue;
     const [[a,i],[b,j]]=pair;
-    if(a===b||a.hw===b.hw||Math.abs(a.ys[i]-b.ys[j])>.25) continue;
+    const ha=a.widths?.[i]??a.hw,hb=b.widths?.[j]??b.hw;
+    if(a===b||ha===hb||Math.abs(a.ys[i]-b.ys[j])>.25) continue;
     const dot=(a.ns[i][0]*b.ns[j][0]+a.ns[i][1]*b.ns[j][1])*(i?1:-1)*(j?1:-1);
     if(dot>-.9) continue;
-    const [wide,start]=a.hw>b.hw?[a,i]:[b,j];
-    if(wide.profile.source==='width') continue;
-    const delta=Math.abs(a.hw-b.hw),run=Math.min(24,Math.max(9,delta*6));
+    const [wide,start]=ha>hb?[a,i]:[b,j];
+    if(['width','width:lanes'].includes(wide.profile.source)) continue;
+    const delta=wide.hw-Math.min(ha,hb),run=Math.min(24,Math.max(9,delta*6));
     if(wide.cum.at(-1)<run) continue;
     wide.widths??=wide.pts.map(()=>wide.hw);
     for(let q=start;q>=0&&q<wide.pts.length;q+=start?-1:1) {
