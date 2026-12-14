@@ -1343,7 +1343,7 @@ export class Terrain {
         }
         if (e.peaks) v = withPeaks(e.peaks, px, py, v);
         const dp = v < 0.3 && !(e.sea && e.sea[clamp(Math.round(py), 0, 255) * 256 + clamp(Math.round(px), 0, 255)] === 1) && deprAt(mx, my);
-        if (dp) return { h: Math.max(v, dp.f), ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
+        if (dp) return { h: Math.max(surface ?? v, dp.f), ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
         return { h: v > 0 ? (surface ?? v) : 0, ok: true, z: ez, water: v <= 0 };
       }
     }

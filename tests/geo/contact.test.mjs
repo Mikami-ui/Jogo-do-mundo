@@ -187,3 +187,39 @@ test('Caminhar sobre via recortada e ponte não aciona nado. Abaixo do vão a á
   p.y=8;assert.equal(p.probe(t,world,0,0).water,false);
   p.y=1.7;assert.equal(p.probe(t,world,0,0).water,true);
 });
+
+test('O contato nas depressões continentais segue a face visível, sem converter o piso em mar',()=>{
+  const f=new Frame(36.23,-116.82), t=new Terrain(null,new Scene(),f,{});
+  t.setQuality('baixa');
+  let n=t.roots.find(r=>r.x===0&&r.y===1);
+  while(n.z<16) n=n.ensureChildren().find(r=>r.minX<=f.omx && f.omx<r.minX+r.size &&
+    r.maxY>=f.omy && f.omy>r.maxY-r.size);
+  const et=n.elevTile(),data=new Float32Array(65536).fill(-80);
+  const x0=(n.wx%et.s)*32, y0=(n.y%et.s)*32;
+  data[(y0+10)*256+x0+10]=-60;
+  const tile={...et,data};
+  t.elev.map.set(t.elev.key(et.z,et.x,et.y),tile);
+  n.tex={state:'fail'};
+  n.build(data,et);n.mesh.visible=true;
+  const player=new Player();
+  let max=0;
+  const pos=n.mesh.geometry.attributes.position;
+  for(let k=0;k<n.mesh.geometry.index.count;k+=3){
+    const ids=n.mesh.geometry.index.array.subarray(k,k+3);
+    if(Math.max(...ids)>=33*33)continue;
+    const mid=axis=>ids.reduce((sum,i)=>sum+pos.getComponent(i,axis),0)/3;
+    const x=f.mercToLocalX(n.minX+mid(0)*n.size), z=f.mercToLocalZ(n.maxY-mid(2)*n.size);
+    const contact=player.probe(t,dry,x,z);
+    assert.ok(contact.ok && !contact.water);
+    max=Math.max(max,Math.abs(contact.ground-mid(1)));
+  }
+  assert.ok(max<.001,'erro nas faces da depressão em m = '+max);
+  const x=f.mercToLocalX(n.minX+n.size*10.5/32),z=f.mercToLocalZ(n.maxY-n.size*10.5/32);
+  near(t.heightAt(x,z,true).h,-75);
+  near(t.heightAt(x,z).h,-60);
+  n.mesh.visible=false;
+  near(t.heightAt(x,z,true).h,-60);
+  data.fill(-200);near(t.heightAt(x,z,true).h,-90);
+  tile.sea=new Uint8Array(65536).fill(1);
+  assert.ok(t.heightAt(x,z,true).water);
+});
