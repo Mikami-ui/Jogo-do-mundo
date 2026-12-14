@@ -1,0 +1,67 @@
+{
+  "esquina": {
+    "checks": {
+      "gap": 0.060267857142889625,
+      "step": 0.0030000000000001137
+    },
+    "walk": {
+      "samples": 68,
+      "missing": 0,
+      "error": 0.0030045756542809166,
+      "inside": 0
+    },
+    "owned": 1,
+    "center": [
+      12,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      7,
+      12
+    ],
+    "width": 12,
+    "vertices": 378,
+    "water": null,
+    "maxError": 0.002996128702124956,
+    "miss": 0,
+    "ms": 2,
+    "clearance": null
+  },
+  "fachada": {
+    "checks": {
+      "offset": 2.489479038558784e-05
+    },
+    "walk": {
+      "samples": 44,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 1,
+    "center": [
+      5.700000000000091,
+      5.700000000000091
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      5.700000000000091,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.7000000029802322,
+    "clearance": null
+  }
+}
