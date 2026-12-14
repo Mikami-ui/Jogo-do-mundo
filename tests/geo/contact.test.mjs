@@ -36,6 +36,12 @@ test('Contato respeita os dois triângulos, índices e perfis gráficos',()=>{
     node.heights[a]=1000;node.heights[b]=1010;
     node.heights[c]=1020;node.heights[b+c]=1060;
     const unit=size*step/32;
+    const profile={sizeL:size};
+    const uv=.25*step/32;
+    node.heightUV(uv,uv,profile);
+    near(profile.slope,Math.hypot(10,20)/unit);
+    node.heightUV(3*uv,3*uv,profile);
+    near(profile.slope,Math.hypot(50,40)/unit);
     near(t.heightAt(unit*.25,unit*.25,true).h,1007.5);
     near(t.heightAt(unit*.75,unit*.75,true).h,1037.5);
     near(t.heightAt(unit*.5,unit*.5,true).h,1015);
@@ -130,6 +136,32 @@ test('Voo que termina dentro de uma encosta para na entrada, sem subir ao topo',
   near(p.y,p.ground+1);
 });
 
+function plantForest({t,node,size}) {
+  const pixels=new Uint8Array(256*256*4);
+  for(let i=0;i<pixels.length;i+=4) pixels.set([30,80,20,255],i);
+  node.tex.pixels=pixels;
+  const trees=[], trunks=[];
+  t.treeClass=()=>1;
+  t.trees={
+    spacing:()=>size/4, pick:()=>({}),
+    trunk:tree=>({x:tree.x,y:tree.y,z:tree.z}),
+    addSet:(x,y,k,list)=>{ trees.push(...list); }
+  };
+  t.physics={addGroup:(x,y,k,s,items)=>{ trunks.push(...items); }};
+  t.treeStep(node,performance.now()+1000);
+  return {trees,trunks};
+}
+
+test('Paredões opostos não se anulam na crista ao decidir o plantio',()=>{
+  for(const slope of [1.2,1.6]) {
+    const terrain=makeTerrain(16),{node,size}=terrain;
+    for(let i=0;i<node.heights.length;i++) node.heights[i]=1000+(i%33%2)*slope*size/32;
+    const {trees,trunks}=plantForest(terrain);
+    assert.equal(trees.length,slope>1.4?0:16);
+    assert.equal(trunks.length,trees.length);
+  }
+});
+
 test('Troncos e colisores acompanham o relevo local e ficam fora da água',()=>{
   for(const water of [false,true]) {
     const {t,node,size}=makeTerrain(16);
@@ -137,18 +169,7 @@ test('Troncos e colisores acompanham o relevo local e ficam fora da água',()=>{
     if(water) data.fill(-1);
     // Uma malha inclinada já construída pode divergir do DEM em cache.
     for(let i=0;i<node.heights.length;i++) node.heights[i]=1000+(i%33)*2;
-    const pixels=new Uint8Array(256*256*4);
-    for(let i=0;i<pixels.length;i+=4) pixels.set([30,80,20,255],i);
-    node.tex.pixels=pixels;
-    const trees=[], trunks=[];
-    t.treeClass=()=>1;
-    t.trees={
-      spacing:()=>size/4, pick:()=>({}),
-      trunk:tree=>({x:tree.x,y:tree.y,z:tree.z}),
-      addSet:(x,y,k,list)=>{ trees.push(...list); }
-    };
-    t.physics={addGroup:(x,y,k,s,items)=>{ trunks.push(...items); }};
-    t.treeStep(node,performance.now()+1000);
+    const {trees,trunks}=plantForest({t,node,size});
     assert.equal(trees.length,water?0:16);
     assert.equal(trunks.length,trees.length);
     for(const [i,tree] of trees.entries()) {

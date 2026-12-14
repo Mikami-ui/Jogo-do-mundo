@@ -29,6 +29,10 @@ assert.equal(Math.min(...coarse.data),1422);
 const world={waterAt:()=>null,surfaceAt:()=>null};
 const input={mx:0,my:0,jump:()=>false,fly:()=>false,glide:()=>false};
 const player=new Player();
+// Estresse de declive com máscara integral de mata, sem inferir a flora da Sierra.
+const pixels=new Uint8Array(256*256*4);
+for(let i=0;i<pixels.length;i+=4) pixels.set([30,80,20,255],i);
+const forest={trees:0,cliffs:0,maxSlope:0};
 let failures=0;
 for(const z of [14,15,16,17]) {
   const f=new Frame(37.45,-119.14), t=new Terrain(null,new Scene(),f,{});
@@ -53,6 +57,25 @@ for(const z of [14,15,16,17]) {
       if(error>.01) stats.failed++;
       stats.maxError=Math.max(stats.maxError,error);
       if(!peak || h>peak.h) peak={x,z,h};
+    }
+    if(z===16) {
+      const cell=n.size*f.k/32;
+      n.tex.pixels=pixels;
+      t.treeClass=()=>1;
+      t.trees={spacing:()=>cell,pick:()=>({}),trunk:tree=>tree,
+        addSet(x,y,k,list) {
+          for(const tree of list) {
+            const u=tree.x/cell,v=tree.z/cell,i=Math.floor(u),j=Math.floor(v);
+            const a=j*33+i, ref=pos.getY(u-i+v-j<=1?a:a+34);
+            const slope=Math.hypot(pos.getY(a+1)-ref,pos.getY(a+33)-ref)/cell;
+            forest.trees++;
+            if(slope>1.4) forest.cliffs++;
+            forest.maxSlope=Math.max(forest.maxSlope,slope);
+          }
+        }
+      };
+      t.treeStep(n,performance.now()+1000);
+      assert.ok(n.treesDone);
     }
     // Sem malha ativa, verificar o apoio provisório nos vértices internos z14.
     if(z===14) for(let row=0;row<32;row++) for(let col=0;col<32;col++) {
@@ -83,4 +106,7 @@ for(const z of [14,15,16,17]) {
   }
   t.reset();
 }
+console.log(JSON.stringify(forest));
+assert.equal(forest.trees,65536);
+assert.equal(forest.cliffs,0);
 assert.equal(failures,0,'Contatos fora da tolerância de 1 cm');

@@ -896,13 +896,19 @@ class Node {
     return true;
   }
   // Mesma diagonal b–c de buildIndex, inclusive quando o índice pula vértices.
-  heightUV(u, v) {
+  heightUV(u, v, profile = null) {
     const H = this.heights; if (!H) return 0;
     const step = this.gridStep, cells = N / step;
     const fx = clamp(u, 0, 1) * cells, fy = clamp(v, 0, 1) * cells;
     const i = Math.min(Math.floor(fx), cells - 1), j = Math.min(Math.floor(fy), cells - 1);
     const tx = fx - i, ty = fy - j, row = (N + 1) * step, a = j * row + i * step;
     const b = H[a + step], c = H[a + row];
+    // A inclinação pertence à face de apoio. Amostras dos dois lados
+    // de uma crista podem se anular, inclusive nas bordas dos blocos.
+    if (profile) {
+      const ref = tx + ty <= 1 ? H[a] : H[a + row + step];
+      profile.slope = Math.hypot(b - ref, c - ref) * cells / profile.sizeL;
+    }
     if (tx + ty <= 1) return H[a] * (1 - tx - ty) + b * tx + c * ty;
     return H[a + row + step] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
   }
@@ -1609,10 +1615,8 @@ export class Terrain {
       if (!kind || r0 < J.ice || (r0 < J.treeless && kind !== 'arbusto')) continue;
       // A grade z16 tem o mesmo espaçamento dos índices z17–19. Assentar
       // tronco e colisor no triângulo local, mantendo a máscara de água.
-      const he = this.heightAt(wx, wz), h = n.heightUV(u, v);
-      if (he.water || (h < 1 && !he.dep)) continue;
-      const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
-      if (Math.hypot(hx, hz) / (J.sizeL * 0.04) > 1.4) continue; // paredão
+      const he = this.heightAt(wx, wz), h = n.heightUV(u, v, J);
+      if (he.water || (h < 1 && !he.dep) || J.slope > 1.4) continue;
       if (this.treeFilter && !this.treeFilter(wx, wz, gap)) continue; // não nasce em rua, calçada, água nem dentro de casa
       const t = tm.pick(J.lat, J.lon, h, kind, R), b = 0.82 + R() * 0.36; // (a neve nas copas é feita na hora, pela linha de neve)
       t.x = u * J.sizeL; t.y = h - 0.15; t.z = v * J.sizeL; t.yaw = R() * 6.283; t.rnd = R(); t.tint = [b, b, b];
