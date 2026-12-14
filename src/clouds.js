@@ -147,9 +147,18 @@ export class Clouds {
     this.sortT = 0;
   }
   // wind: vento no chão (m/s, x leste, z sul); lá em cima as nuvens andam ~1,8× mais rápido
-  update(dt, C, wind) {
+  update(dt, C, wind, low=null, high=null) {
     const f = this.frame;
-    if (wind) { this.dMx += (wind.x * 1.8 * dt) / f.k; this.dMy -= (wind.z * 1.8 * dt) / f.k; this.G.uCloudOff.value.set(this.dMx * f.k, -this.dMy * f.k); }
+    if (wind) {
+      this.dMx += (low?.x ?? wind.x*1.8)*dt/f.k;
+      this.dMy -= (low?.z ?? wind.z*1.8)*dt/f.k;
+      this.G.uCloudOff.value.set(this.dMx*f.k,-this.dMy*f.k);
+      const cirrus=this.G.uCirrusOff?.value;
+      if(cirrus) {
+        cirrus.x+=(high?.x ?? wind.x*3.96)*dt;
+        cirrus.y+=(high?.z ?? wind.z*3.96)*dt;
+      }
+    }
     this.rebuild(f.localToMx(C.x) - this.dMx, f.localToMy(C.z) - this.dMy);
     const ax = f.mercToLocalX(this.anchorMx + this.dMx) - C.x, az = f.mercToLocalZ(this.anchorMy + this.dMy) - C.z;
     this.mat.uniforms.uAnchor.value.set(ax, 0, az);

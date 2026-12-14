@@ -1,3 +1,4 @@
+import {localWind} from './winds.js';
 // Atlas — explorador do mundo real em 3D.
 import { snowOffset } from './climate.js';
 import * as THREE from 'three';
@@ -238,7 +239,7 @@ const G = {
   uFlat: { value: S.chao === 'foto' ? 0 : 1 }, uFlatD: { value: new THREE.Vector2(1500, 5000) }, // chão em cores lisas até 1,5 km, foto a partir de 5 km
   uLights: { value: null }, uLightsBox: { value: new THREE.Vector4() }, uLightsOn: { value: 0 }, // luzes das cidades à noite (foto noturna da NASA)
   uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uSouth: { value: 0 }, // lua no céu (posição real; a fase sai da luz do sol)
-  uCirrus: { value: 0 }, uCloudOff: { value: new THREE.Vector2() }, // cirros (véus altos) e quanto o vento levou as nuvens (m)
+  uCirrusOff: { value: new THREE.Vector2() }, uCirrus: { value: 0 }, uCloudOff: { value: new THREE.Vector2() }, // cirros (véus altos) e quanto o vento levou as nuvens (m)
   uWindS: { value: 3 }, uWet: { value: 0 }, // vento do lugar (m/s) e chão molhado de chuva (0–1)
   uFrozen: { value: 0 }, // lagos e rios congelados (0–1): a água do mapa e o chão-água do relevo
   // cor da água (linear): mar azul claro; água doce (lago, lagoa, rio) verde de lagoa
@@ -1446,7 +1447,13 @@ function tick() {
   globe.update(ll.lat, ll.lon, camAlt, C, frame, viewTurn,
     playing && S.weather==='live' && Math.abs(simUtc+hourOffsetMs-Date.now())<1800000);
   sky.update(camera);
-  { const wd2 = (weather.windDir + 180) * DEG, ws2 = weather.wind / 3.6; clouds.update(dt, C, { x: Math.sin(wd2) * ws2, z: -Math.cos(wd2) * ws2 }); deck.update(dt, C, weather.cov ?? 0, weather.base ?? 2000, clouds.mat.uniforms.uDark.value); }
+  {
+    const dir=(weather.windDir+180)*DEG, speed=weather.wind/3.6;
+    const surface={x:Math.sin(dir)*speed,z:-Math.cos(dir)*speed};
+    const winds=weather.live?weather.upperWinds:null;
+    clouds.update(dt,C,surface,localWind(winds,weather.base+300),localWind(winds,10400));
+    deck.update(dt,C,weather.cov??0,weather.base??2000,clouds.mat.uniforms.uDark.value);
+  }
   G.uCirrus.value = smooth(0.08, 0.45, weather.cov) * (1 - smooth(0.75, 0.97, weather.cov)) * 0.85; // véus altos com céu parcialmente nublado
   buildings.snowRoof = world.snowRoof = env.snowy;
   // casas, água e nomes: OpenFreeMap; se indisponível, prédios pelo Overpass
