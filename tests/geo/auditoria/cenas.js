@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {Terrain} from '/src/terrain.js';
+import {Trees} from '/src/trees.js';
 import {World} from '/src/world.js';
 import {Player} from '/src/player.js';
 import {Frame,tileSize,sunPosition,sunDirLocal} from '/src/geo.js';
@@ -30,6 +32,7 @@ export function run(name){
     uWindS:3,uWet:0,uFrozen:0,uSeaCol:new T.Vector3(.035,.14,.27),uFreshCol:new T.Vector3(.06,.12,.075),
     uShadowOn:0,uShadowMatrix:new T.Matrix4(),uShadowTexel:0,uShadowMap:null
   }).map(([k,value])=>[k,{value}]));
+  if(name==='encosta') return encosta(scene,camera,G);
   const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name.startsWith('vao')?1+.14*z:name==='entradaInclinada'?1+.12*z:name==='poligono'?(x> -60?18:1):name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
   const world=new World(scene,f,terrain,G,camera);world.setQuality('baixa');
   function box(x,y,z,l,w,t,angle,col) {
@@ -291,4 +294,42 @@ export function run(name){
   const center=c.segs?.filter(s=>Math.abs(s.ax-h)<5).map(s=>s.wa*2)??[];
   return {checks,walk,owned:c.chunks.reduce((n,ch)=>n+ch.recs.length,0),center,wet,jump,range,width:c.segs?.length?c.segs[0].hw*2:null,vertices:mesh?.geometry.attributes.position.count,water:water?.geometry.attributes.position.count,
     maxError:error,miss,ms:samples.sort((a,b)=>a-b)[12],clearance:bridge?world.surfaceAt(0,0,12).y-1.03-world.surfaceAt(0,0,1.5).y:null};
+}
+
+// Bloco de controle com dois patamares e uma escarpa. A máscara de
+// copas é uniforme para isolar a decisão pelo declive de cada face.
+function encosta(scene,camera,G) {
+  const f=new Frame(0,0), t=new Terrain(null,scene,f,G);
+  t.setQuality('baixa');
+  const trees=new Trees(r,scene,f,G);
+  trees.setQuality('baixa',false);
+  t.trees=trees;
+  t.treeClass=()=>1;
+  let n=t.roots.find(a=>a.x===2&&a.y===2);
+  while(n.z<16) n=n.ensureChildren()[0];
+  const size=n.size*f.k,cell=size/32,et=n.elevTile();
+  const data=Float32Array.from({length:65536},(_,i)=>
+    100+Math.min(3,Math.max(0,i%256+.5-14))*cell*1.46);
+  t.elev.map.set(t.elev.key(et.z,et.x,et.y),{...et,data});
+  const pixels=new Uint8Array(256*256*4);
+  for(let i=0;i<pixels.length;i+=4) pixels.set([30,80,20,255],i);
+  n.tex={state:'fail',pixels};
+  n.build(data,et);
+  const C={x:cell*8,y:185,z:cell*17};
+  const m=n.mesh;
+  m.visible=true;
+  m.material=new T.MeshLambertMaterial({color:0x998b72,flatShading:true});
+  m.scale.set(size,1,size);m.position.set(-C.x,0,-C.z);m.updateMatrix();
+  t.treeStep(n,performance.now()+1000);
+  trees.update(C,0);
+  camera.position.set(0,C.y,0);
+  camera.lookAt(cell*7.5,147,-cell);
+  r.render(scene,camera);
+  const {data:positions,n:total}=n.treeSet;
+  let cliffs=0;
+  for(let i=0;i<total;i++) {
+    const col=Math.floor(positions[10*i]/cell);
+    if(Math.abs(n.heights[col+1]-n.heights[col])/cell>1.4) cliffs++;
+  }
+  return {total,cliffs,profile:Array.from(n.heights.slice(12,20))};
 }
