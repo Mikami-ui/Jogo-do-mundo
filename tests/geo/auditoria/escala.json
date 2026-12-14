@@ -1,0 +1,380 @@
+{
+  "vias": {
+    "Botafogo": {
+      "maxError": 6.248928485774741e-9,
+      "arid": false
+    },
+    "Santa Teresa": {
+      "maxError": 6.084924564220273e-9,
+      "arid": false
+    },
+    "Marginal Pinheiros": {
+      "maxError": 3.6192853158922844e-9,
+      "arid": false
+    },
+    "Ponte Guaíba": {
+      "maxError": 6.746120106981834e-9,
+      "arid": false
+    },
+    "Gramado": {
+      "maxError": 6.11795769600576e-9,
+      "arid": false
+    },
+    "São Francisco": {
+      "maxError": 4.5152299676942675e-9,
+      "arid": false
+    },
+    "Rio do Rastro": {
+      "maxError": 4.272720843800926e-9,
+      "arid": false
+    },
+    "BR-116": {
+      "maxError": 6.662651763633676e-9,
+      "arid": false
+    },
+    "Porto de Santos": {
+      "maxError": 2.3174564489636396e-9,
+      "arid": false
+    },
+    "I-5 Los Angeles": {
+      "maxError": 4.153415389396287e-9,
+      "arid": false
+    },
+    "Centro de Lisboa": {
+      "maxError": 8.754288849388558e-9,
+      "arid": false
+    }
+  },
+  "agua": {
+    "Guanabara": {
+      "maxError": 3.00234948014122e-9,
+      "arid": false
+    },
+    "Copacabana": {
+      "maxError": 5.938431968388613e-9,
+      "arid": false
+    },
+    "Ipanema": {
+      "maxError": 3.4706335583223336e-9,
+      "arid": false
+    },
+    "Niterói": {
+      "maxError": 5.910877121095837e-9,
+      "arid": false
+    },
+    "Enseada de Botafogo": {
+      "maxError": 7.40371941532203e-9,
+      "arid": false
+    },
+    "Lagoa dos Patos": {
+      "maxError": 4.541646170252989e-9,
+      "arid": false
+    },
+    "Guaíba": {
+      "maxError": 3.490240096937214e-9,
+      "arid": false
+    },
+    "Aeroporto": {
+      "maxError": 6.633717575255105e-9,
+      "arid": false
+    },
+    "Grama": {
+      "maxError": 5.238312006383694e-9,
+      "arid": false
+    },
+    "Tramandaí e Imbé": {
+      "maxError": 3.9243390759224894e-9,
+      "arid": false
+    },
+    "Manaus": {
+      "maxError": 6.629093718402146e-9,
+      "arid": false
+    },
+    "Foz do Iguaçu": {
+      "maxError": 3.5258898023471374e-9,
+      "arid": false
+    },
+    "Veneza": {
+      "maxError": 5.038704564697127e-9,
+      "arid": false
+    },
+    "Titicaca": {
+      "maxError": 5.8471449904118344e-9,
+      "arid": false
+    },
+    "Geiranger": {
+      "maxError": 2.8668227791683876e-9,
+      "arid": false
+    },
+    "Praia de Aruba": {
+      "maxError": 4.0400811585072915e-9,
+      "arid": true
+    }
+  },
+  "curves": [
+    {
+      "name": "bus",
+      "r": 14,
+      "degrees": 90,
+      "min": 12.449999999999996,
+      "max": 18.017005855579892,
+      "width": 5.567005855579897,
+      "steer": 0.4346702151492448,
+      "articulation": 0,
+      "heading": 0
+    },
+    {
+      "name": "bus",
+      "r": 14,
+      "degrees": 360,
+      "min": 12.449999999999996,
+      "max": 18.017005855579892,
+      "width": 5.567005855579897,
+      "steer": 0.4346702151492448,
+      "articulation": 0,
+      "heading": 0
+    },
+    {
+      "name": "bus",
+      "r": 35,
+      "degrees": 90,
+      "min": 33.449999999999996,
+      "max": 37.665800137525295,
+      "width": 4.215800137525299,
+      "steer": 0.18362232616928015,
+      "articulation": 0,
+      "heading": 0
+    },
+    {
+      "name": "bus",
+      "r": 35,
+      "degrees": 360,
+      "min": 33.449999999999996,
+      "max": 37.665800137525295,
+      "width": 4.215800137525299,
+      "steer": 0.18362232616928015,
+      "articulation": 0,
+      "heading": 0
+    },
+    {
+      "name": "bus",
+      "r": 100,
+      "degrees": 90,
+      "min": 98.44999999999997,
+      "max": 101.95691491997984,
+      "width": 3.506914919979863,
+      "steer": 0.06490868969343347,
+      "articulation": 0,
+      "heading": 0
+    },
+    {
+      "name": "bus",
+      "r": 100,
+      "degrees": 360,
+      "min": 98.44999999999997,
+      "max": 101.95691491997984,
+      "width": 3.506914919979863,
+      "steer": 0.06490868969343347,
+      "articulation": 0,
+      "heading": 0
+    },
+    {
+      "name": "bus",
+      "r": 200,
+      "degrees": 90,
+      "min": 198.44999999999993,
+      "max": 201.75532830634242,
+      "width": 3.3053283063424885,
+      "steer": 0.03248856453801633,
+      "articulation": 0,
+      "heading": 0
+    },
+    {
+      "name": "bus",
+      "r": 200,
+      "degrees": 360,
+      "min": 198.44999999999993,
+      "max": 201.75532830634242,
+      "width": 3.3053283063424885,
+      "steer": 0.03248856453801633,
+      "articulation": 0,
+      "heading": 0
+    },
+    {
+      "name": "trailer",
+      "r": 14,
+      "degrees": 90,
+      "min": 9.511033922439315,
+      "max": 20.72420082898253,
+      "width": 11.213166906543213,
+      "steer": 0.26504285989745446,
+      "articulation": 0.6598668653346189,
+      "heading": 0.9109294614602776
+    },
+    {
+      "name": "trailer",
+      "r": 14,
+      "degrees": 360,
+      "min": 8.278075050701549,
+      "max": 20.72420082898253,
+      "width": 12.44612577828098,
+      "steer": 0.26504285989745446,
+      "articulation": 0.7925868845173749,
+      "heading": 5.490598422662211
+    },
+    {
+      "name": "trailer",
+      "r": 35,
+      "degrees": 90,
+      "min": 32.012272139526715,
+      "max": 39.0332230285945,
+      "width": 7.020950889067784,
+      "steer": 0.10814781615266286,
+      "articulation": 0.2876188229275667,
+      "heading": 1.2831775038673299
+    },
+    {
+      "name": "trailer",
+      "r": 35,
+      "degrees": 360,
+      "min": 31.99815271676159,
+      "max": 39.0332230285945,
+      "width": 7.035070311832907,
+      "steer": 0.10814781615266286,
+      "articulation": 0.2890375406098249,
+      "heading": 5.994147766569761
+    },
+    {
+      "name": "trailer",
+      "r": 100,
+      "degrees": 90,
+      "min": 97.95124043362895,
+      "max": 102.46995901238567,
+      "width": 4.518718578756719,
+      "steer": 0.037981725164040185,
+      "articulation": 0.09991743797049857,
+      "heading": 1.470878888824398
+    },
+    {
+      "name": "trailer",
+      "r": 100,
+      "degrees": 360,
+      "min": 97.95124047640508,
+      "max": 102.46995901238567,
+      "width": 4.518718535980597,
+      "steer": 0.037981725164040185,
+      "articulation": 0.09991743368221773,
+      "heading": 6.183267873497369
+    },
+    {
+      "name": "trailer",
+      "r": 200,
+      "degrees": 90,
+      "min": 198.20109183218065,
+      "max": 202.0150798826662,
+      "width": 3.8139880504855626,
+      "steer": 0.018997714161758807,
+      "articulation": 0.0498958730114476,
+      "heading": 1.520900453783449
+    },
+    {
+      "name": "trailer",
+      "r": 200,
+      "degrees": 360,
+      "min": 198.20109198099485,
+      "max": 202.0150798826662,
+      "width": 3.813987901671368,
+      "steer": 0.018997714161758807,
+      "articulation": 0.04989585809278174,
+      "heading": 6.233289449086872
+    },
+    {
+      "name": "long",
+      "r": 14,
+      "degrees": 90,
+      "min": 6.9064586348018056,
+      "max": 27.268342450541432,
+      "width": 20.361883815739628,
+      "steer": 0.284890900652272,
+      "articulation": 0.9222446815452151,
+      "heading": 0.6485516452496815
+    },
+    {
+      "name": "long",
+      "r": 14,
+      "degrees": 360,
+      "min": 0,
+      "max": 27.268342450541432,
+      "width": 27.268342450541432,
+      "steer": 0.284890900652272,
+      "articulation": 1.9169162773548276,
+      "heading": 4.366269029824759
+    },
+    {
+      "name": "long",
+      "r": 35,
+      "degrees": 90,
+      "min": 29.501521540216434,
+      "max": 42.86796589529295,
+      "width": 13.366444355076514,
+      "steer": 0.1166113971277652,
+      "articulation": 0.47958533599058817,
+      "heading": 1.0912109908043084
+    },
+    {
+      "name": "long",
+      "r": 35,
+      "degrees": 360,
+      "min": 29.056342963285616,
+      "max": 42.86796589529295,
+      "width": 13.811622932007332,
+      "steer": 0.1166113971277652,
+      "articulation": 0.5064604973259863,
+      "heading": 5.7767248098536
+    },
+    {
+      "name": "long",
+      "r": 100,
+      "degrees": 90,
+      "min": 96.99896608038641,
+      "max": 103.99116549015113,
+      "width": 6.992199409764723,
+      "steer": 0.04097704947678781,
+      "articulation": 0.1705612340157232,
+      "heading": 1.4002350927791734
+    },
+    {
+      "name": "long",
+      "r": 100,
+      "degrees": 360,
+      "min": 96.99865294184067,
+      "max": 103.99116549015113,
+      "width": 6.992512548310458,
+      "steer": 0.04097704947678781,
+      "articulation": 0.17057968164980242,
+      "heading": 6.112605625529785
+    },
+    {
+      "name": "long",
+      "r": 200,
+      "degrees": 90,
+      "min": 197.72831343077027,
+      "max": 202.790932982715,
+      "width": 5.062619551944721,
+      "steer": 0.020497129015550633,
+      "articulation": 0.08497770375866054,
+      "heading": 1.485818623036236
+    },
+    {
+      "name": "long",
+      "r": 200,
+      "degrees": 360,
+      "min": 197.72831366991213,
+      "max": 202.790932982715,
+      "width": 5.062619312802866,
+      "steer": 0.020497129015550633,
+      "articulation": 0.08497768967084918,
+      "heading": 6.198207617508814
+    }
+  ]
+}

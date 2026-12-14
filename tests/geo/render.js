@@ -130,7 +130,32 @@ export async function run(name) {
   const times=[];
   for(let i=0;i<12;i++){const t=performance.now();draw();times.push(performance.now()-t);}
   times.sort((a,b)=>a-b);
-  return {lat:f.lat0,lon:f.lon0,trees,hw,peak:Math.max(...tiles.map(t=>t.maxH)),buildMs,
+  const conditions={};
+  if(water) {
+    const gl=r.getContext(), pixels=new Uint8Array(64*64*4);
+    for(const [period,hour,cloud,haze,alt] of [
+      ['sol',12,0,1,435],['nublado',12,1,1,120],['chuva',14,1,3,60],
+      ['entardecer',18,.25,1,80],['noite',0,0,1,15],['amanhecer',6,.1,1,30]
+    ]) {
+      const pos=sunPosition(Date.parse('2025-06-21T00:00Z')+hour*3600000-lon*240000,lat,lon);
+      sunDirLocal(pos.el,pos.az,G.uSunDir.value);
+      G.uOvercast.value=cloud;G.uHaze.value=haze;G.uWet.value=+(period==='chuva');
+      camera.position.y=G.uCamAlt.value=alt;
+      camera.lookAt(0,0,-C.z);
+      draw();
+      gl.readPixels(328,170,64,64,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      let hash=2166136261;
+      for(const byte of pixels) hash=Math.imul(hash^byte,16777619);
+      conditions[period]=hash>>>0;
+    }
+    if(new Set(Object.values(conditions)).size!==6) throw Error('Captura repetida');
+    sunDirLocal(sun.el,sun.az,G.uSunDir.value);
+    G.uOvercast.value=G.uWet.value=0;G.uHaze.value=1;
+    camera.position.y=G.uCamAlt.value=C.y;
+    camera.lookAt(0,0,-C.z);
+    draw();
+  }
+  return {conditions,lat:f.lat0,lon:f.lon0,trees,hw,peak:Math.max(...tiles.map(t=>t.maxH)),buildMs,
     times,frameMs:(times[5]+times[6])/2,heap:performance.memory.usedJSHeapSize, ...r.info.memory,
     calls:r.info.render.calls,triangles:r.info.render.triangles};
 }

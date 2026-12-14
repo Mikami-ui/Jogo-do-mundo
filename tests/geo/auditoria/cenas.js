@@ -47,6 +47,14 @@ export function run(name){
   const rect=(x,z,a,b)=>[[x,z],[a,z],[a,b],[x,b]];
   const truck=(x,z,angle,color=0xffb943)=>box(x,1.5,z,12,2.6,4.4,angle,color);
   switch(name){
+    case 'grade':
+      for(let n=-400;n<=400;n+=100){
+        road({class:'minor'},[[n,-450],[n,450]]);
+        road({class:'primary',lanes:4},[[-450,n],[450,n]]);
+        for(let j=-400;j<=400;j+=100)
+          feature('building',{render_height:6},rect(n+12,j+15,n+70,j+64));
+      }
+      break;
     case 'umida':
     case 'seca':
       feature('water',{class:'lake',intermittent:1},rect(-60,-36,60,36));break;
@@ -96,6 +104,10 @@ export function run(name){
   r.render(scene,camera);
   const mesh=c.meshes.find(m=>m.userData.mat==='road'),water=c.meshes.find(m=>m.material===world.wMat);
   world.cellAt=(x,z)=>{world._lx=h+x;world._lz=h+z;return c};
+  if(name==='grade'){
+    samples.sort((a,b)=>a-b);
+    return {ms:samples[12],p95:samples[23],segments:c.segs.length,vertices:mesh.geometry.attributes.position.count};
+  }
   let error=0,miss=0;
   if(mesh && !bridge){
     const p=mesh.geometry.attributes.position;
