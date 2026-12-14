@@ -1,0 +1,6 @@
+{"z":14,"vertices":{"count":16129,"failed":0,"maxError":6.3300831243395805e-9},"triangles":{"count":32768,"failed":0,"maxError":9.104041964747012e-10}}
+Pouso { lat: 37.47213335591261, lon: -119.1082763671875 } 2978.999999999897
+{"z":15,"vertices":{"count":0,"failed":0,"maxError":0},"triangles":{"count":32768,"failed":0,"maxError":4.256435204297304e-10}}
+{"z":16,"vertices":{"count":0,"failed":0,"maxError":0},"triangles":{"count":131072,"failed":0,"maxError":6.148184183984995e-10}}
+{"z":17,"vertices":{"count":0,"failed":0,"maxError":0},"triangles":{"count":131072,"failed":0,"maxError":5.738911568187177e-10}}
+{"trees":65536,"cliffs":0,"maxSlope":0.981027922063336}

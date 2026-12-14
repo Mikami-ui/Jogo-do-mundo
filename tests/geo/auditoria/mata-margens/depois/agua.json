@@ -1,0 +1,220 @@
+{
+  "lago": {
+    "checks": {
+      "asphalt": {
+        "wet": false,
+        "level": 1.7,
+        "kind": "road"
+      },
+      "middle": {
+        "wet": true,
+        "level": 1.7,
+        "kind": null
+      }
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      3.6
+    ],
+    "wet": 8208.0029296875,
+    "jump": 0,
+    "range": [
+      3.6,
+      3.6
+    ],
+    "width": 3.6,
+    "vertices": 288,
+    "water": 102,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.7999999970197678,
+    "clearance": null
+  },
+  "ilha": {
+    "checks": {
+      "island": {
+        "wet": false,
+        "level": 1,
+        "kind": null
+      },
+      "water": {
+        "wet": true,
+        "level": 1.7,
+        "kind": null
+      }
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 8040,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": 24,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.29999999701976776,
+    "clearance": null
+  },
+  "rio": {
+    "checks": {
+      "deep": {
+        "wet": true,
+        "level": 1.2999999523162842
+      },
+      "shallow": {
+        "wet": false,
+        "level": 1.2999999523162842
+      },
+      "outside": {
+        "wet": false,
+        "level": 0
+      }
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 4480,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": 162,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.4000000059604645,
+    "clearance": null
+  },
+  "canal": {
+    "checks": {
+      "deep": {
+        "wet": true,
+        "level": 1.2999999523162842
+      },
+      "shallow": {
+        "wet": false,
+        "level": 1.2999999523162842
+      },
+      "outside": {
+        "wet": false,
+        "level": 0
+      },
+      "below": {
+        "wet": true,
+        "level": 1.2999999523162842
+      },
+      "deck": {
+        "wet": false,
+        "level": 1.2999999523162842
+      },
+      "cut": null
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      9.5,
+      8.8
+    ],
+    "wet": 1806,
+    "jump": 0,
+    "range": [
+      8.8,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 432,
+    "water": 180,
+    "maxError": 4.5411261742067666e-06,
+    "miss": 0,
+    "ms": 2.199999988079071,
+    "clearance": null
+  },
+  "poligono": {
+    "checks": {
+      "levelError": 1.3322676295501878e-14,
+      "faces": 6
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 6432,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": 18,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.20000000298023224,
+    "clearance": null
+  },
+  "umida": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 8640.011718753725,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": 6,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.19999998807907104,
+    "clearance": null
+  },
+  "seca": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [],
+    "wet": 0,
+    "jump": 0,
+    "range": null,
+    "width": null,
+    "vertices": null,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.10000000894069672,
+    "clearance": null
+  }
+}

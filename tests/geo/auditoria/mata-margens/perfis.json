@@ -1,0 +1,51 @@
+{
+  "Serra do Mar": {
+    "lat": -23.892,
+    "lon": -46.485,
+    "m_px": 17.45,
+    "raio_m": 1500,
+    "AWS": "<urlopen error Tunnel connection failed: 403 Forbidden>",
+    "Mapterhorn": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Pão de Açúcar": {
+    "lat": -22.9486,
+    "lon": -43.1566,
+    "m_px": 17.58,
+    "raio_m": 1500,
+    "AWS": "<urlopen error Tunnel connection failed: 403 Forbidden>",
+    "Mapterhorn": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Corcovado": {
+    "lat": -22.9519,
+    "lon": -43.2105,
+    "m_px": 17.58,
+    "raio_m": 1500,
+    "AWS": "<urlopen error Tunnel connection failed: 403 Forbidden>",
+    "Mapterhorn": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Serra Gaúcha": {
+    "lat": -29.146,
+    "lon": -50.083,
+    "m_px": 16.67,
+    "raio_m": 1500,
+    "AWS": "<urlopen error Tunnel connection failed: 403 Forbidden>",
+    "Mapterhorn": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Chapada Diamantina": {
+    "lat": -12.456,
+    "lon": -41.472,
+    "m_px": 18.64,
+    "raio_m": 1500,
+    "AWS": "<urlopen error Tunnel connection failed: 403 Forbidden>",
+    "Mapterhorn": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Pantanal": {
+    "lat": -19.58,
+    "lon": -57.01,
+    "m_px": 17.98,
+    "raio_m": 1500,
+    "AWS": "<urlopen error Tunnel connection failed: 403 Forbidden>",
+    "Mapterhorn": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "range": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+}

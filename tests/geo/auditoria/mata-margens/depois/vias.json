@@ -1,0 +1,325 @@
+{
+  "dupla": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      9.5,
+      9.5
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      9.5,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.7000000029802322,
+    "clearance": null
+  },
+  "fachada": {
+    "checks": {},
+    "walk": {
+      "samples": 44,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 1,
+    "center": [
+      5.700000000000091,
+      5.700000000000091
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      5.700000000000091,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 1.2999999970197678,
+    "clearance": null
+  },
+  "paralelas": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      9.5,
+      9.5,
+      9.5,
+      9.5
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      9.5,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 900,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.9000000059604645,
+    "clearance": null
+  },
+  "margem": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.1,
+      8.1
+    ],
+    "wet": 26640,
+    "jump": 0,
+    "range": [
+      8.1,
+      8.1
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": 6,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.9000000059604645,
+    "clearance": null
+  },
+  "avenida": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      18,
+      18
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      18,
+      18
+    ],
+    "width": 18,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.6000000089406967,
+    "clearance": null
+  },
+  "curva": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      18,
+      18,
+      18,
+      18,
+      18,
+      18,
+      18
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      18,
+      18
+    ],
+    "width": 18,
+    "vertices": 1080,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.7000000029802322,
+    "clearance": null
+  },
+  "viaduto": {
+    "checks": {
+      "min": 4.900000095367432,
+      "n": 185
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8,
+      8.8,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12,
+      12
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      12
+    ],
+    "width": 8.8,
+    "vertices": 510,
+    "water": null,
+    "maxError": 3.4900450018859885e-06,
+    "miss": 0,
+    "ms": 1.8999999910593033,
+    "clearance": 4.9
+  },
+  "ponte": {
+    "checks": {
+      "below": {
+        "wet": true,
+        "level": 1.2999999523162842,
+        "kind": "road"
+      },
+      "above": {
+        "wet": false,
+        "level": 1.2999999523162842,
+        "kind": "road"
+      }
+    },
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      8.8,
+      8.8
+    ],
+    "wet": 12760,
+    "jump": 0,
+    "range": [
+      8.8,
+      8.8
+    ],
+    "width": 8.8,
+    "vertices": 150,
+    "water": 6,
+    "maxError": 3.4900450018859885e-06,
+    "miss": 0,
+    "ms": 1.6000000089406967,
+    "clearance": null
+  },
+  "beco": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 2,
+    "center": [
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      3,
+      3
+    ],
+    "width": 3,
+    "vertices": 252,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.3999999910593033,
+    "clearance": null
+  },
+  "ladeira": {
+    "checks": {},
+    "walk": {
+      "samples": 0,
+      "missing": 0,
+      "error": 0,
+      "inside": 0
+    },
+    "owned": 0,
+    "center": [
+      11,
+      11
+    ],
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      11,
+      11
+    ],
+    "width": 11,
+    "vertices": 216,
+    "water": null,
+    "maxError": 1.0299883035358448e-05,
+    "miss": 0,
+    "ms": 0.6000000089406967,
+    "clearance": null
+  }
+}

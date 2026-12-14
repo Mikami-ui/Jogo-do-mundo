@@ -1,0 +1,18 @@
+Abertura GLOBO 2 · TERRA 3D
+Atlas
+JOGAR
+Começar no céu de onde você está
+Globo 3D
+Polo Norte
+Polo Sul
+ESCOLHER LUGAR
+PERSONAGEM
+A []
+Globo aberto map-open map-expanded []
+Tela inicial, WebGL e Open-Meteo simulado Nuvens · Open-Meteo 13:00 UTC
+844 390 globo ampliado 602.5625 380
+390 844 globo ampliado 380 632.75
+667 320 globo ampliado 427 310
+Após gesto [63.04634028282419, -180, True]
+Giro pelo polo, voos no Nebraska e ajustes isolados
+Voo contínuo cruzou 90° N [89.969134975218, 132]
