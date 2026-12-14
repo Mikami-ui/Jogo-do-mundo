@@ -26,6 +26,7 @@ with sync_playwright() as pw:
         'grade':'grade',
         'encosta':'encosta',
         'mata':'mata clareira',
+        'recarga':'recarga',
         'pontes':'entradaCurva entradaInclinada entradaCurta ponteCurva vaoInclinado vaoRestrito viaduto',
         'bordas':'limite dono justa retorno cotovelo',
         'vias':'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira',
@@ -38,7 +39,12 @@ with sync_playwright() as pw:
         assert not errors,errors
     (out/(sys.argv[3]+'.json')).write_text(json.dumps(data,indent=2))
     if root.resolve()==Path.cwd():
-        if sys.argv[3]=='mata':
+        if sys.argv[3]=='recarga':
+            trial=data['recarga']
+            a,b=trial['totals'][:2]
+            assert a>b>0 and trial['totals']==[a,b]*16
+            assert trial['sets']==trial['groups']==0
+        elif sys.argv[3]=='mata':
             trial=data['clareira']['refresh']
             assert trial['before']-1==trial['after']==trial['retained']
             assert (out/'mata.png').read_bytes()==(out/'clareira.png').read_bytes()

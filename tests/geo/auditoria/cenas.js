@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {Terrain} from '/src/terrain.js';
 import {Trees} from '/src/trees.js';
+import {Physics} from '/src/collision.js';
 import {World} from '/src/world.js';
 import {Player} from '/src/player.js';
 import {Frame,tileSize,sunPosition,sunDirLocal} from '/src/geo.js';
@@ -32,7 +33,7 @@ export function run(name){
     uWindS:3,uWet:0,uFrozen:0,uSeaCol:new T.Vector3(.035,.14,.27),uFreshCol:new T.Vector3(.06,.12,.075),
     uShadowOn:0,uShadowMatrix:new T.Matrix4(),uShadowTexel:0,uShadowMap:null
   }).map(([k,value])=>[k,{value}]));
-  if(['encosta','mata','clareira'].includes(name)) return encosta(scene,camera,G,name);
+  if(['encosta','mata','clareira','recarga'].includes(name)) return encosta(scene,camera,G,name);
   const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name.startsWith('vao')?1+.14*z:name==='entradaInclinada'?1+.12*z:name==='poligono'?(x> -60?18:1):name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
   const world=new World(scene,f,terrain,G,camera);world.setQuality('baixa');
   function box(x,y,z,l,w,t,angle,col) {
@@ -342,6 +343,31 @@ function encosta(scene,camera,G,name) {
   m.visible=true;
   m.material=new T.MeshLambertMaterial({color:0x998b72,flatShading:true});
   m.scale.set(size,1,size);m.position.set(-C.x,0,-C.z);m.updateMatrix();
+  if(name==='recarga') {
+    t.physics=new Physics(f);
+    t.C=C;t.camAlt=C.y;
+    for(let p=n;p;p=p.parent)p.lastUsed=t.frameNo;
+    const totals=[];
+    let passes=0;
+    for(let round=0;round<32;round++) {
+      t.treeFilter=round%2?x=>x>size/2:null;
+      t.refreshTrees(0,0,size);
+      do {
+        t.updateTrees(C);
+        if(++passes>3000)throw Error('plantio sem progresso');
+        if(t.physics.groups.size!==trees.sets.size || trees.sets.size>1)throw Error('conjuntos sobrepostos');
+      } while(!n.treesDone);
+      if(!trees.sets.has(n.treeSet)||!t.physics.groups.has(n.treePg))throw Error('conjunto ausente');
+      if(n.treePg.items.length!==n.treeSet.n)throw Error('troncos e colisores divergentes');
+      totals.push(n.treeSet.n);
+    }
+    trees.update(C,0);
+    camera.position.set(0,C.y,0);
+    camera.lookAt(cell*7.5,147,-cell);
+    r.render(scene,camera);
+    t.reset();
+    return {totals,passes,sets:trees.sets.size,groups:t.physics.groups.size};
+  }
   t.treeStep(n,performance.now()+1000);
   let refresh;
   if(name!=='encosta') {
