@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Player} from '../../src/player.js';
 import {Frame,RE} from '../../src/geo.js';
 import {vehicles,sweep} from './auditoria/sweep.mjs';
-import {metres,roadProfile,hasWalk,sampleRoad,limitExpansion,crossSection,pavement,transitions,fitOverpasses} from '../../src/roads.js';
+import {metres,roadProfile,hasWalk,sampleRoad,limitExpansion,crossSection,pavement,sidewalkHeight,transitions,fitOverpasses} from '../../src/roads.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
 const width=p=>roadProfile({class:'minor',...p}).width;
 test('Metros, unidades imperiais e limites sem conversão ambígua',()=>{
@@ -146,4 +146,24 @@ test('Não ampliar sobre construções pequenas ou já em conflito com o eixo',(
     const s=sampleRoad(p,[[0,0],[12,0]],1,grid);
     assert.ok((s.widths?.[0]??p.width/2)<=p.original/2);
   }
+});
+test('Retorno de uma única linha respeita o mesmo canteiro que duas vias paralelas',()=>{
+  for(const wide of [false,true]){
+    const p=roadProfile({class:'minor',sidewalk:'no'},wide);
+    const line=sampleRoad(p,[[0,10],[90,10],[95,14.5],[90,19],[0,19]],1,new Map());
+    p.samples=[line];
+    limitExpansion([p],{},128,1.6);
+    near(line.widths[0]+line.widths.at(-1),8);
+    near(line.widths[5]+line.widths.at(-6),8);
+    assert.ok(line.widths[5]*2>=2*(vehicles.truck[1]+.5));
+  }
+});
+test('Consulta de calçada considera a diagonal e os recortes sem dar piso no vão',()=>{
+  const positions=new Float32Array([
+    0,1,0, 0,2,1, 2,6,1, 0,1,0, 2,6,1, 2,1,0,
+    4,2,0, 4,2,1, 6,2,1, 4,2,0, 6,2,1, 6,2,0]);
+  const pieces=[[0,1/3,0],[2/3,1,18]];
+  const at=(x,z)=>sidewalkHeight(positions,pieces,x,z);
+  near(at(1,.5),3.5);near(at(1.5,.25),2.25);near(at(.5,.75),2.75);
+  near(at(4,.5),2);assert.equal(at(3,.5),null);assert.equal(at(1,2),null);
 });

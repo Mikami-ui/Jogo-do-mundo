@@ -22,7 +22,13 @@ with sync_playwright() as pw:
     wide='--amplas' in sys.argv
     page.goto('http://localhost/'+('?vias=amplas' if wide else ''))
     data={}
-    for name in (['grade'] if sys.argv[3]=='grade' else 'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira'.split() if sys.argv[3]=='vias' else 'lago ilha rio poligono umida seca'.split()):
+    groups={
+        'grade':'grade',
+        'bordas':'limite dono justa retorno cotovelo',
+        'vias':'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira',
+        'agua':'lago ilha rio poligono umida seca'
+    }
+    for name in groups[sys.argv[3]].split():
         data[name]=page.evaluate("async name=>(await import('/cenas.js')).run(name)",name)
         print(name,data[name],flush=True)
         page.screenshot(path=out/(name+'.png'))
@@ -36,6 +42,15 @@ with sync_playwright() as pw:
             assert data['margem']['range'][1]<=8.11
             assert data['beco']['range']==[3,3]
             assert data['viaduto']['clearance']>=4.7 and data['ponte']['water']
+        elif sys.argv[3]=='bordas':
+            assert data['limite']['owned']==0 and data['dono']['owned']==1
+            assert data['limite']['center']==data['dono']['center']==[4.3,4.3]
+            assert data['retorno']['center']==[8,8]
+            assert data['justa']['walk']['inside']==0 and data['justa']['walk']['samples']>0
+            assert data['cotovelo']['walk']['samples']>=20
+            for row in data.values():
+                assert row['maxError']<.001 and not row['miss']
+                assert row['walk']['error']<.001 and not row['walk']['missing']
         elif sys.argv[3]=='agua':
             assert abs(data['lago']['wet']-8208)<.01 and data['ilha']['wet']==8040
             assert data['poligono']['jump']==data['rio']['jump']==0 and data['umida']['wet']>0 and data['seca']['wet']==0

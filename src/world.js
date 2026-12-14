@@ -1,7 +1,7 @@
 import { openRings, riverLevels, riverSurface, clipWater } from './waterGeometry.js';
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
-import { roadProfile, sampleRoad, limitExpansion, crossSection, transitions, pavement, hasWalk, isBridge, fitOverpasses } from './roads.js';
+import { roadProfile, sampleRoad, limitExpansion, crossSection, transitions, pavement, sidewalkHeight, hasWalk, isBridge, fitOverpasses } from './roads.js';
 import { halfWidth, banks } from './waterways.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
@@ -278,6 +278,9 @@ export class World {
     // ---- prédios: só registra os contornos por quarteirão; a malha 3D é criada quando o jogador chega perto ----
     c.chunks = [];
     for (let i = 0; i < CG * CG; i++) c.chunks.push({ recs: [], mesh: null, fp: null, cx: ((i % CG) + 0.5) * sizeL / CG, cz: (Math.floor(i / CG) + 0.5) * sizeL / CG });
+    // Os vetores podem incluir a fachada de um edifício cujo centro
+    // pertence ao vizinho. Só o bloco dono constrói a malha e o colisor.
+    const border = { recs: [] };
     const addB = (L, ov) => {
       if (!L) return;
       const s = sizeL / L.extent;
@@ -294,19 +297,24 @@ export class World {
           let cx = 0, cz = 0;
           for (const p of outer) { cx += p[0]; cz += p[1]; }
           cx /= outer.length; cz /= outer.length;
-          if (cx < 0 || cz < 0 || cx >= sizeL || cz >= sizeL) continue; // fica com o tile vizinho
           const bmx = c.amx + cx / k, bmy = c.amy - cz / k;
           if (this.exclude.some((e) => Math.hypot((bmx - e.mx) * k, (bmy - e.my) * k) < e.r && (!e.fn || e.fn(bmx, bmy, Math.sqrt(area) * 0.6)))) continue; // no muro: qualquer parte da casa encostando
           // área especial de monumento: some (ilha, alto do morro) ou vira bloco de pedra (sítio arqueológico)
           const site = this.siteAt(bmx, bmy, k);
           if (site && (site.mode === 'limpa' || (ov && pr['@geometry_source'] && pr['@geometry_source'] !== 'OpenStreetMap'))) continue;
-          c.chunks[Math.min(CG - 1, Math.floor(cx / sizeL * CG)) + CG * Math.min(CG - 1, Math.floor(cz / sizeL * CG))].recs.push({ rings, area, h, minH, cx, cz, fc: hex2lin(pr.facade_color), rc: hex2lin(pr.roof_color), stone: site || null, det: !!(ov && pr['@geometry_source'] && pr['@geometry_source'] !== 'OpenStreetMap') }); // det: contorno detectado por satélite
+          const det = !!(ov && pr['@geometry_source'] && pr['@geometry_source'] !== 'OpenStreetMap');
+          if (cx < 0 || cz < 0 || cx >= sizeL || cz >= sizeL) {
+            if (minH<=1) border.recs.push({rings,area,minH,cx,cz,det});
+            continue;
+          }
+          c.chunks[Math.min(CG - 1, Math.floor(cx / sizeL * CG)) + CG * Math.min(CG - 1, Math.floor(cz / sizeL * CG))].recs.push({ rings, area, h, minH, cx, cz, fc: hex2lin(pr.facade_color), rc: hex2lin(pr.roof_color), stone: site || null, det }); // det: contorno detectado por satélite
         }
       }
     };
     if (c.layers.ov) { addB(c.layers.ov.building, true); addB(c.layers.ov.building_part, true); } else addB(c.layers.building, false);
+    const surroundings=border.recs.length ? [...c.chunks,border] : c.chunks;
     const buildRecGrid = () => { c.recGrid = new Map();
-    for (const ch of c.chunks) for (const r of ch.recs) {
+    for (const ch of surroundings) for (const r of ch.recs) {
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const p of r.rings[0]) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
       for (let gz = Math.floor((z0 - 1.5) / 32); gz <= Math.floor((z1 + 1.5) / 32); gz++) for (let gx = Math.floor((x0 - 1.5) / 32); gx <= Math.floor((x1 + 1.5) / 32); gx++) { const key = gx * 4096 + gz; let a = c.recGrid.get(key); if (!a) c.recGrid.set(key, (a = [])); a.push(r); }
@@ -487,10 +495,10 @@ export class World {
     const TR = c.layers.transportation;
     c.segs = []; c.roadGrid = new Map(); c.pgroups = [];
     const items = []; // colisores dos elementos da célula
-    const gridAdd = (i, sg) => { const m = sg.hw * 1.35 + SW + 0.5; for (let gz = Math.floor((Math.min(sg.az, sg.bz) - m) / RC); gz <= Math.floor((Math.max(sg.az, sg.bz) + m) / RC); gz++) for (let gx = Math.floor((Math.min(sg.ax, sg.bx) - m) / RC); gx <= Math.floor((Math.max(sg.ax, sg.bx) + m) / RC); gx++) { const key = gx * 4096 + gz; let a = c.roadGrid.get(key); if (!a) c.roadGrid.set(key, (a = [])); a.push(i); } };
+    const gridAdd = (i, sg) => { const m = (sg.hw + SW) * 1.35 + 0.5; for (let gz = Math.floor((Math.min(sg.az, sg.bz) - m) / RC); gz <= Math.floor((Math.max(sg.az, sg.bz) + m) / RC); gz++) for (let gx = Math.floor((Math.min(sg.ax, sg.bx) - m) / RC); gx <= Math.floor((Math.max(sg.ax, sg.bx) + m) / RC); gx++) { const key = gx * 4096 + gz; let a = c.roadGrid.get(key); if (!a) c.roadGrid.set(key, (a = [])); a.push(i); } };
     // área urbana: há construção a menos de ~40 m
     const occ = new Set();
-    for (const ch of c.chunks) for (const r of ch.recs) { const gx = Math.floor(r.cx / 32), gz = Math.floor(r.cz / 32); for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) occ.add((gx + dx) * 4096 + gz + dz); }
+    for (const ch of surroundings) for (const r of ch.recs) { const gx = Math.floor(r.cx / 32), gz = Math.floor(r.cz / 32); for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) occ.add((gx + dx) * 4096 + gz + dz); }
     const urban = (x, z) => occ.has(Math.floor(x / 32) * 4096 + Math.floor(z / 32));
     c.occ = occ;
     if (TR) {
@@ -785,21 +793,37 @@ export class World {
             const coord=j=>pts[i][j]+(pts[i+1][j]-pts[i][j])*t+sd*(ns[i][j]*a*(1-t)+ns[i+1][j]*b*t);
             return [coord(0),ys[i]+(ys[i+1]-ys[i])*t+dy+(lf?LS(i,sd,off)*(1-t)+LS(i+1,sd,off)*t:0),coord(1)];
           };
-          const free = (t) => [hw + 0.25, hw + SW / 2, hw + SW - 0.1].every((o) => { const q = SP(t, o, 0); return !this.roadNear(c, q[0], q[2], L.li, 0.45); });
+          // A largura mínima do asfalto ou uma medida explícita pode
+          // deixar menos espaço que o passeio. Cortar só a parte impedida.
+          const checkHouse = Math.min(L.widths?.[i]??hw,L.widths?.[i+1]??hw)<=1.25 ||
+            L.profile.source==='width' || L.profile.source==='width:lanes';
+          const free = (t) => [hw + 0.25, hw + SW / 2, hw + SW - (checkHouse ? 0 : 0.1)].every((o) => {
+            const [x,,z]=SP(t,o,0);
+            if(this.roadNear(c,x,z,L.li,.45)) return false;
+            if(checkHouse) {
+              const records=c.recGrid.get(Math.floor(x/32)*4096+Math.floor(z/32));
+              if(records?.some(r=>r.minH<=1 && inRing(r.rings[0],x,z) && !r.rings.slice(1).some(h=>inRing(h,x,z)))) return false;
+            }
+            return true;
+          });
           const mid = SP(0.5, hw + SW / 2, 0);
           if (!urban(mid[0], mid[2])) continue;
           // a calçada para antes das ruas que cruzam: o trecho é cortado em pedaços e só ficam os livres
           let pieces;
-          if (free(0) && free(0.5) && free(1)) pieces = [[0, 1]];
+          if (free(0) && free(0.5) && free(1)) pieces = [[0, 1, 0]];
           else {
             pieces = []; const np = Math.max(2, Math.ceil((cum[i + 1] - cum[i]) / 3));
-            for (let q = 0; q < np; q++) { if (!(free(q / np) && free((q + 0.5) / np) && free((q + 1) / np))) continue; const last = pieces[pieces.length - 1]; if (last && last[1] === q / np) last[1] = (q + 1) / np; else pieces.push([q / np, (q + 1) / np]); }
+            for (let q = 0; q < np; q++) { if (!(free(q / np) && free((q + 0.5) / np) && free((q + 1) / np))) continue; const last = pieces[pieces.length - 1]; if (last && last[1] === q / np) last[1] = (q + 1) / np; else pieces.push([q / np, (q + 1) / np, 0]); }
             if (!pieces.length) continue;
           }
           c.segs[L.s0 + i][sd > 0 ? 'swR' : 'swL'] = pieces;
           const ci = Math.min(CG - 1, Math.max(0, Math.floor(mid[0] / sizeL * CG))) + CG * Math.min(CG - 1, Math.max(0, Math.floor(mid[2] / sizeL * CG)));
           const W = walks[ci] || (walks[ci] = { p: [], c: [], t: [] });
-          for (const [t0, t1] of pieces) {
+          // Reutilizar o próprio buffer da calçada na consulta de piso.
+          pieces.chunk=ci;
+          for (const piece of pieces) {
+            const [t0,t1]=piece;
+            piece[2]=W.p.length;
             const u0 = (cum[i] + (cum[i + 1] - cum[i]) * t0) / 2, u1 = (cum[i] + (cum[i + 1] - cum[i]) * t1) / 2;
             const a0 = SP(t0, hw, 0.15), a1 = SP(t0, hw + SW, 0.15), b0 = SP(t1, hw, 0.15), b1 = SP(t1, hw + SW, 0.15);
             quad(W.p, a0, a1, b1, b0); W.t.push(0, u0, SW / 2, u0, SW / 2, u1, 0, u0, SW / 2, u1, 0, u1);
@@ -846,7 +870,7 @@ export class World {
       mk(rp, rc, rt, 'road', ru);
       mk(PP, PC, PT, 'walk');
       // calçadas: uma malha por quarteirão, desenhada só perto do jogador
-      for (const ci in walks) { const W = walks[ci]; const m = mk(W.p, W.c, W.t, 'walk'); if (m) { m.visible = false; (c.chunks[ci].props ||= []).push(m); } }
+      for (const ci in walks) { const W = walks[ci]; const m = mk(W.p, W.c, W.t, 'walk'); if (m) { c.chunks[ci].walkPositions=m.geometry.attributes.position.array; m.visible = false; (c.chunks[ci].props ||= []).push(m); } }
       // elementos instanciados: um draw call por tipo
       const inst = (geo, mat, list, cast) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, this.mats[mat], list.length); im.userData.mat = mat; im.userData.cast = cast; im.castShadow = this.shadows && cast; im.receiveShadow = false; const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), S1 = new THREE.Vector3(1, 1, 1), V = new THREE.Vector3(); list.forEach((q, i) => { Q.setFromAxisAngle(UP, q[3]); if (q[4]) S1.set(q[4], q[5], q[4]); im.setMatrixAt(i, M4.compose(V.set(q[0], q[1], q[2]), Q, S1)); if (q[6]) im.setColorAt(i, new THREE.Color(q[6][0], q[6][1], q[6][2])); }); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); c.meshes.push(im); this.group.add(im); return im; };
       // postes, bancos e placas agrupados por quarteirão: só os próximos do jogador são desenhados
@@ -1125,23 +1149,19 @@ export class World {
     const pick = (cur, y) => cur == null || (y <= feet + 0.9 ? cur.y > feet + 0.9 || y > cur.y : cur.y > feet + 0.9 && y < cur.y);
     for (const i of a) {
       const sg = c.segs[i]; if (sg.rail) continue;
-      const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez; if (l2 <= 0) continue;
-      const t = Math.max(0, Math.min(1, ((lx - sg.ax) * ex + (lz - sg.az) * ez) / l2));
-      const dx = lx - sg.ax - ex * t, dz = lz - sg.az - ez * t, d = Math.hypot(dx, dz);
-      const hw=sg.wa+(sg.wb-sg.wa)*t;
       const floor=pavement(sg,lx,lz);
       if(floor!=null) {
         if(feet==null) return {y:floor,kind:'road'};
         if(pick(road,floor)) road={y:floor,kind:'road'};
         continue;
       }
-      let y = sg.ya + (sg.yb - sg.ya) * t;
-      if (sg.la && d <= hw + SW) { // beira acompanhando a ladeira (ver lf na montagem das ruas)
-        const r = -ez * dx + ex * dz > 0, L = (q) => sg.la[q] + (sg.lb[q] - sg.la[q]) * t, eL = L(0), eR = L(1);
-        if (d <= hw) y += (eL + eR) / 2 + ((r ? d : -d) / hw) * (eR - eL) / 2;
-        else { const e = r ? eR : eL; y += e + ((r ? L(3) : L(2)) - e) * Math.min(1, (d - hw) / SW); }
+      if(!sg.swL && !sg.swR) continue;
+      for(let side=0;side<2;side++) {
+        const pieces=side?sg.swR:sg.swL;
+        if(!pieces) continue;
+        const y=sidewalkHeight(c.chunks[pieces.chunk].walkPositions,pieces,lx,lz);
+        if(y!=null && (feet==null || pick(walk,y))) walk={y,kind:'walk'};
       }
-      if (d > hw && d <= hw + SW && t > 0 && t < 1) { const sw = -ez * dx + ex * dz > 0 ? sg.swR : sg.swL; if (sw && sw.some((r) => t >= r[0] && t <= r[1]) && (feet == null || pick(walk, y + 0.15))) walk = { y: y + 0.15, kind: 'walk' }; }
     }
     if (road && walk) { const rOk = road.y <= feet + 0.9, wOk = walk.y <= feet + 0.9; if (wOk && (!rOk || walk.y > road.y + 0.5)) road = walk; } // pista ganha da calçada no mesmo nível
     return road || walk || ex || null;

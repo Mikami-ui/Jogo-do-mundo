@@ -10,7 +10,8 @@ export function run(name){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(52,720/405,.1,2000);
   const lat=name==="seca"?24:name==="umida"?-29.991:-22.958,lon=name==="seca"?18:name==="umida"?-51.151:-43.178,f=new Frame(lat,lon),size=tileSize(14),extent=size*f.k,h=extent/2;
   const C={x:0,y:15,z:23},snow=false,mountain=false,woods=false;
-  const hill=name==='ladeira',bridge=name==='viaduto';
+  const shift=name==='limite'?3.5-h:name==='dono'?3.5+h:0;
+  const hill=name==='ladeira'||name==='cotovelo',bridge=name==='viaduto';
   if(bridge) Object.assign(C,{x:6,y:3,z:19});
   if(name==='ponte') Object.assign(C,{x:32,y:23,z:42});
   if(name==='beco') Object.assign(C,{x:0,y:11,z:16});
@@ -41,7 +42,7 @@ export function run(name){
   const layers={};
   function feature(layer,props,...rings){
     (layers[layer]??={extent,features:[]}).features.push({type:['transportation','waterway'].includes(layer)?2:3,props,
-      geom:rings.map(line=>line.map(([x,z])=>[h+x,h+z]))});
+      geom:rings.map(line=>line.map(([x,z])=>[h+x,h+z+shift]))});
   }
   const road=(props,pts=[[-110,0],[110,0]])=>feature('transportation',props,pts);
   const rect=(x,z,a,b)=>[[x,z],[a,z],[a,b],[x,b]];
@@ -75,6 +76,22 @@ export function run(name){
     case 'margem':
       road({class:'minor'});
       feature('water',{class:'lake'},rect(-180,-80,180,-6));
+      break;
+    case 'limite':
+    case 'dono':
+    case 'justa': {
+      const gap=name==='justa'?2.35:4;
+      road({class:'minor'});
+      feature('building',{render_height:5},rect(-14,-12,14,-gap));
+      box(0,0,-(12+gap)/2,28,12-gap,5,0,0xd4bd8f);
+      break;
+    }
+    case 'retorno':
+      road({class:'minor',sidewalk:'no'},[[-90,-4.5],[36,-4.5],[41,0],[36,4.5],[-90,4.5]]);
+      break;
+    case 'cotovelo':
+      road({class:'minor'},[[-24,0],[-6,0],[0,0],[4,6],[4,24]]);
+      feature('building',{render_height:4},rect(-15,-13,-5,-6));
       break;
     case 'fachada':
       road({class:'minor'});
@@ -114,10 +131,12 @@ export function run(name){
     world.disposeCell(c);
   }
   const c=make();world.build(c);
-  for(const m of c.meshes)m.position.set(-h-C.x,0,-h-C.z);
+  for(const m of c.meshes)m.position.set(-h-C.x,0,-h-C.z-shift);
+  const sidewalks=c.meshes.filter(m=>m.userData.mat==='walk');
+  for(const m of sidewalks) m.visible=true;
   r.render(scene,camera);
   const mesh=c.meshes.find(m=>m.userData.mat==='road'),water=c.meshes.find(m=>m.material===world.wMat);
-  world.cellAt=(x,z)=>{world._lx=h+x;world._lz=h+z;return c};
+  world.cellAt=(x,z)=>{world._lx=h+x;world._lz=h+z+shift;return c};
   if(name==='grade'){
     samples.sort((a,b)=>a-b);
     return {ms:samples[12],p95:samples[23],segments:c.segs.length,vertices:mesh.geometry.attributes.position.count};
@@ -127,8 +146,24 @@ export function run(name){
     const p=mesh.geometry.attributes.position;
     for(let i=0;i<p.count;i+=name==='ponte'?6:18)for(const j of [i,i+3]){
       const mean=fn=>(fn(j)+fn(j+1)+fn(j+2))/3;
-      const y=mean(k=>p.getY(k)),s=world.surfaceAt(mean(k=>p.getX(k))-h,mean(k=>p.getZ(k))-h,y);
+      const y=mean(k=>p.getY(k)),s=world.surfaceAt(mean(k=>p.getX(k))-h,mean(k=>p.getZ(k))-h-shift,y);
       if(s?.kind!=='road')miss++;else error=Math.max(error,Math.abs(s.y-y));
+    }
+  }
+  const walk={samples:0,missing:0,error:0,inside:0};
+  for(const m of sidewalks){
+    const p=m.geometry.attributes.position;
+    // Seis vértices de piso seguidos do meio-fio e do muro de arrimo.
+    for(let i=0;i<p.count;i+=18)for(const j of [i,i+3]){
+      const mean=fn=>(fn(j)+fn(j+1)+fn(j+2))/3;
+      const x=mean(k=>p.getX(k))-h,z=mean(k=>p.getZ(k))-h-shift,y=mean(k=>p.getY(k));
+      const s=world.surfaceAt(x,z,y);
+      walk.samples++;
+      if(s?.kind!=='walk')walk.missing++;
+      else walk.error=Math.max(walk.error,Math.abs(s.y-y));
+      if(name==='justa')for(let k=j;k<j+3;k++){
+        if(Math.abs(p.getX(k)-h)<14 && p.getZ(k)-h< -2.35)walk.inside++;
+      }
     }
   }
   let wet=0,jump=0;
@@ -147,6 +182,7 @@ export function run(name){
   }
   const asphalt=c.segs?.map(s=>2*(s.wa??s.hw));
   const range=asphalt?.length?[Math.min(...asphalt),Math.max(...asphalt)]:null;
-  return {wet,jump,range,width:c.segs?.length?c.segs[0].hw*2:null,vertices:mesh?.geometry.attributes.position.count,water:water?.geometry.attributes.position.count,
+  const center=c.segs?.filter(s=>Math.abs(s.ax-h)<5).map(s=>s.wa*2)??[];
+  return {walk,owned:c.chunks.reduce((n,ch)=>n+ch.recs.length,0),center,wet,jump,range,width:c.segs?.length?c.segs[0].hw*2:null,vertices:mesh?.geometry.attributes.position.count,water:water?.geometry.attributes.position.count,
     maxError:error,miss,ms:samples.sort((a,b)=>a-b)[12],clearance:bridge?world.surfaceAt(0,0,12).y-1.03-world.surfaceAt(0,0,1.5).y:null};
 }

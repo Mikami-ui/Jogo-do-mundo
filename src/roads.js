@@ -237,10 +237,14 @@ export function limitExpansion(profiles,layers,size,walk) {
             const list=grid.get(i*4096+j);
             if(!list) continue;
             for(const e of list) {
-              if(e.line===line||seen.has(e)) continue;
+              // Um retorno pode conter as duas pistas numa só linha OSM.
+              // Não confundir a continuação do eixo com o ramo de volta.
+              const dot=ux*e.ux+uz*e.uz;
+              if(e.line===line && (dot>-.94 || e.a===b || e.b===a)) continue;
+              if(seen.has(e)) continue;
               seen.add(e);
               const other=e.profile;
-              if(other && ((other.layer??0)!==p.layer || Math.abs(ux*e.ux+uz*e.uz)<.94)) continue;
+              if(other && ((other.layer??0)!==p.layer || Math.abs(dot)<.94)) continue;
               const x=e.a[0]-a[0],z=e.a[1]-a[1],X=e.b[0]-a[0],Z=e.b[1]-a[1];
               const u=x*ux+z*uz,v=X*ux+Z*uz;
               if(Math.max(u,v)<=0 || Math.min(u,v)>=len) continue;
@@ -321,6 +325,21 @@ function triangle(x,z,ax,az,ay,bx,bz,by,cx,cz,cy) {
   const v=((bx-ax)*(z-az)-(bz-az)*(x-ax))/det;
   return u>=-1e-6 && v>=-1e-6 && u+v<=1.000001 ? ay+(by-ay)*u+(cy-ay)*v : null;
 }
+// A calçada é recortada nos cruzamentos. Consultar apenas os dois
+// triângulos do piso em cada pedaço, sem incluir meio-fio ou arrimo.
+export function sidewalkHeight(positions,pieces,x,z) {
+  for(const piece of pieces) {
+    const start=piece[2];
+    for(let i=start;i<start+18;i+=9) {
+      const y=triangle(x,z,positions[i],positions[i+2],positions[i+1],
+        positions[i+3],positions[i+5],positions[i+4],
+        positions[i+6],positions[i+8],positions[i+7]);
+      if(y!=null) return y;
+    }
+  }
+  return null;
+}
+
 export function pavement(s,x,z) {
   const {ax,az,bx,bz,ya,yb}=s;
   const axo=s.na[0]*s.wa,azo=s.na[1]*s.wa,bxo=s.nb[0]*s.wb,bzo=s.nb[1]*s.wb;
