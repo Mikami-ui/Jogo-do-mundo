@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {World} from '/src/world.js';
+import {Player} from '/src/player.js';
 import {Frame,tileSize,sunPosition,sunDirLocal} from '/src/geo.js';
 import {getTextures} from '/src/textures.js';
 import {sweep,vehicles} from './sweep.mjs';
@@ -164,6 +165,22 @@ export function run(name){
     return {ms:samples[12],p95:samples[23],segments:c.segs.length,vertices:mesh.geometry.attributes.position.count};
   }
   const checks={};
+  const probe=(x,z,y)=>{
+    const player=new Player();player.y=y;
+    const hit=player.probe(terrain,world,x,z);
+    return {wet:hit.water,level:hit.level,kind:hit.surf?.kind};
+  };
+  if(name==='lago'){
+    checks.asphalt=probe(0,-12,2.5);
+    checks.middle=probe(0,0,1.7);
+  }
+  if(name==='ilha'){
+    checks.island=probe(0,0,2);checks.water=probe(20,0,1.7);
+  }
+  if(name==='ponte'){
+    checks.below=probe(0,0,1.3);
+    checks.above=probe(0,0,world.surfaceAt(0,0).y+1);
+  }
   if(name.startsWith('entrada')){
     const first=c.segs.find(s=>s.br),last=c.segs.filter(s=>!s.br).at(-1);
     checks.approach=2*last.wb;checks.deck=2*first.wa;
@@ -249,6 +266,20 @@ export function run(name){
       if(seen.has(key))jump=Math.max(jump,Math.abs(p.getY(i)-seen.get(key)));
       seen.set(key,p.getY(i));
       if(i%3===0) wet+=Math.abs((p.getX(i+1)-p.getX(i))*(p.getZ(i+2)-p.getZ(i))-(p.getX(i+2)-p.getX(i))*(p.getZ(i+1)-p.getZ(i)))/2;
+    }
+  }
+  if(name==='poligono'){
+    const p=water.geometry.attributes.position;
+    checks.levelError=0;checks.faces=p.count/3;
+    // Leito do rio em cota baixa. Comparar a altura de nado com a água desenhada.
+    const player=new Player(),bed={heightAt:()=>({ok:true,h:0}),colorAt:()=>null};
+    for(let i=0;i<p.count;i+=3){
+      const mean=fn=>(fn(i)+fn(i+1)+fn(i+2))/3;
+      const x=mean(k=>p.getX(k))-h,z=mean(k=>p.getZ(k))-h,y=mean(k=>p.getY(k));
+      player.y=y;
+      const hit=player.probe(bed,world,x,z);
+      if(!hit.water)throw Error("água ausente no centro da face");
+      checks.levelError=Math.max(checks.levelError,Math.abs(y-hit.level));
     }
   }
   for(const quality of ['media','alta','baixa']) {

@@ -43,6 +43,8 @@ with sync_playwright() as pw:
             assert data['margem']['range'][1]<=8.11
             assert data['beco']['range']==[3,3]
             assert data['viaduto']['clearance']>=4.7 and data['ponte']['water']
+            bridge=data['ponte']['checks']
+            assert bridge['below']['wet'] and not bridge['above']['wet']
         elif sys.argv[3]=='pontes':
             assert all(row['maxError']<.001 and not row['miss'] for row in data.values())
             measures={k:v['checks'] for k,v in data.items()}
@@ -64,6 +66,11 @@ with sync_playwright() as pw:
                 assert row['maxError']<.001 and not row['miss']
                 assert row['walk']['error']<.001 and not row['walk']['missing']
         elif sys.argv[3]=='agua':
+            lake=data['lago']['checks']
+            assert not lake['asphalt']['wet'] and lake['middle']['wet']
+            assert not data['ilha']['checks']['island']['wet'] and data['ilha']['checks']['water']['wet']
+            river=data['poligono']['checks']
+            assert river['levelError']<.001 and river['faces']==6
             assert abs(data['lago']['wet']-8208)<.01 and data['ilha']['wet']==8040
             assert data['poligono']['jump']==data['rio']['jump']==0 and data['umida']['wet']>0 and data['seca']['wet']==0
     browser.close()

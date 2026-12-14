@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ShapeUtils,Vector2} from 'three';
-import {openRings,riverLevels,riverSurface,clipWater} from '../../src/waterGeometry.js';
+import {openRings,riverLevels,riverSurface,riverHeight,clipWater} from '../../src/waterGeometry.js';
 
 test('Fechamento repetido não desloca índices das ilhas',()=>{
   const rings=openRings([[[0,0],[120,0],[120,72],[0,72],[0,0]],[[30,10],[30,30],[60,30],[60,10],[30,10]]]);
@@ -49,4 +49,14 @@ test('Faces adjacentes do rio usam uma cota por vértice independente da triangu
     assert.deepEqual(riverSurface([1,1,18,18,18,19],tris),[1,1,7,7,13,13]);
     assert.deepEqual(riverSurface([1,2,4,7,8,9],tris),[1,2,4,7,8,9]);
   }
+});
+test('Nível do segundo rio continua correto após a pista recortar o primeiro',()=>{
+  const first={start:0,end:9},second={start:9,end:18};
+  const c={waterPolys:[{river:first},{river:second}],roadGrid:new Map([[0,[0]]]),
+    segs:[{na:[0,1],nb:[0,1],ax:0,az:4,bx:12,bz:4,hw:1,wa:1,wb:1}]};
+  const p=clipWater([0,1,0,12,1,0,12,1,12, 30,4,0,42,10,0,42,10,12],false,c,16,1.6,[]);
+  assert.ok(first.end>9);assert.equal(first.end,second.start);
+  assert.equal(riverHeight(p,first,10,4),null);
+  assert.equal(riverHeight(p,first,10,6),1);
+  assert.equal(riverHeight(p,second,36,2),7);
 });

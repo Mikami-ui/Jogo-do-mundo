@@ -1,4 +1,4 @@
-import { openRings, riverLevels, riverSurface, clipWater } from './waterGeometry.js';
+import { openRings, riverLevels, riverSurface, riverHeight, clipWater } from './waterGeometry.js';
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
 import { roadProfile, sampleRoad, limitExpansion, crossSection, transitions, pavement, sidewalkHeight, hasWalk, isBridge, fitOverpasses } from './roads.js';
@@ -172,7 +172,7 @@ export class World {
     } catch (e) { this.failed = true; }
   }
   clear() { for (const c of this.cells.values()) this.disposeCell(c); this.cells.clear(); }
-  disposeCell(c) { c.dead = true; this.terrain?.unflatten?.(c.key); for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) { this.physics?.removeGroup(ch.pg); if (ch.tset) this.trees?.removeSet(ch.tset); } c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.segs = null; c.roadGrid = null; }
+  disposeCell(c) { c.dead = true; this.terrain?.unflatten?.(c.key); for (const m of c.meshes || []) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); } for (const g of c.pgroups || []) this.physics?.removeGroup(g); if (c.chunks) for (const ch of c.chunks) { this.physics?.removeGroup(ch.pg); if (ch.tset) this.trees?.removeSet(ch.tset); } c.meshes = []; c.pgroups = []; c.labels = []; c.chunks = null; c.waterPolys = null; c.waterPositions=null; c.segs = null; c.roadGrid = null; }
   wantCell(z, x, y, detail, kind) {
     const n = 2 ** z; if (y < 0 || y >= n) return null;
     const key = z + '/' + x + '/' + y;
@@ -432,7 +432,8 @@ export class World {
             let a2 = 0; const R = rings[0]; for (let i = 0, j = R.length - 1; i < R.length; j = i++) a2 += (R[j][0] - R[i][0]) * (R[j][1] + R[i][1]);
             small = Math.abs(a2) / 2 < 600;
           }
-          (c.waterPolys ||= []).push({ x0, x1, z0, z1, rings, level: lake ? lvl + 0.7 : null, ocean, small });
+          const riverRange=!lake&&!ocean&&tris.length ? {start:wpos.length,end:wpos.length+9*tris.length} : null;
+          (c.waterPolys ||= []).push({ x0, x1, z0, z1, rings, level: lake ? lvl + 0.7 : null, ocean, small, river:riverRange });
           // rio: o contorno do mapa às vezes sobe pelo barranco; a altura de cada ponto é o fundo do vale ali perto
           // (menor altura num raio de 60 m). As faces vizinhas compartilham a cota nos vértices.
           const cached = reuse && wys.length + 3 * tris.length <= wold.ys.length;
@@ -947,6 +948,7 @@ export class World {
     if (wpos.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3));
+      c.waterPositions = g.attributes.position.array;
       const bank = new Int8Array(wpos.length / 3);
       for(let i=0;i<edgeSigns.length;i++) bank[bank.length-edgeSigns.length+i]=Math.round(edgeSigns[i]*127);
       g.setAttribute('aBank', new THREE.BufferAttribute(bank, 1, true));
@@ -1042,13 +1044,16 @@ export class World {
     return best;
   }
   // água doce sob o ponto (lago, rio largo): nível da superfície, ou null
-  waterAt(x, z) {
+  waterAt(x, z, levelNeeded = true) {
     const c = this.cellAt(x, z); if (!c || !c.waterPolys) return null;
     const lx = this._lx, lz = this._lz;
     for (const w of c.waterPolys) {
       if (lx < w.x0 || lx > w.x1 || lz < w.z0 || lz > w.z1 || !inRing(w.rings[0], lx, lz)) continue;
       let hole = false; for (let i = 1; i < w.rings.length; i++) if (inRing(w.rings[i], lx, lz)) { hole = true; break; }
-      if (!hole) return { level: w.level, ocean: w.ocean, small: w.small };
+      if (!hole) {
+        const level=levelNeeded && w.river ? riverHeight(c.waterPositions,w.river,lx,lz) : w.level;
+        return { level, ocean: w.ocean, small: w.small };
+      }
     }
     return null;
   }
@@ -1130,7 +1135,7 @@ export class World {
     if (this.nearLandmark(x, z)) return false;
     const c = this.cellAt(x, z); if (!c) return true;
     const lx = this._lx, lz = this._lz;
-    if (this.waterAt(x, z)) return false;
+    if (this.waterAt(x, z, false)) return false;
     if (c.wsegs) for (const [ax, az, bx, bz, hw] of c.wsegs) {
       if (lx < Math.min(ax, bx) - hw - 3 || lx > Math.max(ax, bx) + hw + 3 || lz < Math.min(az, bz) - hw - 3 || lz > Math.max(az, bz) + hw + 3) continue;
       const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez, t = l2 > 0 ? Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / l2)) : 0;
@@ -1170,8 +1175,8 @@ export class World {
       const sg = c.segs[i]; if (sg.rail) continue;
       const floor=pavement(sg,lx,lz);
       if(floor!=null) {
-        if(feet==null) return {y:floor,kind:'road'};
-        if(pick(road,floor)) road={y:floor,kind:'road'};
+        if(feet==null) return {y:floor,kind:'road',bridge:sg.br};
+        if(pick(road,floor)) road={y:floor,kind:'road',bridge:sg.br};
         continue;
       }
       if(!sg.swL && !sg.swR) continue;

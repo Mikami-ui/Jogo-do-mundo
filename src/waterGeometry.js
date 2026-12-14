@@ -94,11 +94,41 @@ function cutRoad(polys,s,sw) {
   return polys;
 }
 
+// Altura na malha final de um único rio largo, depois dos recortes.
+// Tentar primeiro o último triângulo encontrado durante o deslocamento.
+export function riverHeight(p,range,x,z) {
+  if(!p || range.start>=range.end) return null;
+  let i=range.last??range.start;
+  for(let left=range.end-range.start;left>0;left-=9) {
+    const ux=p[i+3]-p[i],uz=p[i+5]-p[i+2],vx=p[i+6]-p[i],vz=p[i+8]-p[i+2];
+    const dx=x-p[i],dz=z-p[i+2],det=ux*vz-uz*vx;
+    if(Math.abs(det)>1e-9) {
+      const u=(dx*vz-dz*vx)/det,v=(ux*dz-uz*dx)/det;
+      if(u>=-1e-6 && v>=-1e-6 && u+v<=1.000001) {
+        range.last=i;
+        return p[i+1]+u*(p[i+4]-p[i+1])+v*(p[i+7]-p[i+1]);
+      }
+    }
+    i+=9;
+    if(i>=range.end) i=range.start;
+  }
+  return null;
+}
+
 // Reutiliza o índice local de ruas. Uma ponte nunca corta o rio.
 // Triângulos inteiramente afastados das vias seguem sem subdivisão.
 export function clipWater(arr,linear,c,cell,sw,bank) {
   const keep=[],seen=new Set();
+  // A subtração de ruas muda a quantidade de faces. Registrar os novos
+  // intervalos sem copiar posições nem incluir os canais em linha.
+  const rivers=!linear && c.waterPolys?.filter(w=>w.river);
+  let cursor=0,active=null;
   for(let i=0;i<arr.length;i+=9) {
+    if(active && i===active.end) {active.end=keep.length;active=null;}
+    if(rivers && rivers[cursor]?.river.start===i) {
+      active=rivers[cursor++].river;
+      active.start=keep.length;
+    }
     const last=i%18===0?1:-1;
     const x0=Math.min(arr[i],arr[i+3],arr[i+6]),x1=Math.max(arr[i],arr[i+3],arr[i+6]);
     const z0=Math.min(arr[i+2],arr[i+5],arr[i+8]),z1=Math.max(arr[i+2],arr[i+5],arr[i+8]);
@@ -134,5 +164,6 @@ export function clipWater(arr,linear,c,cell,sw,bank) {
       if(linear) bank.push(a[3],b[3],d[3]);
     }
   }
+  if(active) active.end=keep.length;
   return keep;
 }

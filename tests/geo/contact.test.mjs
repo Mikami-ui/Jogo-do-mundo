@@ -157,3 +157,12 @@ test('Troncos e colisores acompanham o relevo local e ficam fora da água',()=>{
     }
   }
 });
+test('Caminhar sobre via recortada e ponte não aciona nado. Abaixo do vão a água continua acessível',()=>{
+  const p=new Player(),t=land(()=>1),world={waterAt:()=>({level:1.7,small:false}),surfaceAt:()=>({kind:'road',y:1.5})};
+  Object.assign(p,{mode:'walk',y:2.5,onGround:true});
+  for(let i=0;i<60;i++)p.update(1/60,input,t,world,cam());
+  assert.equal(p.mode,'walk');assert.ok(!p.onWater);near(p.y,2.5);
+  world.surfaceAt=()=>({kind:'road',bridge:true,y:7});
+  p.y=8;assert.equal(p.probe(t,world,0,0).water,false);
+  p.y=1.7;assert.equal(p.probe(t,world,0,0).water,true);
+});
