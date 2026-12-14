@@ -5,7 +5,8 @@ from urllib.parse import urlparse,parse_qs
 from datetime import datetime,timezone
 from playwright.sync_api import sync_playwright
 
-root,out=map(Path,sys.argv[1:])
+root,out=map(Path,sys.argv[1:3])
+wide='--amplas' in sys.argv
 out.mkdir(exist_ok=True,parents=True)
 now=datetime(2025,3,21,13,0,tzinfo=timezone.utc)
 errors=[]; calls=[]; coverage=[]
@@ -21,8 +22,15 @@ def serve(route):
         q=parse_qs(url.query)
         if q.get('current')==['cloud_cover']:
             calls.append('grid')
+            stamp=int(now.timestamp())
+            upper={}
+            if wide:
+                # Testar a integração automática, sem forçar uniformes do shader.
+                assert q.get('forecast_hours')==['1']
+                upper={'hourly':{'time':[stamp],'wind_speed_500hPa':[20],'wind_direction_500hPa':[270],
+                                 'cloud_cover_mid':[70]},'hourly_units':{'wind_speed_500hPa':'m/s'}}
             return route.fulfill(headers=cors,json=[
-              {'current':{'time':int(now.timestamp()),'cloud_cover':100 if float(lon)<-10 else 0}}
+              {'current':{'time':stamp,'cloud_cover':100 if float(lon)<-10 else 0},**upper}
               for lon in q['longitude'][0].split(',')])
     if url.hostname in ('opendata.adsb.fi','api.adsb.lol'):
         coverage.append(url.path)
@@ -45,7 +53,7 @@ with sync_playwright() as pw:
       window.requestAnimationFrame=cb=>setTimeout(()=>raf(cb),180);
       localStorage.setItem('jdm-settings','{"weather":"snow"}');
       localStorage.setItem('atlas-relevo-jdm-settings','{"quality":"baixa","full":false,"weather":"live"}');""")
-    p.goto('http://localhost/Jogo-do-mundo/teste-relevo/',wait_until='domcontentloaded')
+    p.goto('http://localhost/Jogo-do-mundo/teste-relevo/'+('?vias=amplas' if wide else ''),wait_until='domcontentloaded')
     p.wait_for_function('!!window.__jdm || document.body.innerText.includes("Não foi possível carregar o jogo")')
     print('Abertura',p.evaluate("document.body.innerText.slice(0,120)"),errors,flush=True)
     p.wait_for_function('__jdm.avatar.ready && __jdm.globe.mat.uniforms.uHasDay.value===1')
@@ -59,6 +67,9 @@ with sync_playwright() as pw:
     tap('#st-globe')
     print('Globo aberto',p.evaluate("document.querySelector('#menu').className"),errors,flush=True)
     p.wait_for_function("!!__jdm.wmap.image && __jdm.globe.cloudMat.uniforms.uGridOn.value===1")
+    assert p.evaluate('__jdm.world.wideRoads')==wide
+    assert p.evaluate('__jdm.globe.cloudMat.uniforms.uWindOn.value')==int(wide)
+    assert p.evaluate('__jdm.globe.weather.windCount')==(266 if wide else 0)
     assert len(calls)==4 and p.evaluate('__jdm.globe.weather.count')==266
     print('Tela inicial, WebGL e Open-Meteo simulado',p.evaluate('__jdm.globe.weather.label'),flush=True)
     p.wait_for_timeout(800)

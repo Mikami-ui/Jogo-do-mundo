@@ -1,0 +1,152 @@
+{
+  "dupla": {
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      9.5,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.9000000059604645,
+    "clearance": null
+  },
+  "fachada": {
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      5.700000000000091,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 1.5,
+    "clearance": null
+  },
+  "paralelas": {
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      9.5,
+      9.5
+    ],
+    "width": 9.5,
+    "vertices": 900,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.7000000029802322,
+    "clearance": null
+  },
+  "margem": {
+    "wet": 26640,
+    "jump": 0,
+    "range": [
+      8.1,
+      8.1
+    ],
+    "width": 9.5,
+    "vertices": 450,
+    "water": 6,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.8999999910593033,
+    "clearance": null
+  },
+  "avenida": {
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      18,
+      18
+    ],
+    "width": 18,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.5,
+    "clearance": null
+  },
+  "curva": {
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      18,
+      18
+    ],
+    "width": 18,
+    "vertices": 1080,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.7000000029802322,
+    "clearance": null
+  },
+  "viaduto": {
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      8.8,
+      12
+    ],
+    "width": 8.8,
+    "vertices": 510,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 1.699999988079071,
+    "clearance": 4.9
+  },
+  "ponte": {
+    "wet": 12760,
+    "jump": 0,
+    "range": [
+      8.8,
+      8.8
+    ],
+    "width": 8.8,
+    "vertices": 150,
+    "water": 6,
+    "maxError": 3.4900450018859885e-06,
+    "miss": 0,
+    "ms": 0.7999999970197678,
+    "clearance": null
+  },
+  "beco": {
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      3,
+      3
+    ],
+    "width": 3,
+    "vertices": 252,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.4000000059604645,
+    "clearance": null
+  },
+  "ladeira": {
+    "wet": 0,
+    "jump": 0,
+    "range": [
+      11,
+      11
+    ],
+    "width": 11,
+    "vertices": 216,
+    "water": null,
+    "maxError": 1.0299883035358448e-05,
+    "miss": 0,
+    "ms": 0.7000000029802322,
+    "clearance": null
+  }
+}
