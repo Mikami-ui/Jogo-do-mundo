@@ -1349,6 +1349,9 @@ export class Terrain {
     }
     // O cache de elevação pode descartar um bloco cuja malha segue visível.
     if (surface > 0) return { h: surface, ok: true, water: false };
+    // Uma face negativa já passou pelo limite de profundidade em build().
+    // Zero sozinho continua ambíguo sem a máscara de mar.
+    if (surface < 0) return { h: surface, ok: true, water: false, dep: true };
     return { h: 0, ok: false };
   }
   // pede o relevo mais detalhado (zoom 13) do ponto, mesmo que nenhum tile de terreno o esteja usando ainda

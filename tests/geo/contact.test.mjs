@@ -217,6 +217,11 @@ test('O contato nas depressões continentais segue a face visível, sem converte
   const x=f.mercToLocalX(n.minX+n.size*10.5/32),z=f.mercToLocalZ(n.maxY-n.size*10.5/32);
   near(t.heightAt(x,z,true).h,-75);
   near(t.heightAt(x,z).h,-60);
+  t.elev.map.clear();
+  const evicted=t.heightAt(x,z,true);
+  assert.ok(evicted.ok && evicted.dep && !evicted.water);
+  near(evicted.h,-75);
+  t.elev.map.set(t.elev.key(et.z,et.x,et.y),tile);
   n.mesh.visible=false;
   near(t.heightAt(x,z,true).h,-60);
   data.fill(-200);near(t.heightAt(x,z,true).h,-90);
