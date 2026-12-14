@@ -1,5 +1,6 @@
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
+import { roadProfile, availableWidth, crossSection, transitions, pavement, hasWalk, isBridge, fitOverpasses } from './roads.js';
 import { halfWidth, banks } from './waterways.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
@@ -309,6 +310,15 @@ export class World {
       for (let gz = Math.floor((z0 - 1.5) / 32); gz <= Math.floor((z1 + 1.5) / 32); gz++) for (let gx = Math.floor((x0 - 1.5) / 32); gx <= Math.floor((x1 + 1.5) / 32); gx++) { const key = gx * 4096 + gz; let a = c.recGrid.get(key); if (!a) c.recGrid.set(key, (a = [])); a.push(r); }
     } };
     buildRecGrid();
+    // Compartilhar uma medida entre corte no DEM, desenho e piso físico.
+    const profiles=new Map();
+    for(const ft of c.layers.transportation?.features||[]) {
+      if(ft.type!==2) continue;
+      const profile=roadProfile(ft.props);
+      if(!profile) continue;
+      profile.width=availableWidth(profile,ft.geom,sizeL/c.layers.transportation.extent,c.recGrid);
+      profiles.set(ft,profile);
+    }
     // relevo de radar nas cidades: aplaina o morrinho de cada prédio antes de assentar ruas e casas, e corta a ladeira forte
     // na beira das ruas (terrain.flatten).
     // Máscara = pixels do tile de altitude de detalhe com prédio a até 2 pixels; só em célula com casas de verdade e longe
@@ -337,9 +347,11 @@ export class World {
       // também as da beira das células vizinhas (até mg m para fora), que cortam o chão desta célula perto da divisa
       const ox0 = (cxw & ((1 << dz) - 1)) * span, oy0 = (c.y & ((1 << dz) - 1)) * span, RS = [], TRf = c.layers.transportation;
       if (TRf) {
-        const s2 = sizeL / TRf.extent, mg = 16 + 1.25 * pm, sp = Math.max(6, pm * 0.45), RW0 = { motorway: 6.5, trunk: 5.5, primary: 4.8, secondary: 4.2, tertiary: 3.6, minor: 2.9, service: 1.8, busway: 3 };
+        const s2 = sizeL / TRf.extent, mg = 16 + 1.25 * pm, sp = Math.max(6, pm * 0.45);
         for (const ft of TRf.features) {
-          const hw = RW0[ft.props.class]; if (!hw || ft.type !== 2 || ft.props.brunnel) continue;
+          const profile=profiles.get(ft);
+          if(!profile||profile.source==='rail'||profile.source==='pier'||ft.props.brunnel||isBridge(ft.props)) continue;
+          const hw=profile.width/2;
           for (const line of ft.geom) for (let i = 1; i < line.length; i++) {
             const ax = line[i - 1][0] * s2, az = line[i - 1][1] * s2, bx = line[i][0] * s2, bz = line[i][1] * s2, nn = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / sp));
             for (let q = i === 1 ? 0 : 1; q <= nn; q++) {
@@ -462,7 +474,7 @@ export class World {
     const TR = c.layers.transportation;
     c.segs = []; c.roadGrid = new Map(); c.pgroups = [];
     const items = []; // colisores dos elementos da célula
-    const gridAdd = (i, sg) => { const m = sg.hw + SW + 0.5; for (let gz = Math.floor((Math.min(sg.az, sg.bz) - m) / RC); gz <= Math.floor((Math.max(sg.az, sg.bz) + m) / RC); gz++) for (let gx = Math.floor((Math.min(sg.ax, sg.bx) - m) / RC); gx <= Math.floor((Math.max(sg.ax, sg.bx) + m) / RC); gx++) { const key = gx * 4096 + gz; let a = c.roadGrid.get(key); if (!a) c.roadGrid.set(key, (a = [])); a.push(i); } };
+    const gridAdd = (i, sg) => { const m = sg.hw * 1.35 + SW + 0.5; for (let gz = Math.floor((Math.min(sg.az, sg.bz) - m) / RC); gz <= Math.floor((Math.max(sg.az, sg.bz) + m) / RC); gz++) for (let gx = Math.floor((Math.min(sg.ax, sg.bx) - m) / RC); gx <= Math.floor((Math.max(sg.ax, sg.bx) + m) / RC); gx++) { const key = gx * 4096 + gz; let a = c.roadGrid.get(key); if (!a) c.roadGrid.set(key, (a = [])); a.push(i); } };
     // área urbana: há construção a menos de ~40 m
     const occ = new Set();
     for (const ch of c.chunks) for (const r of ch.recs) { const gx = Math.floor(r.cx / 32), gz = Math.floor(r.cz / 32); for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) occ.add((gx + dx) * 4096 + gz + dz); }
@@ -470,22 +482,23 @@ export class World {
     c.occ = occ;
     if (TR) {
       const s = sizeL / TR.extent;
-      const RW = { motorway: 6.5, trunk: 5.5, primary: 4.8, secondary: 4.2, tertiary: 3.6, minor: 2.9, service: 1.8, busway: 3, rail: 1.3, pier: 2 };
       const lines = [], roadZones = this.exclude.filter((e) => e.road);
       // píeres por último: a numeração das outras ruas (que decide onde ficam árvores, postes e bancos) não muda
       for (const ft of [...TR.features.filter((f) => f.props.class !== 'pier'), ...TR.features.filter((f) => f.props.class === 'pier')]) {
         const p = ft.props, cl = p.class;
-        const hw = RW[cl];
-        if (!hw || ft.type !== 2 || p.brunnel === 'tunnel') continue;
+        const profile=profiles.get(ft);
+        if (!profile) continue;
+        const hw=profile.width/2;
         if (cl === 'rail' && p.subclass && p.subclass !== 'rail') continue;
         // píer (plataforma de pesca de Tramandaí, trapiche, cais): tabuleiro reto sobre pilares, com guarda-corpo
-        const pier = cl === 'pier', bridge = p.brunnel === 'bridge' || pier;
-        const mark = cl === 'rail' || pier ? 0 : hw >= 5.5 ? 2 : hw >= 3.6 ? 1 : 0;
+        const pier = cl === 'pier', bridge = isBridge(p) || pier;
+        const mark = cl === 'rail' || pier ? 0 : profile.lanes>=3 ? profile.lanes : profile.lanes===2 ? (hw>=5.5?2:1) : 0;
         const g0 = cl === 'rail' ? 0.05 : cl === 'service' ? 0.085 : 0.06 + (c.x * 7 + c.y) % 3 * 0.004;
         for (const line of ft.geom) {
           const pts0 = []; // reamostra para acompanhar o relevo
           for (let i = 0; i < line.length; i++) {
             const a = [line[i][0] * s, line[i][1] * s];
+            if (i > 0 && a[0]===pts0.at(-1)[0] && a[1]===pts0.at(-1)[1]) continue;
             if (i > 0) { const b = pts0[pts0.length - 1], l = Math.hypot(a[0] - b[0], a[1] - b[1]), n = Math.min(Math.ceil(l / 9), 120); for (let q = 1; q < n; q++) pts0.push([b[0] + (a[0] - b[0]) * q / n, b[1] + (a[1] - b[1]) * q / n]); }
             pts0.push(a);
           }
@@ -517,12 +530,12 @@ export class World {
           for (let i = 0; i < pts.length; i++) {
             const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)];
             const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-            ns.push([-dz / l, dx / l]);
+            ns.push(pier||cl==='rail' ? [-dz/l,dx/l] : crossSection(pts,i,hw));
             const t = cum[i] / tot;
             let y = H(pts[i][0], pts[i][1]) + 0.5;
             // ponte: tabuleiro quase reto entre as cabeceiras, com leve arco (até 6 m) e sempre acima do chão/água
             if (pier) y = deck;
-            else if (bridge) y = Math.max(y, h0 + (h1 - h0) * t + Math.sin(Math.PI * t) * Math.min(tot * 0.02, 6) + 1.2);
+            else if (bridge) y = Math.max(y, h0 + (h1 - h0) * t + Math.sin(Math.PI * t) * Math.min(tot * 0.02, 6) + (endY||cl==='rail'?1.2:.5+.7*Math.min(1,cum[i]/12,(tot-cum[i])/12)));
             ys.push(y);
           }
           // beira da rua no relevo: a pista é reta de lado a lado e, em ladeira (ou com o radar alto do lado: prédio, árvore),
@@ -544,15 +557,22 @@ export class World {
             }
             if (any) lf = A;
           }
-          const L = { pts, cum, ys, ns, hw, cl, mark, g0, bridge, lf, li: lines.length, s0: c.segs.length };
+          const L = { profile, custom:!!endY, pts, cum, ys, ns, hw, cl, mark, g0, bridge, lf, li: lines.length, s0: c.segs.length };
           for (let i = 0; i < pts.length - 1; i++) {
-            const sg = { ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ya: ys[i], yb: ys[i + 1], hw, li: L.li, rail: cl === 'rail', br: bridge };
+            const sg = { profile, na:ns[i],nb:ns[i+1], ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], ya: ys[i], yb: ys[i + 1], hw, li: L.li, rail: cl === 'rail', br: bridge };
             if (lf) { sg.la = [lf[0][i * 2], lf[1][i * 2], lf[0][i * 2 + 1], lf[1][i * 2 + 1]]; sg.lb = [lf[0][i * 2 + 2], lf[1][i * 2 + 2], lf[0][i * 2 + 3], lf[1][i * 2 + 3]]; }
             gridAdd(c.segs.push(sg) - 1, sg);
           }
           lines.push(L);
           }
         }
+      }
+      transitions(lines);
+      fitOverpasses(lines,c.segs,c.roadGrid,RC);
+      for(const L of lines) for(let i=0;i<L.pts.length-1;i++) {
+        const sg=c.segs[L.s0+i];
+        sg.wa=L.widths?.[i]??L.hw; sg.wb=L.widths?.[i+1]??L.hw;
+        sg.ya=L.ys[i]; sg.yb=L.ys[i+1];
       }
       // píeres que se encostam (a plataforma e o T da ponta) ficam na mesma altura: a mais alta do grupo. Na ponta em
       // terra que não encosta em outro píer, rampa (1:6) da areia até o tabuleiro, para subir andando
@@ -724,7 +744,7 @@ export class World {
       for (const L of lines) {
         if (L.cl === 'pier') { pierMesh(L); continue; }
         const { pts, cum, ys, ns, hw, mark, g0, lf } = L, n = pts.length;
-        const E = (i, off, dy) => [pts[i][0] + ns[i][0] * off, ys[i] + dy + (lf && off ? lf[off > 0 ? 1 : 0][i * 2] : 0), pts[i][1] + ns[i][1] * off];
+        const E = (i, off, dy) => { off+=Math.sign(off)*((L.widths?.[i]??hw)-hw); return [pts[i][0] + ns[i][0] * off, ys[i] + dy + (lf && off ? lf[off > 0 ? 1 : 0][i * 2] : 0), pts[i][1] + ns[i][1] * off]; };
         // quanto a superfície sobe no ponto j, a off m do eixo, no lado sd (pista: reta entre as duas beiras; calçada: da beira até fora)
         const LS = (j, sd, off) => {
           if (!lf) return 0;
@@ -749,8 +769,13 @@ export class World {
         if (L.bridge || !(L.cl === 'minor' || L.cl === 'tertiary' || L.cl === 'secondary' || L.cl === 'primary')) continue;
         const ph = ((L.li * 7919) % 36);
         for (const sd of [-1, 1]) for (let i = 0; i < n - 1; i++) {
+          if(!hasWalk(L.profile.tags,sd)) continue;
           // ponto da calçada no trecho i: t ao longo do trecho, off = distância do eixo da rua, dy = altura sobre a pista
-          const SP = (t, off, dy) => [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t + sd * (ns[i][0] + (ns[i + 1][0] - ns[i][0]) * t) * off, ys[i] + (ys[i + 1] - ys[i]) * t + dy + (lf ? LS(i, sd, off) + (LS(i + 1, sd, off) - LS(i, sd, off)) * t : 0), pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t + sd * (ns[i][1] + (ns[i + 1][1] - ns[i][1]) * t) * off];
+          const SP = (t, off, dy) => {
+            const a=off+(L.widths?.[i]??hw)-hw,b=off+(L.widths?.[i+1]??hw)-hw;
+            const coord=j=>pts[i][j]+(pts[i+1][j]-pts[i][j])*t+sd*(ns[i][j]*a*(1-t)+ns[i+1][j]*b*t);
+            return [coord(0),ys[i]+(ys[i+1]-ys[i])*t+dy+(lf?LS(i,sd,off)*(1-t)+LS(i+1,sd,off)*t:0),coord(1)];
+          };
           const free = (t) => [hw + 0.25, hw + SW / 2, hw + SW - 0.1].every((o) => { const q = SP(t, o, 0); return !this.roadNear(c, q[0], q[2], L.li, 0.45); });
           const mid = SP(0.5, hw + SW / 2, 0);
           if (!urban(mid[0], mid[2])) continue;
@@ -779,7 +804,7 @@ export class World {
           }
           const has = (t) => pieces.some((r) => t >= r[0] && t <= r[1]);
           // postes (lado direito, a cada 36 m) e bancos (lado esquerdo, alguns quarteirões)
-          const place = (t, off) => { const x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, nx = ns[i][0], nz = ns[i][1]; return [x + sd * nx * off, ys[i] + (ys[i + 1] - ys[i]) * t + 0.15 + (lf ? LS(i, sd, off) + (LS(i + 1, sd, off) - LS(i, sd, off)) * t : 0), z + sd * nz * off, Math.atan2(-sd * nx, -sd * nz)]; };
+          const place = (t, off) => [...SP(t,off,.15),Math.atan2(-sd*ns[i][0],-sd*ns[i][1])];
           const k0 = Math.floor((cum[i] + ph) / 36), k1 = Math.floor((cum[i + 1] + ph) / 36);
           if (sd > 0 && k1 > k0) { const tq = (k1 * 36 - ph - cum[i]) / (cum[i + 1] - cum[i]), q = place(tq, hw + SW - 0.3); if (has(tq) && inTile(q[0], q[2])) lamps.push(q); }
           const j0 = Math.floor((cum[i] + ph * 2) / 90), j1 = Math.floor((cum[i + 1] + ph * 2) / 90);
@@ -789,7 +814,7 @@ export class World {
             for (let qq = q0 + 1; qq <= q1; qq++) { const tq = (qq * 11 - off - cum[i]) / (cum[i + 1] - cum[i]); if (!has(tq)) continue; const p = place(tq, hw + SW * 0.62); if (inTile(p[0], p[2])) tslots.push([p[0], p[1] - 0.05, p[2], sd * ns[i][0], sd * ns[i][1], L.li, hw + SW * 0.62]); } }
         }
         // placa de PARE onde a rua começa num cruzamento
-        if ((L.cl === 'minor' || L.cl === 'tertiary') && cum[cum.length - 1] > 30 && urban(pts[0][0], pts[0][1]) && this.roadNear(c, pts[0][0], pts[0][1], L.li, 1.2)) {
+        if (hasWalk(L.profile.tags,1) && (L.cl === 'minor' || L.cl === 'tertiary') && cum[cum.length - 1] > 30 && urban(pts[0][0], pts[0][1]) && this.roadNear(c, pts[0][0], pts[0][1], L.li, 1.2)) {
           const t = Math.min(1, 6 / Math.max(cum[1], 0.1)), x = pts[0][0] + (pts[1][0] - pts[0][0]) * t, z = pts[0][1] + (pts[1][1] - pts[0][1]) * t, off = hw + 0.55;
           const q = [x + ns[0][0] * off, ys[0] + 0.15 + LS(0, 1, off), z + ns[0][1] * off, Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])];
           if (inTile(q[0], q[2]) && !this.roadNear(c, q[0], q[2], L.li, 0.2)) signs.push(q);
@@ -1085,7 +1110,7 @@ export class World {
       for (const i of a) {
         const sg = c.segs[i]; if (sg.li === exceptLi || (skipBridge && sg.br)) continue;
         const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez, t = l2 > 0 ? Math.max(0, Math.min(1, ((lx - sg.ax) * ex + (lz - sg.az) * ez) / l2)) : 0;
-        const d = Math.hypot(lx - sg.ax - ex * t, lz - sg.az - ez * t) - sg.hw;
+        const d = Math.hypot(lx - sg.ax - ex * t, lz - sg.az - ez * t) - (sg.wa+(sg.wb-sg.wa)*t);
         if (d < best) best = d;
       }
     }
@@ -1106,14 +1131,20 @@ export class World {
       const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez; if (l2 <= 0) continue;
       const t = Math.max(0, Math.min(1, ((lx - sg.ax) * ex + (lz - sg.az) * ez) / l2));
       const dx = lx - sg.ax - ex * t, dz = lz - sg.az - ez * t, d = Math.hypot(dx, dz);
-      let y = sg.ya + (sg.yb - sg.ya) * t;
-      if (sg.la && d <= sg.hw + SW) { // beira acompanhando a ladeira (ver lf na montagem das ruas)
-        const r = -ez * dx + ex * dz > 0, L = (q) => sg.la[q] + (sg.lb[q] - sg.la[q]) * t, eL = L(0), eR = L(1);
-        if (d <= sg.hw) y += (eL + eR) / 2 + ((r ? d : -d) / sg.hw) * (eR - eL) / 2;
-        else { const e = r ? eR : eL; y += e + ((r ? L(3) : L(2)) - e) * Math.min(1, (d - sg.hw) / SW); }
+      const hw=sg.wa+(sg.wb-sg.wa)*t;
+      const floor=pavement(sg,lx,lz);
+      if(floor!=null) {
+        if(feet==null) return {y:floor,kind:'road'};
+        if(pick(road,floor)) road={y:floor,kind:'road'};
+        continue;
       }
-      if (d <= sg.hw) { if (feet == null) return { y, kind: 'road' }; if (pick(road, y)) road = { y, kind: 'road' }; continue; }
-      if (d <= sg.hw + SW && t > 0 && t < 1) { const sw = -ez * dx + ex * dz > 0 ? sg.swR : sg.swL; if (sw && sw.some((r) => t >= r[0] && t <= r[1]) && (feet == null || pick(walk, y + 0.15))) walk = { y: y + 0.15, kind: 'walk' }; }
+      let y = sg.ya + (sg.yb - sg.ya) * t;
+      if (sg.la && d <= hw + SW) { // beira acompanhando a ladeira (ver lf na montagem das ruas)
+        const r = -ez * dx + ex * dz > 0, L = (q) => sg.la[q] + (sg.lb[q] - sg.la[q]) * t, eL = L(0), eR = L(1);
+        if (d <= hw) y += (eL + eR) / 2 + ((r ? d : -d) / hw) * (eR - eL) / 2;
+        else { const e = r ? eR : eL; y += e + ((r ? L(3) : L(2)) - e) * Math.min(1, (d - hw) / SW); }
+      }
+      if (d > hw && d <= hw + SW && t > 0 && t < 1) { const sw = -ez * dx + ex * dz > 0 ? sg.swR : sg.swL; if (sw && sw.some((r) => t >= r[0] && t <= r[1]) && (feet == null || pick(walk, y + 0.15))) walk = { y: y + 0.15, kind: 'walk' }; }
     }
     if (road && walk) { const rOk = road.y <= feet + 0.9, wOk = walk.y <= feet + 0.9; if (wOk && (!rOk || walk.y > road.y + 0.5)) road = walk; } // pista ganha da calçada no mesmo nível
     return road || walk || ex || null;

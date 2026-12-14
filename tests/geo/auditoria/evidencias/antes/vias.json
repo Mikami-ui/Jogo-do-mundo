@@ -1,0 +1,65 @@
+{
+  "dupla": {
+    "width": 5.8,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.30000000447034836,
+    "clearance": null
+  },
+  "avenida": {
+    "width": 9.6,
+    "vertices": 450,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.30000000447034836,
+    "clearance": null
+  },
+  "curva": {
+    "width": 9.6,
+    "vertices": 1080,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.30000000447034836,
+    "clearance": null
+  },
+  "viaduto": {
+    "width": 9.6,
+    "vertices": 510,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.8999999985098839,
+    "clearance": 4.061317605084395
+  },
+  "ponte": {
+    "width": 9.6,
+    "vertices": 150,
+    "water": 6,
+    "maxError": 0.1838220289473811,
+    "miss": 0,
+    "ms": 1.2000000029802322,
+    "clearance": null
+  },
+  "beco": {
+    "width": 5.8,
+    "vertices": 252,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.6999999955296516,
+    "clearance": null
+  },
+  "ladeira": {
+    "width": 8.4,
+    "vertices": 216,
+    "water": null,
+    "maxError": 0.5766665204467358,
+    "miss": 0,
+    "ms": 0.5,
+    "clearance": null
+  }
+}

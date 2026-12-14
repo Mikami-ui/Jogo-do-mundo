@@ -140,7 +140,11 @@ export function makeMaterials(quality, uniforms) {
     float fu = fwidth(vRuv.x), au = abs(vRuv.x), far = 1.0 - smoothstep(0.25, 0.7, fu * 6.0);
     if (vRuv.z > 0.5) {
       float mk = (1.0 - smoothstep(0.035, 0.035 + fu, au)) * step(0.45, fract(vRuv.y / 9.0));
-      if (vRuv.z > 1.5) mk = max(mk, smoothstep(0.8 - fu, 0.8, au) * (1.0 - smoothstep(0.88, 0.88 + fu, au)));
+      if (vRuv.z > 2.5) {
+        float lane=(vRuv.x+1.)*vRuv.z*.5;
+        float line=floor(lane+.5);
+        mk=(line>0. && line<vRuv.z ? 1.-smoothstep(.018,.018+fu*vRuv.z*.5,abs(lane-line)) : 0.)*step(.45,fract(vRuv.y/9.));
+      } else if (vRuv.z > 1.5) mk = max(mk, smoothstep(0.8 - fu, 0.8, au) * (1.0 - smoothstep(0.88, 0.88 + fu, au)));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.62, 0.58), mk * far);
     }
     // sarjeta escurecida na borda e boca de lobo a cada 30 m

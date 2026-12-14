@@ -1,0 +1,98 @@
+import * as T from 'three';
+import {World} from '/src/world.js';
+import {Frame,tileSize,sunPosition,sunDirLocal} from '/src/geo.js';
+import {getTextures} from '/src/textures.js';
+import {sweep,vehicles} from './sweep.mjs';
+const r=new T.WebGLRenderer({logarithmicDepthBuffer:true,preserveDrawingBuffer:true,antialias:true});
+r.setSize(720,405);document.body.append(r.domElement);
+World.prototype.init=()=>{};
+export function run(name){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(52,720/405,.1,2000);
+  const lat=-22.958,lon=-43.178,f=new Frame(lat,lon),size=tileSize(14),extent=size*f.k,h=extent/2;
+  const C={x:0,y:15,z:23},snow=false,mountain=false,woods=false;
+  const hill=name==='ladeira',bridge=name==='viaduto';
+  if(bridge) Object.assign(C,{x:6,y:3,z:19});
+  if(name==='ponte') Object.assign(C,{x:32,y:23,z:42});
+  if(name==='beco') Object.assign(C,{x:0,y:11,z:16});
+  if(name==='lago'||name==='ilha'||name==='rio') Object.assign(C,{x:0,y:100,z:38});
+  camera.position.set(0,C.y,0);camera.lookAt(-C.x,bridge?2.6:0,-C.z);
+  scene.background=new T.Color(0xc4def3);
+  const light=new T.DirectionalLight(0xfff5d5,2);light.position.set(-8,12,7);
+  scene.add(new T.AmbientLight(0xffffff,1.6),light);
+  const sun = sunPosition(Date.parse('2025-06-21T15:00Z')-lon*240000,lat,lon);
+  const G = Object.fromEntries(Object.entries({
+    uSunDir:sunDirLocal(sun.el,sun.az,new T.Vector3()),uSunI:20,uHaze:1,uAmbient:new T.Vector3(.2,.25,.35),
+    uOvercast:0,uCamAlt:C.y,uCamLL:new T.Vector2(lat*Math.PI/180,lon*Math.PI/180),uMaxDist:300000,
+    uDetail:getTextures().detail,uSnowLine:snow?450:mountain?2780:4200,uAutumn:0,uWinter:0,uMoon:new T.Vector3(),uTime:12,
+    uFlat:+woods,uFlatD:new T.Vector2(1500,5000),uLights:null,uLightsBox:new T.Vector4(),uLightsOn:0,
+    uWindS:3,uWet:0,uFrozen:0,uSeaCol:new T.Vector3(.035,.14,.27),uFreshCol:new T.Vector3(.06,.12,.075),
+    uShadowOn:0,uShadowMatrix:new T.Matrix4(),uShadowTexel:0,uShadowMap:null
+  }).map(([k,value])=>[k,{value}]));
+  const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
+  const world=new World(scene,f,terrain,G,camera);world.setQuality('baixa');
+  function box(x,y,z,l,w,t,angle,col) {
+    const m=new T.Mesh(new T.BoxGeometry(l,t,w),new T.MeshStandardMaterial({color:col}));
+    m.position.set(x-C.x,y+t/2,z-C.z);m.rotation.y=-angle;scene.add(m);
+    m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry),new T.LineBasicMaterial({color:0x1b2737})));
+    return m;
+  }
+  const floor=box(0,hill?7.85:-.15,0,800,800,.2,0,0x808d68);
+  if(hill) floor.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-.17,1,-.16).normalize());
+  const layers={};
+  function feature(layer,props,...rings){
+    (layers[layer]??={extent,features:[]}).features.push({type:['transportation','waterway'].includes(layer)?2:3,props,
+      geom:rings.map(line=>line.map(([x,z])=>[h+x,h+z]))});
+  }
+  const road=(props,pts=[[-110,0],[110,0]])=>feature('transportation',props,pts);
+  const rect=(x,z,a,b)=>[[x,z],[a,z],[a,b],[x,b]];
+  const truck=(x,z,angle,color=0xffb943)=>box(x,1.5,z,12,2.6,4.4,angle,color);
+  switch(name){
+    case 'dupla':
+      road({class:'minor'});truck(-2,-1.6,0);truck(2,1.6,0,0x349cc0);break;
+    case 'avenida':
+      road({class:'primary',lanes:4});box(0,1.5,5.25,13,2.6,4.2,0,0x39c1ac);break;
+    case 'curva': {
+      const R=35,t=Math.PI/2;
+      road({class:'primary',lanes:4},Array.from({length:61},(_,i)=>[R*Math.sin((i-30)*.04),R*(1-Math.cos((i-30)*.04))]));
+      const a=sweep('trailer',R,t).heading-t,[l,w,y,wb,nose]=vehicles.trailer,back=l-wb-nose;
+      box(4+(wb+nose)/2,1.5,0,wb+nose,w,y,0,0xf9a932);
+      box(4-back/2*Math.cos(a),1.5,-back/2*Math.sin(a),back,w,y,a,0x349cc0);break;
+    }
+    case 'viaduto':
+      road({class:'primary',brunnel:'bridge',layer:1});road({class:'primary'},[[0,-90],[0,90]]);truck(-1.8,0,Math.PI/2);break;
+    case 'ponte':
+      road({class:'primary',brunnel:'bridge',layer:1});
+      feature('water',{class:'river'},rect(-29,-110,29,110));break;
+    case 'beco':
+      road({class:'minor',width:'3 m',sidewalk:'no'},[[0,-60],[0,60]]);
+      for(const x of [-6,6]) {
+        feature('building',{render_height:4},rect(x-4,-20,x+4,15));box(x,0,0,8,35,4,0,0xc8af8e);
+      }break;
+    case 'ladeira':
+      road({class:'secondary'},[[-35,-14],[-3,-3],[7,3],[55,10]]);break;
+  }
+  const make=()=>({x:6226,y:9200,z:14,amx:f.omx-size/2,amy:f.omy+size/2,meshes:[],key:name,layers});
+  const samples=[];
+  for(let j=0;j<30;j++) {
+    const c=make(),start=performance.now();
+    if(!world.build(c))throw Error('build');
+    if(j>=5)samples.push(performance.now()-start);
+    world.disposeCell(c);
+  }
+  const c=make();world.build(c);
+  for(const m of c.meshes)m.position.set(-h-C.x,0,-h-C.z);
+  r.render(scene,camera);
+  const mesh=c.meshes.find(m=>m.userData.mat==='road'),water=c.meshes.find(m=>m.material===world.wMat);
+  world.cellAt=(x,z)=>{world._lx=h+x;world._lz=h+z;return c};
+  let error=0,miss=0;
+  if(mesh && !bridge){
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i+=name==='ponte'?6:18)for(const j of [i,i+3]){
+      const mean=fn=>(fn(j)+fn(j+1)+fn(j+2))/3;
+      const y=mean(k=>p.getY(k)),s=world.surfaceAt(mean(k=>p.getX(k))-h,mean(k=>p.getZ(k))-h,y);
+      if(s?.kind!=='road')miss++;else error=Math.max(error,Math.abs(s.y-y));
+    }
+  }
+  return {width:c.segs?.[0]?.hw*2,vertices:mesh?.geometry.attributes.position.count,water:water?.geometry.attributes.position.count,
+    maxError:error,miss,ms:samples.sort((a,b)=>a-b)[12],clearance:bridge?world.surfaceAt(0,0,12).y-1.03-world.surfaceAt(0,0,1.5).y:null};
+}

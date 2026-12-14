@@ -1,0 +1,69 @@
+{
+  "openfreemap": "<urlopen error Tunnel connection failed: 403 Forbidden>",
+  "Botafogo": {
+    "lat": -22.958,
+    "lon": -43.178,
+    "terrarium": "13/3113/4632.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Santa Teresa": {
+    "lat": -22.92,
+    "lon": -43.187,
+    "terrarium": "13/3113/4632.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Marginal Pinheiros": {
+    "lat": -23.613,
+    "lon": -46.699,
+    "terrarium": "13/3033/4649.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Ponte Guaíba": {
+    "lat": -29.998,
+    "lon": -51.226,
+    "terrarium": "13/2930/4812.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Gramado": {
+    "lat": -29.38,
+    "lon": -50.873,
+    "terrarium": "13/2938/4795.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "São Francisco": {
+    "lat": 37.802,
+    "lon": -122.419,
+    "terrarium": "13/1310/3165.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Rio do Rastro": {
+    "lat": -28.394,
+    "lon": -49.55,
+    "terrarium": "13/2968/4770.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "BR-116": {
+    "lat": -25.08,
+    "lon": -48.62,
+    "terrarium": "13/2989/4685.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Porto de Santos": {
+    "lat": -23.96,
+    "lon": -46.305,
+    "terrarium": "13/3042/4657.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "I-5 Los Angeles": {
+    "lat": 34.05,
+    "lon": -118.216,
+    "terrarium": "13/1405/3271.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Centro de Lisboa": {
+    "lat": 38.711,
+    "lon": -9.129,
+    "terrarium": "13/3888/3139.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  }
+}

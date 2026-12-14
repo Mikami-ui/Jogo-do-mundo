@@ -1,0 +1,30 @@
+"""Cenas de controle do World. Uso: python tests/geo/auditoria/cenas.py checkout saída vias|agua"""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import sys,json
+root,out=map(Path,sys.argv[1:3])
+out.mkdir(parents=True,exist_ok=True)
+def serve(route):
+    p=route.request.url.split('/',3)[-1]
+    if not p:
+        return route.fulfill(content_type='text/html',body='<style>body{margin:0}</style><script type="importmap">{"imports":{"three":"/three.js"}}</script>')
+    if p=='three.js': f=Path('node_modules/three/build/three.module.min.js')
+    elif p in ['cenas.js','sweep.mjs']: f=Path(__file__).with_name(p)
+    else: f=root/p
+    route.fulfill(path=f,content_type='application/javascript')
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+    page=browser.new_page(viewport={'width':720,'height':405})
+    page.route('**/*',serve)
+    errors=[]
+    page.on('console',lambda m:errors.append(m.text[:500]) if m.type=='error' else None)
+    page.on('pageerror',lambda m:errors.append(str(m)))
+    page.goto('http://localhost/')
+    data={}
+    for name in ('dupla avenida curva viaduto ponte beco ladeira'.split() if sys.argv[3]=='vias' else 'lago ilha rio'.split()):
+        data[name]=page.evaluate("async name=>(await import('/cenas.js')).run(name)",name)
+        print(name,data[name],flush=True)
+        page.screenshot(path=out/(name+'.png'))
+        assert not errors,errors
+    (out/(sys.argv[3]+'.json')).write_text(json.dumps(data,indent=2))
+    browser.close()

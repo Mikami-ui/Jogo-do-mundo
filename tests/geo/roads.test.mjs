@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Frame,RE} from '../../src/geo.js';
+import {vehicles,sweep} from './auditoria/sweep.mjs';
+import {metres,roadProfile,hasWalk,availableWidth,crossSection,pavement,transitions,fitOverpasses} from '../../src/roads.js';
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
+const width=p=>roadProfile({class:'minor',...p}).width;
+test('Metros, unidades imperiais e limites sem conversão ambígua',()=>{
+  for(const [v,n] of [['2,7 m',2.7],['340 cm',3.4],['14 ft',4.2672],[`14' 6"`,4.4196]]) near(metres(v),n);
+  for(const v of ['2;3','1-2','none',-1,'',null]) assert.equal(metres(v),null);
+  const tags={maxheight:'4.2 m',maxlength:12,hgv:'no',access:'private',class:'minor'};
+  assert.equal(roadProfile(tags).tags,tags); near(roadProfile(tags).maxheight,4.2);
+});
+test('Hierarquia e separação das faixas, serviço, rampa, calçada e túnel',()=>{
+  near(width({width:5,lanes:2,'width:lanes':'3|3'}),5);
+  near(width({'width:lanes':'3|3.5'}),6.5);
+  near(width({class:'primary','lanes:forward':2,'lanes:backward':2}),14);
+  near(width({class:'motorway',lanes:3,oneway:1}),10.8);
+  near(width({class:'motorway',ramp:1}),4);
+  near(width({oneway:-1}),3.8);near(width({class:'service',service:'alley'}),3.2);
+  near(width({width:10,'parking:right:width':2,'shoulder:left:width':1}),7);
+  assert.equal(roadProfile({class:'minor',brunnel:'tunnel'}),null);
+  assert.equal(hasWalk({sidewalk:'right'},-1),false);
+  assert.equal(hasWalk({sidewalk:'right'},1),true);
+});
+test('1 unidade local por metro tangente em diferentes latitudes',()=>{
+  for(const lat of [-70,-29.99,0,37.75,60,83]) {
+    const f=new Frame(lat,10),delta=f.toLatLon(7,0).lon-10;
+    near(delta*Math.PI/180*RE*Math.cos(lat*Math.PI/180),7);
+  }
+});
+test('Duas caixas com folga lateral e sete gabaritos em retas',()=>{
+  for(const [,w,h] of Object.values(vehicles)) {
+    assert.ok((w+.5)*2<=width({class:'primary'})); assert.ok(h+.3<4.9);
+  }
+  assert.ok((vehicles.truck[1]+.5)*2>5.8);
+});
+test('Curva completa, ônibus, semi e combinação longa exigem raios diferentes',()=>{
+  for(const name of ['bus','trailer','long']) {
+    const large=sweep(name,100), small=sweep(name,14,Math.PI);
+    assert.ok(small.width>large.width && small.width>4);
+    assert.ok(small.steer>large.steer);
+    if(name!=='bus') assert.ok(small.articulation>large.articulation);
+  }
+  assert.ok(sweep('trailer',100).width>4);assert.ok(sweep('trailer',200).width<4);
+});
+test('A fachada limita a estimativa sem mover a casa ou alterar a medida OSM',()=>{
+  const grid=new Map([[0,[{rings:[[[2,2.7],[10,2.7],[10,5],[2,5]]]}]]]);
+  const calc=p=>availableWidth(roadProfile({class:'minor',...p}),[[[0,0],[12,0]]],1,grid);
+  near(calc({}),4.9);near(calc({width:6}),6);
+});
+test('Curva assimétrica mantém largura normal nas duas tangentes e piso na diagonal',()=>{
+  const n=crossSection([[0,0],[20,0],[26,8]],1,3);
+  near(n[1],1);near(n[1]*.6-n[0]*.8,1);
+  const sg={ax:0,az:0,bx:10,bz:0,na:[0,1],nb:[0,1],wa:4,wb:2,ya:1,yb:3,la:[0,1],lb:[0,2]};
+  near(pavement(sg,5,-1),3);assert.equal(pavement(sg,10,3),null);
+});
+test('Só há transição em eixos conectados e de mesmo nível',()=>{
+  const line=(x,hw,layer)=>({hw,profile:{layer},pts:[[x,0],[x+8,0],[x+20,0]],ys:[0,0,0],ns:[[0,1],[0,1],[0,1]],cum:[0,8,20]});
+  const a=line(0,3,0),b=line(20,4,1);
+  transitions([a,b]);assert.ok(!b.widths);
+  b.profile.layer=0;transitions([a,b]);near(b.widths[0],3);near(b.widths[2],4);
+});
+test('Vão no cruzamento preserva apoios e respeita restrição documentada',()=>{
+  const testBridge=maxheight=>{
+    const l={profile:{layer:1,tags:{}},bridge:true,pts:[[0,1],[100,1],[200,1]],s0:0,cum:[0,100,200],ys:[.5,4,.5]};
+    const segments=[{ax:0,az:1,bx:100,bz:1},{ax:100,az:1,bx:200,bz:1},
+      {ax:100,az:0,bx:100,bz:2,ya:.5,yb:.5,hw:4,profile:{layer:0,tags:{maxheight}}}];
+    fitOverpasses([l],segments,new Map([[0,[2]]]),300);
+    near(l.ys[0],.5);near(l.ys[2],.5);return l.ys[1];
+  };
+  near(testBridge()-1.03-.5,4.9);near(testBridge('3.5'),4);
+});
