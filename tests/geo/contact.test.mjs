@@ -4,7 +4,7 @@ import { Scene } from 'three';
 import { Player } from '../../src/player.js';
 import { Physics } from '../../src/collision.js';
 import { Terrain } from '../../src/terrain.js';
-import { Frame } from '../../src/geo.js';
+import { Frame, mulberry } from '../../src/geo.js';
 import { banks } from '../../src/waterways.js';
 
 const dry = { waterAt: () => null, surfaceAt: () => null };
@@ -143,7 +143,7 @@ function plantForest({t,node,size}) {
   const trees=[], trunks=[];
   t.treeClass=()=>1;
   t.trees={
-    spacing:()=>size/4, pick:()=>({}),
+    spacing:()=>size/4, pick:(_lat,_lon,_h,_kind,R)=>({v:R(),h:R(),w:R(),r:R()}),
     trunk:tree=>({x:tree.x,y:tree.y,z:tree.z}),
     addSet:(x,y,k,list)=>{ trees.push(...list); }
   };
@@ -222,4 +222,26 @@ test('O contato nas depressões continentais segue a face visível, sem converte
   data.fill(-200);near(t.heightAt(x,z,true).h,-90);
   tile.sea=new Uint8Array(65536).fill(1);
   assert.ok(t.heightAt(x,z,true).water);
+});
+
+test('Uma nova exclusão local não desloca os outros troncos, copas e colisores do bloco',()=>{
+  const a=makeTerrain(16),b=makeTerrain(16);
+  const before=plantForest(a);
+  b.t.treeFilter=(x,z)=>x>=b.size/4 || z>=b.size/4;
+  const after=plantForest(b);
+  assert.equal(after.trunks.length,15);
+  const moved=after.trees.filter((tree,i)=>tree.x!==before.trees[i+1].x || tree.z!==before.trees[i+1].z);
+  assert.equal(moved.length,0,'árvores vizinhas deslocadas');
+  assert.deepEqual(after.trees,before.trees.slice(1));
+  assert.deepEqual(after.trunks,before.trunks.slice(1));
+});
+
+test('O sorteio por posição preserva a sequência original de uma mata sem exclusões',()=>{
+  const seed=34567*7919+32123*104729;
+  const indexed=mulberry(seed,10),serial=mulberry(seed);
+  for(let i=0;i<4096;i++) {
+    assert.equal(indexed(i),serial());
+    for(let j=1;j<10;j++)assert.equal(indexed(),serial());
+  }
+  assert.equal(indexed(0),mulberry(seed)());
 });

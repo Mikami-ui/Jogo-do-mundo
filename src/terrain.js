@@ -1572,7 +1572,10 @@ export class Terrain {
       const arid = veg / (S0 * S0) < 0.06 && lum / (S0 * S0) > 100;
       // savana, caatinga, cerrado...: além da mata do mapa, árvores soltas no capim onde a foto mostra uma copa escura
       const dry = tm.dry ? tm.dry(ll.lat, ll.lon, (n.minH + n.maxH) / 2) : 0;
-      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, dry, ice, treeless, R: mulberry(n.wx * 7919 + n.y * 104729), list: [], items: [] };
+      // Reservar por candidato os 10 sorteios de uma árvore completa
+      // (3 de posição/seleção, 4 de espécie e porte, 3 de aparência).
+      // A chegada de uma rua não desloca as outras árvores nem os colisores.
+      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, dry, ice, treeless, R: mulberry(n.wx * 7919 + n.y * 104729, 10), list: [], items: [] };
     }
     const sc = f.k / J.k, ox0 = f.mercToLocalX(n.minX), oz0 = f.mercToLocalZ(n.maxY), N = J.nx * J.nx, R = J.R, M = J.mask, S0 = J.S0;
     const at = (x, y) => M[Math.min(S0 - 1, Math.max(0, y)) * S0 + Math.min(S0 - 1, Math.max(0, x))];
@@ -1585,7 +1588,7 @@ export class Terrain {
     };
     while (J.i < N) {
       if ((J.i & 15) === 0 && performance.now() - t0 > this.treeMs) return;
-      const gi = J.i++, u = ((gi % J.nx) + R()) / J.nx, v = (Math.floor(gi / J.nx) + R()) / J.nx, r0 = R();
+      const gi = J.i++, u = ((gi % J.nx) + R(gi)) / J.nx, v = (Math.floor(gi / J.nx) + R()) / J.nx, r0 = R();
       const px = Math.min(S0 - 1, Math.floor(u * S0)), py = Math.min(S0 - 1, Math.floor(v * S0)), pc = M[py * S0 + px];
       if (!pc && !J.dry) continue;
       const wx = ox0 + u * J.sizeL * sc, wz = oz0 + v * J.sizeL * sc;

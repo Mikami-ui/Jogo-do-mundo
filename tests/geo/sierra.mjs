@@ -62,7 +62,7 @@ for(const z of [14,15,16,17]) {
       const cell=n.size*f.k/32;
       n.tex.pixels=pixels;
       t.treeClass=()=>1;
-      t.trees={spacing:()=>cell,pick:()=>({}),trunk:tree=>tree,
+      t.trees={spacing:()=>cell,pick:(_lat,_lon,_h,_kind,R)=>({v:R(),h:R(),w:R(),r:R()}),trunk:tree=>tree,
         addSet(x,y,k,list) {
           for(const tree of list) {
             const u=tree.x/cell,v=tree.z/cell,i=Math.floor(u),j=Math.floor(v);

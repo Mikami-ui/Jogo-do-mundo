@@ -25,6 +25,7 @@ with sync_playwright() as pw:
     groups={
         'grade':'grade',
         'encosta':'encosta',
+        'mata':'mata clareira',
         'pontes':'entradaCurva entradaInclinada entradaCurta ponteCurva vaoInclinado vaoRestrito viaduto',
         'bordas':'limite dono justa retorno cotovelo',
         'vias':'dupla fachada paralelas margem avenida curva viaduto ponte beco ladeira',
@@ -37,7 +38,11 @@ with sync_playwright() as pw:
         assert not errors,errors
     (out/(sys.argv[3]+'.json')).write_text(json.dumps(data,indent=2))
     if root.resolve()==Path.cwd():
-        if sys.argv[3]=='encosta':
+        if sys.argv[3]=='mata':
+            trial=data['clareira']['refresh']
+            assert trial['before']-1==trial['after']==trial['retained']
+            assert (out/'mata.png').read_bytes()==(out/'clareira.png').read_bytes()
+        elif sys.argv[3]=='encosta':
             assert data['encosta']['total']>0 and data['encosta']['cliffs']==0
         elif sys.argv[3]=='vias':
             assert all(row['maxError']<.001 and not row['miss'] for row in data.values())

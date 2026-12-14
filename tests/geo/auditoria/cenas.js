@@ -32,7 +32,7 @@ export function run(name){
     uWindS:3,uWet:0,uFrozen:0,uSeaCol:new T.Vector3(.035,.14,.27),uFreshCol:new T.Vector3(.06,.12,.075),
     uShadowOn:0,uShadowMatrix:new T.Matrix4(),uShadowTexel:0,uShadowMap:null
   }).map(([k,value])=>[k,{value}]));
-  if(name==='encosta') return encosta(scene,camera,G);
+  if(['encosta','mata','clareira'].includes(name)) return encosta(scene,camera,G,name);
   const terrain={colorAt:()=>null,heightAt:(x,z)=>({h:name.startsWith('vao')?1+.14*z:name==='entradaInclinada'?1+.12*z:name==='poligono'?(x> -60?18:1):name==='rio'?(x>0?18:1):hill?8+.17*x+.16*z:1,ok:true,z:13}),elevReady:()=>true};
   const world=new World(scene,f,terrain,G,camera);world.setQuality('baixa');
   function box(x,y,z,l,w,t,angle,col) {
@@ -298,7 +298,7 @@ export function run(name){
 
 // Bloco de controle com dois patamares e uma escarpa. A máscara de
 // copas é uniforme para isolar a decisão pelo declive de cada face.
-function encosta(scene,camera,G) {
+function encosta(scene,camera,G,name) {
   const f=new Frame(0,0), t=new Terrain(null,scene,f,G);
   t.setQuality('baixa');
   const trees=new Trees(r,scene,f,G);
@@ -321,6 +321,21 @@ function encosta(scene,camera,G) {
   m.material=new T.MeshLambertMaterial({color:0x998b72,flatShading:true});
   m.scale.set(size,1,size);m.position.set(-C.x,0,-C.z);m.updateMatrix();
   t.treeStep(n,performance.now()+1000);
+  let refresh;
+  if(name!=='encosta') {
+    // A informação nova retira apenas o primeiro tronco fora da câmera.
+    // Os outros têm de manter modelo, posição, altura e cor.
+    const old=n.treeSet;
+    const x=old.data[0],z=old.data[2];
+    t.treeFilter=(a,b)=>Math.hypot(a-x,b-z)>1;
+    if(name==='clareira') {
+      t.refreshTrees(0,0,size);
+      t.treeStep(n,performance.now()+1000);
+    }
+    const keys=s=>new Set(Array.from({length:s.n},(_,i)=>s.data.slice(i*10,i*10+10).join(',')));
+    const current=keys(n.treeSet);
+    refresh={before:old.n,after:n.treeSet.n,retained:[...keys(old)].filter(p=>current.has(p)).length};
+  }
   trees.update(C,0);
   camera.position.set(0,C.y,0);
   camera.lookAt(cell*7.5,147,-cell);
@@ -331,5 +346,5 @@ function encosta(scene,camera,G) {
     const col=Math.floor(positions[10*i]/cell);
     if(Math.abs(n.heights[col+1]-n.heights[col])/cell>1.4) cliffs++;
   }
-  return {total,cliffs,profile:Array.from(n.heights.slice(12,20))};
+  return {total,cliffs,refresh,profile:Array.from(n.heights.slice(12,20))};
 }
