@@ -3,6 +3,21 @@ import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { hash2, mulberry, MERC_MAX } from './geo.js';
 
+// Mesma luz incidente para a camada contínua e os tufos. A densidade
+// altera a transmissão, sem pintar uma das camadas com outra cor.
+const CLOUD_LIGHT = /* glsl */`
+vec3 cloudLight(float altitude, float direct, float thick, float top, vec3 trans, vec3 air) {
+  float storm = clamp(uDark,0.,1.6);
+  float sunHeight = smoothstep(-.035,.16,uSunDir.y);
+  vec3 sun = sunTransmit(altitude,uSunDir.y)*SUNK;
+  float shade = mix(1.07,.76,thick) * mix(1.,1.24,top);
+  float attenuation = 1.-storm*mix(.39,.17,top);
+  vec3 diffuse = uAmbient + uMoon*mix(.58,.78,top);
+  vec3 col = (diffuse*shade + sun*direct*mix(.23,1.,sunHeight))*attenuation;
+  return col*trans + air + uMoon*.7*(1.-trans);
+}
+`;
+
 const CLOUD_VERT = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_vertex>
@@ -33,7 +48,7 @@ void main(){
   vView = rel / L;
   vec3 T; vAer = aerial(uCamAlt, wp.y, L, dot(vView, uSunDir), uSunDir.y, T); vT = T;
   vA = smoothstep(s*0.15, s*0.9, -mv.z) * (1.0 - smoothstep(24000.0, 32000.0, d));
-  vLow = offset.y;
+  vLow = cl.x + 260.;
 }`;
 const CLOUD_FRAG = /* glsl */`
 #include <common>
@@ -42,6 +57,7 @@ ${ATMO_GLSL}
 uniform float uTime; uniform float uDark; uniform float uOpacity; uniform vec3 uMoon;
 varying vec2 vC; varying vec3 vAer; varying vec3 vT; varying float vA; varying float vSeed; varying vec3 vView; varying float vLow;
 varying float vWY; varying float vBase; varying float vTop; varying vec3 vR; varying vec3 vU; varying vec3 vF;
+${CLOUD_LIGHT}
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -81,11 +97,9 @@ void main(){
   float cavity = smoothstep(.12,.78,noise*.62+h01*.38);
   direct *= mix(1.,.30+.67*cavity,smoothstep(.0,.75,-vView.y));
   float rim = pow(max(dot(vView,uSunDir),0.),8.) * smoothstep(.38,.96,edge);
-  vec3 ts = sunTransmit(vLow,uSunDir.y);
-  vec3 ambient = uAmbient * (.57+.46*h01+.22*(1.-thickness));
-  vec3 col = (ts*SUNK*(direct*(.59+noise*.66)+rim*.76) + ambient)
-             * (1.-clamp(uDark,0.,1.6)*.39) + vec3(.003,.004,.008) + uMoon*(.5+h01*.4);
-  col = col*vT + vAer + uMoon*0.7*(vec3(1.0) - vT);
+  float top = smoothstep(.08,.94,h01);
+  float incident = direct*(.59+noise*.66)+rim*.76;
+  vec3 col = cloudLight(vLow,incident,thickness,top,vT,vAer);
   gl_FragColor = vec4(col, a * vA * uOpacity);
 }`;
 export class Clouds {
@@ -220,6 +234,7 @@ const DECK_FRAG = /* glsl */`
 ${ATMO_GLSL}
 uniform float uCov; uniform float uDark; uniform float uDeckY; uniform float uR; uniform float uA; uniform vec3 uMoon;
 varying vec2 vW; varying vec3 vAer; varying vec3 vT; varying float vD; varying vec3 vView;
+${CLOUD_LIGHT}
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -233,19 +248,11 @@ void main(){
   float dens = smoothstep(1.0 - uCov - 0.12, 1.0 - uCov + 0.22, n);
   float a = dens * uA * (1.0 - smoothstep(uR*0.72, uR*0.98, vD));
   if (a < 0.01) discard;
-  bool above = uCamAlt > uDeckY;
-  vec3 ts = sunTransmit(uDeckY, uSunDir.y);
-  float sunUp = smoothstep(-0.08, 0.25, uSunDir.y);
-  vec3 col;
-  if (above) {
-    // topo: branco ao sol, relevo suave pelo ruído
-    col = ts*SUNK*(.18+.75*smoothstep(.25,.74,n))*sunUp + uAmbient*.92 + uMoon*0.8;
-  } else {
-    // base: cinza, manchas mais escuras onde a nuvem é mais grossa; tempestade quase chumbo
-    float thick = .24+.76*smoothstep(.16,.82,n);
-    col = (ts*SUNK*0.14*sunUp + uAmbient*0.95) * (1.15 - 0.5*thick) * (1.0 - 0.55*clamp(uDark - 0.5, 0.0, 1.0)) + uMoon*0.4;
-  }
-  col = col*vT + vAer;
+  float top = smoothstep(-125.,125.,uCamAlt-uDeckY);
+  float thick = .24+.76*smoothstep(.16,.82,n);
+  float baseLight = .12+.16*(1.-thick)+.05*ridge;
+  float incident = mix(baseLight,.18+.75*smoothstep(.25,.74,n),top);
+  vec3 col = cloudLight(uDeckY,incident,thick,top,vT,vAer);
   gl_FragColor = vec4(col, a);
 }`;
 export class CloudDeck {

@@ -30,10 +30,18 @@ exec(s+"""
     return [w.count,w.windCount];
   }''')
   assert count==[266,266],count
-  for t in (0,12,31.999,32.001):
+  for t in (0,12,63.999,64.001,1800,3600):
    png=page.evaluate('''t=>{
      const {G,post,scene,camera,renderer}=__jdm;
-     G.uTime.value=t;post.foreground.visible=false;
+     if(t>=1800){
+       // Uma frente de cobertura decrescente de oeste para leste.
+       // Congelar o ruído para medir só o transporte do campo meteorológico.
+       const g=__jdm.globe,tex=g.weather.map;
+       for(let i=0;i<312;i++) tex.image.data[4*i]=i%24<11?255:0;
+       tex.needsUpdate=true;
+       g.cloudMat.uniforms.uGridElapsed.value=t-1800;
+     }
+     G.uTime.value=t>=1800?0:t;post.foreground.visible=false;
      post.render(scene,camera);
      if(renderer.getContext().getError())throw Error('WebGL');
      return renderer.domElement.toDataURL().split(',')[1];
@@ -49,6 +57,9 @@ for d in [270,90]:
     later=img(d,12)
     scores={i:np.abs(initial[:,14:-14]-later[:,14+i:226+i]).mean() for i in range(-10,11)}
     best=min(scores,key=scores.get)
-    wrap=np.abs(img(d,31.999)-img(d,32.001)).mean()
+    wrap=np.abs(img(d,63.999)-img(d,64.001)).mean()
+    change=(img(d,3600)-img(d,1800)).mean()
+    print('variação de brilho na frente',change,flush=True)
+    assert change*(1 if d==270 else -1)>0.01
     print('vento de',d,'deslocamento',best,'px, mudança na fase',wrap,flush=True)
     assert best*(1 if d==270 else -1)>0 and wrap<1

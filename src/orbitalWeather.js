@@ -78,7 +78,12 @@ export class OrbitalWeather {
       try { localStorage.setItem(KEY,JSON.stringify(this.cells)); } catch { /* sem armazenamento */ }
     }
   }
+  // Relógio relativo evita enviar milissegundos de época para a GPU.
+  elapsed(now=Date.now()) {
+    return this.count ? Math.max(0,Math.min(3600,(now-this.referenceTime)/1000)) : 0;
+  }
   apply(now) {
+    this.referenceTime=now;
     const data=this.map.image.data;
     const wind=this.wind.image.data;
     data.fill(0);wind.fill(0);this.windCount=0;
@@ -94,6 +99,9 @@ export class OrbitalWeather {
       if(ok) {this.windCount++;expires=Math.min(expires,w.time+HOUR);}
       for(let k=start;k<start+count;k++) {
         data[k*4]=Math.round(cell.value*2.55);
+        // Canal verde livre. Cada unidade representa 20 s de idade,
+        // com margem para a próxima amostra de 15 minutos do provedor.
+        data[k*4+1]=Math.round((now-cell.time)/20000)+45;
         data[k*4+3]=255;
         if(ok) {
           // 1 m/s por unidade. O alfa permite excluir lacunas na interpolação.

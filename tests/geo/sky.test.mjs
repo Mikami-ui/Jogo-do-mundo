@@ -59,3 +59,17 @@ test('Dados ausentes ou vencidos não viram céu limpo nem continuam marcados co
   assert.equal(alpha(3,7),0);
   assert.match(w.label,/sem dados/);
 });
+
+test('Transporte orbital conserva a idade de cada amostra e exclui lacunas',()=>{
+  const w=new OrbitalWeather();
+  w.cells=[{time:now-900000,value:65},{time:now+900000,value:0},null];
+  w.apply(now);
+  const data=w.map.image.data;
+  const age=(i,at)=>Math.max(0,w.elapsed(at)+20*(data[i*4+1]-45));
+  assert.equal(age(0,now+10000),910);
+  assert.equal(age(24,now+10000),0);
+  assert.equal(data[25*4+3],0);
+  w.apply(now+300000);
+  assert.equal(age(0,now+300000),1200);
+  assert.equal(w.elapsed(now+9000000),3600);
+});

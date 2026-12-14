@@ -116,7 +116,7 @@ const CLOUD_FRAG = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
 uniform sampler2D uCloudGrid; uniform float uGridOn;
-uniform sampler2D uWindGrid; uniform float uWindOn;
+uniform float uGridElapsed; uniform sampler2D uWindGrid; uniform float uWindOn;
 uniform float uCover; uniform float uFadeShell; uniform float uTime;
 varying vec2 vUv; varying vec3 vUp; varying vec3 vWp; varying vec3 vE;
 float h31(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -150,17 +150,19 @@ void main(){
   float cs = cos(angle), sn = sin(angle);
   vec3 air = vec3(mat2(cs,sn,-sn,cs)*earth.xy,earth.z);
   float f;
+  vec3 flow=vec3(0.);
   if (uWindOn > .5) {
     vec4 sampleWind=texture2D(uWindGrid,vec2(vUv.x,(vUv.y*12.+.5)/13.));
     // Decodificar só as células válidas e projetar a velocidade na tangente.
     vec3 velocity=sampleWind.rgb*255./max(.001,sampleWind.a)-128.;
     velocity-=earth*dot(velocity,earth);
-    vec3 drift=velocity*(450./6371000.);
+    vec3 drift=velocity*(300./6371000.);
     // Duas fases se alternam antes que a diferença de ventos entre
-    // células estique o campo. Só a textura fina se move, nunca a máscara.
-    float phase=fract(uTime/64.);
-    float t0=(phase-.5)*64.,t1=(fract(phase+.5)-.5)*64.;
+    // células estique o detalhe fino. A cobertura usa outro relógio.
+    float phase=fract(uTime/128.);
+    float t0=(phase-.5)*128.,t1=(fract(phase+.5)-.5)*128.;
     float strength=smoothstep(0.,.9,sampleWind.a);
+    flow=velocity*(strength/6371000.);
     vec3 origin=mix(air,earth,strength);
     f=mix(cloudField(normalize(origin-drift*t1*strength)),
           cloudField(normalize(origin-drift*t0*strength)),smoothstep(0.,.5,min(phase,1.-phase)));
@@ -178,6 +180,16 @@ void main(){
     // Colunas centradas em -172,5° ... 172,5°. As linhas extremas
     // ficam nos polos. O alfa indica amostras válidas na interpolação.
     vec4 grid=texture2D(uCloudGrid,vec2(vUv.x,(vUv.y*12.+.5)/13.));
+    // Retroceder na esfera com o vento da coluna e a idade do modelo.
+    // Não transportar a máscara MODIS, nem preencher lacunas de cobertura.
+    if(grid.a>.001 && dot(flow,flow)>0.){
+      float age=clamp(uGridElapsed+20.*(255.*grid.g/grid.a-45.),0.,3600.);
+      vec3 src=normalize(earth-flow*age);
+      float lon=length(src.xy)<.00001 ? 0. : atan(src.y,src.x);
+      vec2 uv=vec2(.5+lon/(2.*PI),.5+asin(clamp(src.z,-1.,1.))/PI);
+      vec4 advected=texture2D(uCloudGrid,vec2(uv.x,(uv.y*12.+.5)/13.));
+      grid.r=mix(grid.r,advected.r*grid.a/max(.001,advected.a),smoothstep(.5,1.,advected.a));
+    }
     float cover=grid.r/max(grid.a,.001);
     float rank=clamp(smoothstep(.255,.73,f),.06,.94);
     float mask=smoothstep(.95,1.05,rank+cover);
@@ -302,7 +314,7 @@ export class Globe {
     this.weather = new OrbitalWeather();
     if (typeof location!=='undefined' && new URLSearchParams(location.search).get('nuvens')==='modis') this.modis=new Modis();
     this.cloudMat = new THREE.ShaderMaterial({ vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false,
-      uniforms: { ...G, uWindGrid:{value:this.weather.wind}, uWindOn:{value:0}, uGridOn: {value:0}, uCloudGrid: {value:this.weather.map}, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
+      uniforms: { ...G, uGridElapsed:{value:0}, uWindGrid:{value:this.weather.wind}, uWindOn:{value:0}, uGridOn: {value:0}, uCloudGrid: {value:this.weather.map}, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
     this.clouds = new THREE.Mesh(sphereGeometry(192, 96), this.cloudMat);
     this.clouds.matrixAutoUpdate = false; this.clouds.frustumCulled = false; this.clouds.renderOrder = 5;
     scene.add(this.clouds);
@@ -362,6 +374,7 @@ export class Globe {
     this.weather.update(live && this.clouds.visible);
     this.modis?.update(this.weather.enabled);
     const observed=this.weather.enabled && this.modis?.texture;
+    this.cloudMat.uniforms.uGridElapsed.value=this.weather.elapsed();
     this.cloudMat.uniforms.uWindOn.value=this.weather.enabled && this.weather.windCount ? 1 : 0;
     this.cloudMat.uniforms.uCloudGrid.value=observed || this.weather.map;
     this.cloudMat.uniforms.uGridOn.value=observed ? 2 : this.weather.enabled && this.weather.count ? 1 : 0;
