@@ -1,0 +1,57 @@
+{
+  "lago": {
+    "wet": 4320,
+    "jump": 0,
+    "width": 3.6,
+    "vertices": 288,
+    "water": 3,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.3999999985098839,
+    "clearance": null
+  },
+  "ilha": {
+    "wet": 12360,
+    "jump": 0,
+    "width": null,
+    "vertices": null,
+    "water": 24,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.20000000298023224,
+    "clearance": null
+  },
+  "rio": {
+    "wet": 4480,
+    "jump": 16.999999284744263,
+    "width": null,
+    "vertices": null,
+    "water": 162,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.19999999552965164,
+    "clearance": null
+  },
+  "umida": {
+    "wet": 8640.011718753725,
+    "jump": 0,
+    "width": null,
+    "vertices": null,
+    "water": 6,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.10000000149011612,
+    "clearance": null
+  },
+  "seca": {
+    "wet": 0,
+    "jump": 0,
+    "width": null,
+    "vertices": null,
+    "water": null,
+    "maxError": 0,
+    "miss": 0,
+    "ms": 0.10000000149011612,
+    "clearance": null
+  }
+}

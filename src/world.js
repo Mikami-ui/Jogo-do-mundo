@@ -1,3 +1,4 @@
+import { openRings, riverLevels, clipWater } from './waterGeometry.js';
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
 import { roadProfile, availableWidth, crossSection, transitions, pavement, hasWalk, isBridge, fitOverpasses } from './roads.js';
@@ -385,7 +386,7 @@ export class World {
         const ocean = ft.props.class === 'ocean'; // o mar já é desenhado pelo terreno; aqui só serve para saber onde se nada
         for (const poly of toPolygons(ft.geom)) {
           const rings = [poly.outer, ...poly.holes].map((r) => r.map((p) => [clamp(p[0], -64, W.extent + 64) * s, clamp(p[1], -64, W.extent + 64) * s]));
-          const flat = rings.flat();
+          const flat = openRings(rings).flat();
           let tris = [];
           if (!ocean) try { tris = THREE.ShapeUtils.triangulateShape(rings[0].map((p) => new THREE.Vector2(p[0], p[1])), rings.slice(1).map((r) => r.map((p) => new THREE.Vector2(p[0], p[1])))); } catch (e) { /* ignora */ }
           const lake = ft.props.class !== 'river' && !ocean;
@@ -447,7 +448,7 @@ export class World {
         const hw = halfWidth(ft.props);
         if (!hw) continue;
         for (const line of ft.geom) {
-          const edges = banks(line, hw);
+          const edges = banks(line, hw), first=wline.length, levels=[];
           for (let i = 0; i < line.length - 1; i++) {
             const a = [line[i][0] * s, line[i][1] * s], b = [line[i + 1][0] * s, line[i + 1][1] * s];
             const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 0.01) continue;
@@ -458,14 +459,20 @@ export class World {
               const p0 = [a[0] + dx * q / np, a[1] + dz * q / np], p1 = [a[0] + dx * (q + 1) / np, a[1] + dz * (q + 1) / np];
               // fundo do vale perto do ponto (a linha do mapa nem sempre passa exatamente no leito)
               const floor = (x, z) => { let v = H(x, z); for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; for (const d of [hw + 6, 25, 45]) v = Math.min(v, H(x + Math.cos(an) * d, z + Math.sin(an) * d)); } return v; };
-              let ha = floor(p0[0], p0[1]) + 0.3, hb = floor(p1[0], p1[1]) + 0.3;
-              if (Math.abs(ha - hb) > 6) ha = hb = Math.min(ha, hb);
+              if(!levels.length) levels.push(floor(p0[0],p0[1])+.3);
+              const ha=levels.at(-1),hb=floor(p1[0],p1[1])+.3;
+              levels.push(hb);
               const t0 = q / np, t1 = (q + 1) / np;
               const x0 = nx + (mx - nx) * t0, z0 = nz + (mz - nz) * t0;
               const x1 = nx + (mx - nx) * t1, z1 = nz + (mz - nz) * t1;
               wline.push(p0[0]-x0,ha,p0[1]-z0, p0[0]+x0,ha,p0[1]+z0, p1[0]+x1,hb,p1[1]+z1,
                          p0[0]-x0,ha,p0[1]-z0, p1[0]+x1,hb,p1[1]+z1, p1[0]-x1,hb,p1[1]-z1);
             }
+          }
+          riverLevels(levels);
+          for(let j=1,i=first;j<levels.length;j++,i+=18) {
+            wline[i+1]=wline[i+4]=wline[i+10]=levels[j-1];
+            wline[i+7]=wline[i+13]=wline[i+16]=levels[j];
           }
         }
       }
@@ -887,29 +894,17 @@ export class World {
     }
     // água (rios e canais) não é desenhada sobre rua nem calçada: em mapas, o canal às vezes invade a pista. Ponte e píer
     // não contam: a água passa por baixo deles (antes ficava um rasgo escuro no rio embaixo da ponte de Imbé)
-    const onRoad = (x, z) => c.roadGrid && c.roadGrid.size && this.roadDist(c, x, z, -1, 1, true) < SW + 0.3;
     const edgeSigns = [];
-    const clip = (arr, strict) => {
-      const keep = [];
-      for (let i = 0; i < arr.length; i += 9) {
-        const cx = (arr[i] + arr[i + 3] + arr[i + 6]) / 3, cz = (arr[i + 2] + arr[i + 5] + arr[i + 8]) / 3;
-        if (onRoad(cx, cz)) continue;
-        if (strict && (onRoad(arr[i], arr[i + 2]) || onRoad(arr[i + 3], arr[i + 5]) || onRoad(arr[i + 6], arr[i + 8]))) continue;
-        for (let k = 0; k < 9; k++) keep.push(arr[i + k]);
-        if (strict) edgeSigns.push(-1, 1, i % 18 === 0 ? 1 : -1);
-      }
-      return keep;
-    };
     {
-      const a1 = clip(wpos, false), a2 = clip(wline, true);
+      const a1=clipWater(wpos,false,c,RC,SW,edgeSigns),a2=clipWater(wline,true,c,RC,SW,edgeSigns);
       wpos.length = 0; for (const v of a1) wpos.push(v); for (const v of a2) wpos.push(v);
     }
     if (wpos.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3));
       const bank = new Int8Array(wpos.length / 3);
-      bank.set(edgeSigns, bank.length - edgeSigns.length);
-      g.setAttribute('aBank', new THREE.BufferAttribute(bank, 1));
+      for(let i=0;i<edgeSigns.length;i++) bank[bank.length-edgeSigns.length+i]=Math.round(edgeSigns[i]*127);
+      g.setAttribute('aBank', new THREE.BufferAttribute(bank, 1, true));
       const m = new THREE.Mesh(g, this.wMat); m.frustumCulled = false; m.renderOrder = 2; c.meshes.push(m); this.group.add(m);
     }
     c.state = 'built'; c.layers = null;

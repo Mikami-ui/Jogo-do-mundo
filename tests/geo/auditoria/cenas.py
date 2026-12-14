@@ -21,10 +21,17 @@ with sync_playwright() as pw:
     page.on('pageerror',lambda m:errors.append(str(m)))
     page.goto('http://localhost/')
     data={}
-    for name in ('dupla avenida curva viaduto ponte beco ladeira'.split() if sys.argv[3]=='vias' else 'lago ilha rio'.split()):
+    for name in ('dupla avenida curva viaduto ponte beco ladeira'.split() if sys.argv[3]=='vias' else 'lago ilha rio umida seca'.split()):
         data[name]=page.evaluate("async name=>(await import('/cenas.js')).run(name)",name)
         print(name,data[name],flush=True)
         page.screenshot(path=out/(name+'.png'))
         assert not errors,errors
     (out/(sys.argv[3]+'.json')).write_text(json.dumps(data,indent=2))
+    if root.resolve()==Path.cwd():
+        if sys.argv[3]=='vias':
+            assert all(row['maxError']<.001 and not row['miss'] for row in data.values())
+            assert data['viaduto']['clearance']>=4.7 and data['ponte']['water']
+        else:
+            assert abs(data['lago']['wet']-8208)<.01 and data['ilha']['wet']==8040
+            assert data['rio']['jump']==0 and data['umida']['wet']>0 and data['seca']['wet']==0
     browser.close()

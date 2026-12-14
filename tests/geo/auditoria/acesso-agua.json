@@ -1,0 +1,99 @@
+{
+  "openfreemap": "<urlopen error Tunnel connection failed: 403 Forbidden>",
+  "Guanabara": {
+    "lat": -22.87,
+    "lon": -43.15,
+    "terrarium": "13/3114/4630.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Copacabana": {
+    "lat": -22.974,
+    "lon": -43.185,
+    "terrarium": "13/3113/4633.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Ipanema": {
+    "lat": -22.987,
+    "lon": -43.207,
+    "terrarium": "13/3112/4633.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Niterói": {
+    "lat": -22.905,
+    "lon": -43.13,
+    "terrarium": "13/3114/4631.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Enseada de Botafogo": {
+    "lat": -22.948,
+    "lon": -43.18,
+    "terrarium": "13/3113/4632.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Lagoa dos Patos": {
+    "lat": -30.75,
+    "lon": -51.5,
+    "terrarium": "13/2924/4831.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Guaíba": {
+    "lat": -30.054,
+    "lon": -51.241,
+    "terrarium": "13/2929/4813.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Aeroporto": {
+    "lat": -29.991,
+    "lon": -51.151,
+    "terrarium": "13/2932/4811.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Grama": {
+    "lat": -29.992,
+    "lon": -51.157,
+    "terrarium": "13/2931/4811.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Tramandaí e Imbé": {
+    "lat": -29.977,
+    "lon": -50.125,
+    "terrarium": "13/2955/4811.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Manaus": {
+    "lat": -3.135,
+    "lon": -59.906,
+    "terrarium": "13/2732/4167.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Foz do Iguaçu": {
+    "lat": -25.59,
+    "lon": -54.59,
+    "terrarium": "13/2853/4698.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Veneza": {
+    "lat": 45.437,
+    "lon": 12.335,
+    "terrarium": "13/4376/2932.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Titicaca": {
+    "lat": -15.83,
+    "lon": -69.97,
+    "terrarium": "13/2503/4460.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Geiranger": {
+    "lat": 62.105,
+    "lon": 7.18,
+    "terrarium": "13/4259/2279.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  },
+  "Praia de Aruba": {
+    "lat": 12.55,
+    "lon": -70.057,
+    "terrarium": "13/2501/3808.png",
+    "result": "<urlopen error Tunnel connection failed: 403 Forbidden>"
+  }
+}

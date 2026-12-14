@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ShapeUtils,Vector2} from 'three';
+import {openRings,riverLevels,clipWater} from '../../src/waterGeometry.js';
+
+test('Fechamento repetido não desloca índices das ilhas',()=>{
+  const rings=openRings([[[0,0],[120,0],[120,72],[0,72],[0,0]],[[30,10],[30,30],[60,30],[60,10],[30,10]]]);
+  const [outer,...holes]=rings.map(r=>r.map(p=>new Vector2(...p)));
+  const points=rings.flat().map(p=>new Vector2(...p));
+  const triangles=ShapeUtils.triangulateShape(outer,holes);
+  const area=triangles.reduce((sum,t)=>sum+Math.abs(ShapeUtils.area(t.map(i=>points[i]))),0);
+  assert.equal(area,8040);
+});
+test('Perfil compartilhado na queda, nível natural no restante do rio',()=>{
+  assert.deepEqual(riverLevels([1,1,18,18,18,19,20]),[1,1,7,13,18,19,20]);
+  assert.deepEqual(riverLevels([18,18,18,1]),[18,13,7,1]);
+});
+test('A rua recorta só seu corredor, a ponte não remove água',()=>{
+  const s={na:[0,1],nb:[0,1],ax:0,az:4,bx:12,bz:4,hw:1,wa:1,wb:1};
+  const c={roadGrid:new Map([[0,[0]]]),segs:[s]};
+  const water=[0,1,0,12,1,0,12,1,12,0,1,0,12,1,12,0,1,12];
+  for(const br of [false,true]) {
+    s.br=br;
+    const bank=[],a=clipWater(water,true,c,16,1.6,bank);
+    let area=0;
+    for(let i=0;i<a.length;i+=9)area+=Math.abs((a[i+3]-a[i])*(a[i+8]-a[i+2])-(a[i+6]-a[i])*(a[i+5]-a[i+2]))/2;
+    assert.equal(area,br?144:120);
+    assert.equal(bank.length,a.length/3);
+    assert.ok(bank.every(v=>v>=-1&&v<=1));
+    if(br)assert.deepEqual(a,water);
+  }
+});
