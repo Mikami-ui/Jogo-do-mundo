@@ -217,13 +217,45 @@ Voo rápido (~400 m/s, 90 s cada, Alpes, Rio e Noruega): 0 falhas e 0 erros, 132
 do navegador 322 MB contra 304 MB só com a Terrarium (+18 MB: os 10 tiles de 512 px já decodificados que ficam
 guardados).
 
+## Revisão geral: o mundo inteiro de uma vez
+
+Script: [`varredura-global.py`](varredura-global.py). Compara os 1024 tiles do mundo (Mapterhorn z5 contra Terrarium z6,
+~2,4 km por ponto) e marca três coisas: terra que sumiu (virou mar), mar que subiu (virou terra) e diferença grande em
+terra. Mapa da diferença: [`mapa-diferenca-mundo.jpg`](relevo-mundo/mapa-diferenca-mundo.jpg).
+
+* **Quase tudo branco (as duas fontes iguais).** As manchas se explicam: Groenlândia e Antártida (nos zooms baixos a
+  Terrarium tem a rocha debaixo do gelo, centenas de metros abaixo do mar; o Mapterhorn tem o gelo, 3.200 m no meio da
+  Groenlândia, igual ao que a Terrarium mostra de perto: chegar perto não faz mais o gelo "pular"); acima de 60° N
+  (onde a Terrarium troca de fonte e tem blocos); Lago Superior (a Terrarium tinha o fundo do lago nos zooms baixos e a
+  superfície, 183 m, de perto; o Mapterhorn tem 183 m em todos); vales do Tibete (buracos do radar antigo).
+* **"Terra que sumiu" fora dos polos (138 pontos, 736 km² no total):** conferidos de perto. Era a Terrarium borrando a
+  costa e os fiordes (Escócia, Colúmbia Britânica, Chile, Labrador, Fujian); na Samoa Americana a ilha está certa no
+  Mapterhorn ([no jogo](relevo-mundo/jogo-tutuila.jpg)). Nenhuma ilha ou costa de verdade sumiu.
+* **"Mar que subiu" (140 pontos):** ilhas que a Terrarium não tinha (Banaba, Okushiri, Torishima, Galápagos, Sandwich do
+  Sul, ilhas do mar interior do Japão) e pôlderes. Na Zelândia (Holanda) a Terrarium punha 0 m e o jogo mostrava os
+  pôlderes alagados; com o Mapterhorn é chão seco ([no jogo](relevo-mundo/jogo-zelandia.jpg)).
+* **Borda sul do mapa (85° S):** as últimas ~3 linhas de pixels do Mapterhorn são 0. Fica na beira do mundo, atrás do
+  polo sul; não mexi.
+* **Defeito achado e corrigido: minas a céu aberto.** O Mapterhorn tem o fundo das cavas atualizado, abaixo do nível do
+  mar: Hambach −321 m, Fushun −328 m, Palabora −257 m, Aitik −125 m, Batu Hijau −121 m, Mir −112 m, Garzweiler −104 m,
+  Neyveli −94 m, Bełchatów −74 m. O jogo trata altura negativa fora das `DEPRESSOES` como mar, então o fundo da cava
+  virava lago (Fushun e parte de Hambach já viravam com a Terrarium; Mir, Aitik, Batu Hijau e Bełchatów passaram a
+  virar). As nove entraram nas `DEPRESSOES` (o mesmo jeito do Mar Morto e do Vale da Morte), com piso pouco abaixo do
+  fundo medido. No jogo: [Hambach](relevo-mundo/jogo-mina-hambach.jpg), [Fushun](relevo-mundo/jogo-mina-fushun.jpg);
+  Neyveli também ficou seca. Minas menores pelo mundo podem ter o mesmo caso.
+* **Depressões naturais que já eram lago antes (não mexi):** Bajo del Gualicho (Argentina, −72 m), Sabkhat Ghuzayyil
+  (Líbia, −47 m), Sebkha Tah (Marrocos, −55 m), Karagiye (Cazaquistão, −132 m), lago Afrera (Etiópia). Iguais nas duas
+  fontes; podem entrar nas `DEPRESSOES` depois, se quiser.
+
 ## Testes
 
 * `tests/geo/mapterhorn.test.mjs`: cobertura no mundo (Brasil, Alpes, Himalaia, polos, ilhas, antimeridiano) em todos os
   zooms 1–13, z0 e z14+ fora, URL do tile pai, recorte dos quatro quartos com a codificação Terrarium (inclusive alturas
   negativas), reserva Terrarium sem decodificador, imagem de verificação, caixa da baía de Sydney e a correção da água
   (miolo abaixa, margem e terra ficam, nunca sobe).
-* Suíte completa: 92 testes aprovados; build concluído.
+* `tests/geo/depressoes.test.mjs`: pisos das depressões antigas, as nove minas dentro das caixas (piso até 30 m
+  abaixo do fundo medido) e mar e cidades vizinhas fora delas.
+* Suíte completa: 95 testes aprovados; build concluído.
 
 ## Pendências
 

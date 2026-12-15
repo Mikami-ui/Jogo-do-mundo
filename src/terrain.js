@@ -454,6 +454,16 @@ const DEPRESSOES = [ // [lat0, lat1, lon0, lon1, piso]: abaixo do piso é falha 
   [44.78, 45.12, 11.95, 12.42, -6],    // delta do Pó, Itália (Polesine: Porto Tolle, Adria, -4 m)
   [55.7, 55.82, 11.35, 11.6, -8],      // Lammefjord, Dinamarca (fiorde drenado, -7 m)
   [52.35, 52.65, -0.35, 0.35, -4],     // Fens, Inglaterra (Holme Fen -2,75 m)
+  // minas a céu aberto com o fundo abaixo do nível do mar (medido no Mapterhorn): viravam um lago falso no fundo da cava
+  [50.845, 50.935, 6.36, 6.6, -330],   // Hambach e Inden, Alemanha (-321 m)
+  [51.035, 51.1, 6.42, 6.56, -115],    // Garzweiler, Alemanha (-104 m)
+  [51.23, 51.255, 19.22, 19.285, -85], // Bełchatów, Polônia (-74 m)
+  [41.83, 41.855, 123.845, 123.925, -340], // Fushun (cava oeste), China (-328 m)
+  [11.5, 11.58, 79.44, 79.545, -105],  // Neyveli, Índia (-94 m)
+  [62.52, 62.535, 113.98, 114.0, -125], // Mir, Rússia (-112 m)
+  [-24.0, -23.985, 31.12, 31.137, -270], // Palabora, África do Sul (-257 m)
+  [-8.973, -8.958, 116.862, 116.879, -130], // Batu Hijau, Indonésia (-121 m)
+  [67.068, 67.088, 20.938, 20.957, -135], // Aitik, Suécia (-125 m)
 ].map(([a0, a1, o0, o1, f]) => ({ x0: lonToMx(o0), x1: lonToMx(o1), y0: latToMy(a0), y1: latToMy(a1), f }));
 // Bacia do Cáspio: o mar fica a -28 m e as cidades da beira (Baku, Atyrau, Astracã, Makhachkala) também abaixo de zero —
 // viravam mar falso, com prédios dentro d'água. Ali o relevo sobe 28,6 m (o mar vai para ~0 e continua água; a terra
@@ -485,6 +495,8 @@ function basinOffset(z, x, y, d) {
 }
 const wrapMx = (mx) => ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
 const deprAt = (mx, my) => { mx = wrapMx(mx); for (const d of DEPRESSOES) if (mx >= d.x0 && mx <= d.x1 && my >= d.y0 && my <= d.y1) return d; return null; };
+// piso da caixa de DEPRESSOES num ponto (null fora delas)
+export const pisoDepressao = (lat, lon) => deprAt(lonToMx(lon), latToMy(lat))?.f ?? null;
 const deprTile = (mx0, my1, ts) => { mx0 = wrapMx(mx0); for (const d of DEPRESSOES) if (mx0 <= d.x1 && mx0 + ts >= d.x0 && my1 - ts <= d.y1 && my1 >= d.y0) return true; return false; };
 function fixDem(z, x, y, d) {
   basinOffset(z, x, y, d);
