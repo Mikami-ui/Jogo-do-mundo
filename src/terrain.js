@@ -1,4 +1,5 @@
-// Terreno em quadtree: elevação real (Terrain Tiles / Terrarium) + imagens de satélite,
+// Terreno em quadtree: elevação real (Terrain Tiles / Terrarium; no Brasil, Copernicus GLO-30 via Mapterhorn — glo30.js)
+// + imagens de satélite,
 // projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
 import { summitSample, peakControl, withPeaks } from './relief.js';
 import { climateAt } from './climate.js';
@@ -7,6 +8,7 @@ import { ATMO_GLSL } from './atmosphere.js';
 import { RE, MERC_LAT, iceHeight, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat, mxToLon, wrapLon } from './geo.js';
 import { decodePNG, canDecodePNG } from './png.js';
 import { fetchBytes, netFail as fail } from './net.js';
+import { glo30Load } from './glo30.js';
 
 const N = 32;                 // segmentos por tile
 const ELEV_MAX_Z = 13;
@@ -623,8 +625,11 @@ class ElevCache {
       e.state = 'loading';
       try {
         const d = new Float32Array(65536);
-        let done = false;
-        if (canDecodePNG) {
+        // Brasil: Copernicus GLO-30 (Mapterhorn). Fora dele, se o tile falhar ou se o aparelho alterar as cores da
+        // imagem, false: segue a Terrarium como sempre
+        let done = await glo30Load(z, x, y, d);
+        e.src = done ? 'glo30' : 'terrarium';
+        if (!done && canDecodePNG) {
           // leitura exata dos bytes do arquivo (não passa pela gestão de cor do aparelho)
           const { bytes } = await fetchBytes(ELEV_URL(z, x, y)); // erro de rede ou HTTP vai direto para a nova tentativa
           try {

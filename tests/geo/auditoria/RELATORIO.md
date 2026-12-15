@@ -6,7 +6,7 @@
 
 As correções de pista, contato e água estão na prévia. As medições abaixo demonstram ganhos em cenas reproduzíveis do motor. Ainda é preciso validá-las com os blocos reais das cidades e no celular. Não recomendo promover esta versão ao jogo oficial antes dessas verificações.
 
-* Mantive o Terrarium. Nenhuma região teve ganho comprovado com outra fonte.
+* ~~Mantive o Terrarium. Nenhuma região teve ganho comprovado com outra fonte.~~ **Atualizado:** a comparação com dados reais (ver [RELEVO.md](RELEVO.md)) mostrou ganho no Brasil; lá o relevo passou a vir do Copernicus GLO-30 via Mapterhorn, com a Terrarium no resto do mundo e como reserva.
 * Separei a leitura de nuvens MODIS, disponível por parâmetro. O modo normal conserva as nuvens anteriores. Não houve verificação de uma observação real da NASA.
 * Corrigi divergências de largura e contato com o piso, transições de vias alinhadas, parte dos vãos de viadutos e três problemas de geometria de água.
 * Preservei a escala terrestre, os perfis gráficos, a fonte viária, o Open-Meteo terrestre, as malhas de terreno, os mapas do menu e do canto, a lógica das lagoas intermitentes e a composição das imagens da superfície orbital. As duas prévias antigas mantiveram as mesmas árvores Git.
@@ -19,6 +19,8 @@ O proxy deste ambiente recusou a conexão com os servidores geográficos por HTT
 As imagens comparativas foram capturadas no Chromium com WebGL por software. Nas tabelas de controle, [cenas.js](cenas.js) chama o World real com uma célula de teste, geometria conhecida, relevo analítico e luz fixa. Câmeras, feições e volumes são iguais nas duas versões de cada par. Os volumes coloridos são gabaritos de diagnóstico. A placa verde e as caixas de fachada são referências geométricas. Não representam fotos das cidades. Não foram usadas imagens geradas por IA.
 
 ## 1. Relevo
+
+> **Atualizado:** o bloqueio HTTP 403 descrito abaixo não ocorreu na nova rodada. A comparação real das três fontes em 9 regiões e a decisão estão em [RELEVO.md](RELEVO.md) e [relevo_real.py](relevo_real.py). O texto a seguir é o registro da tentativa anterior.
 
 O [estudo das fontes](RELEVO.md) inclui documentação, escala, cobertura conhecida, licenças, custos e limitações. Os [seis trajetos](perfis.json) abrangem Serra do Mar, Pão de Açúcar, Corcovado, Serra Gaúcha, Chapada Diamantina e Pantanal. Cada perfil mede 3 km de oeste a leste. É possível repetir o [ensaio](relevo.py) em rede com acesso aos provedores. O catálogo Mapterhorn lista GLO-30 nas células, mas não prova a procedência de cada pixel. O ponto de acesso AWS para leitura parcial do GeoTIFF também foi bloqueado.
 

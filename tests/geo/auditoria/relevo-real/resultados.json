@@ -1,0 +1,1312 @@
+{
+ "Serra do Mar": {
+  "lat": -23.892,
+  "lon": -46.485,
+  "lado_km": 6.0,
+  "obs": "escarpa de Cubatão, vale do Mogi",
+  "terra_pct": 97.0,
+  "erro_copernicus_HEM_mediana_m": 0.8,
+  "Terrarium": {
+   "min": 2.3,
+   "max": 793.9,
+   "rugosidade_m": 2.72,
+   "declive_p50": 17.1,
+   "declive_p95": 38.0,
+   "declive_max": 65.9,
+   "pct_acima_45": 1.03,
+   "rugosidade_terreno_suave_m": 3.59
+  },
+  "Mapterhorn": {
+   "min": 1.7,
+   "max": 795.3,
+   "rugosidade_m": 2.66,
+   "declive_p50": 18.3,
+   "declive_p95": 37.4,
+   "declive_max": 56.9,
+   "pct_acima_45": 0.28,
+   "rugosidade_terreno_suave_m": 3.92
+  },
+  "Copernicus": {
+   "min": 1.4,
+   "max": 797.1,
+   "rugosidade_m": 3.08,
+   "declive_p50": 19.0,
+   "declive_p95": 38.5,
+   "declive_max": 60.1,
+   "pct_acima_45": 0.49,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 4.31
+  },
+  "terreno_suave_pct": 22.9,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 0.65,
+   "mediana": 0.89,
+   "rmse": 5.26,
+   "p95_abs": 10.82
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.0,
+   "mediana": -0.01,
+   "rmse": 1.0,
+   "p95_abs": 2.07
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.66,
+   "mediana": 0.88,
+   "rmse": 4.8,
+   "p95_abs": 9.87
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 5.09,
+   "rmse_sem_deslocar": 5.24
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 1.0,
+   "rmse_sem_deslocar": 1.0
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 30,
+   "rmse": 4.26,
+   "curva": {
+    "0": 5.22,
+    "5": 5.16,
+    "10": 4.96,
+    "15": 4.72,
+    "20": 4.48,
+    "25": 4.31,
+    "30": 4.26,
+    "40": 4.56,
+    "50": 5.35,
+    "60": 6.44,
+    "80": 8.96
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.17,
+   "curva": {
+    "0": 1.0,
+    "5": 0.86,
+    "10": 0.46,
+    "15": 0.17,
+    "20": 0.75,
+    "25": 1.45,
+    "30": 2.18,
+    "40": 3.71,
+    "50": 5.25,
+    "60": 6.76,
+    "80": 9.65
+   }
+  },
+  "cumes_osm": []
+ },
+ "Pão de Açúcar": {
+  "lat": -22.9486,
+  "lon": -43.1566,
+  "lado_km": 3.0,
+  "obs": "pontões de granito, Urca e Botafogo",
+  "terra_pct": 28.6,
+  "erro_copernicus_HEM_mediana_m": 1.0,
+  "Terrarium": {
+   "min": -36.1,
+   "max": 304.4,
+   "rugosidade_m": 5.85,
+   "declive_p50": 21.8,
+   "declive_p95": 55.1,
+   "declive_max": 76.9,
+   "pct_acima_45": 12.01,
+   "rugosidade_terreno_suave_m": 4.95
+  },
+  "Mapterhorn": {
+   "min": 0.1,
+   "max": 325.7,
+   "rugosidade_m": 3.73,
+   "declive_p50": 24.4,
+   "declive_p95": 50.5,
+   "declive_max": 68.7,
+   "pct_acima_45": 8.69,
+   "rugosidade_terreno_suave_m": 4.57
+  },
+  "Copernicus": {
+   "min": 0.1,
+   "max": 328.2,
+   "rugosidade_m": 4.15,
+   "declive_p50": 24.8,
+   "declive_p95": 51.3,
+   "declive_max": 71.4,
+   "pct_acima_45": 9.12,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 4.8
+  },
+  "terreno_suave_pct": 4.6,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -3.56,
+   "mediana": -2.14,
+   "rmse": 16.22,
+   "p95_abs": 36.2
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.1,
+   "mediana": -0.05,
+   "rmse": 1.29,
+   "p95_abs": 2.69
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -3.46,
+   "mediana": -1.94,
+   "rmse": 15.97,
+   "p95_abs": 36.38
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": -15.0,
+   "sul_m": -10.0,
+   "rmse_alinhado": 14.37,
+   "rmse_sem_deslocar": 16.03
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 1.28,
+   "rmse_sem_deslocar": 1.28
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 30,
+   "rmse": 15.28,
+   "curva": {
+    "0": 15.82,
+    "5": 15.79,
+    "10": 15.69,
+    "15": 15.57,
+    "20": 15.45,
+    "25": 15.34,
+    "30": 15.28,
+    "40": 15.36,
+    "50": 15.83,
+    "60": 16.73,
+    "80": 19.7
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.19,
+   "curva": {
+    "0": 1.28,
+    "5": 1.11,
+    "10": 0.6,
+    "15": 0.19,
+    "20": 0.97,
+    "25": 1.93,
+    "30": 3.0,
+    "40": 5.35,
+    "50": 7.91,
+    "60": 10.61,
+    "80": 16.17
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Morro Cara de Cão",
+    "lat": -22.940689,
+    "lon": -43.152924,
+    "ele": 80.0,
+    "Terrarium": 67.3,
+    "Mapterhorn": 83.9,
+    "Copernicus": 85.8,
+    "suspeita": false
+   },
+   {
+    "nome": "Pão de Açúcar",
+    "lat": -22.949487,
+    "lon": -43.156158,
+    "ele": 392.0,
+    "Terrarium": 304.4,
+    "Mapterhorn": 324.3,
+    "Copernicus": 328.1,
+    "suspeita": false
+   },
+   {
+    "nome": "Morro da Babilônia",
+    "lat": -22.957396,
+    "lon": -43.1698,
+    "ele": 238.0,
+    "Terrarium": 230.6,
+    "Mapterhorn": 234.4,
+    "Copernicus": 236.9,
+    "suspeita": false
+   },
+   {
+    "nome": "Morro da Urca",
+    "lat": -22.950821,
+    "lon": -43.163985,
+    "ele": 220.0,
+    "Terrarium": 202.0,
+    "Mapterhorn": 222.7,
+    "Copernicus": 224.5,
+    "suspeita": false
+   },
+   {
+    "nome": "Morro dos Urubus",
+    "lat": -22.959455,
+    "lon": -43.162333,
+    "ele": 126.0,
+    "Terrarium": 110.5,
+    "Mapterhorn": 120.9,
+    "Copernicus": 123.5,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 15.5,
+   "Mapterhorn": 3.9,
+   "Copernicus": 4.5
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -15.5,
+   "Mapterhorn": -3.6,
+   "Copernicus": -1.1
+  }
+ },
+ "Corcovado": {
+  "lat": -22.9519,
+  "lon": -43.2105,
+  "lado_km": 4.0,
+  "obs": "crista do Corcovado e Floresta da Tijuca",
+  "terra_pct": 92.0,
+  "erro_copernicus_HEM_mediana_m": 1.45,
+  "Terrarium": {
+   "min": -2.6,
+   "max": 762.4,
+   "rugosidade_m": 3.89,
+   "declive_p50": 22.3,
+   "declive_p95": 43.0,
+   "declive_max": 77.4,
+   "pct_acima_45": 3.94,
+   "rugosidade_terreno_suave_m": 6.2
+  },
+  "Mapterhorn": {
+   "min": 1.1,
+   "max": 742.1,
+   "rugosidade_m": 2.78,
+   "declive_p50": 23.4,
+   "declive_p95": 41.0,
+   "declive_max": 71.1,
+   "pct_acima_45": 2.79,
+   "rugosidade_terreno_suave_m": 4.13
+  },
+  "Copernicus": {
+   "min": 1.1,
+   "max": 744.0,
+   "rugosidade_m": 3.16,
+   "declive_p50": 23.8,
+   "declive_p95": 41.9,
+   "declive_max": 73.4,
+   "pct_acima_45": 3.08,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 4.52
+  },
+  "terreno_suave_pct": 16.0,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 1.0,
+   "mediana": 1.0,
+   "rmse": 7.36,
+   "p95_abs": 13.73
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.01,
+   "mediana": 0.01,
+   "rmse": 1.03,
+   "p95_abs": 2.09
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 1.0,
+   "mediana": 1.0,
+   "rmse": 7.16,
+   "p95_abs": 13.36
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 7.04,
+   "rmse_sem_deslocar": 7.28
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 1.03,
+   "rmse_sem_deslocar": 1.03
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 7.0,
+   "curva": {
+    "0": 7.3,
+    "5": 7.26,
+    "10": 7.17,
+    "15": 7.07,
+    "20": 7.0,
+    "25": 7.0,
+    "30": 7.07,
+    "40": 7.52,
+    "50": 8.37,
+    "60": 9.55,
+    "80": 12.54
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.16,
+   "curva": {
+    "0": 1.03,
+    "5": 0.89,
+    "10": 0.48,
+    "15": 0.16,
+    "20": 0.74,
+    "25": 1.47,
+    "30": 2.25,
+    "40": 3.95,
+    "50": 5.75,
+    "60": 7.61,
+    "80": 11.45
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Morro do Sumaré",
+    "lat": -22.937587,
+    "lon": -43.224099,
+    "ele": 556.0,
+    "Terrarium": 551.9,
+    "Mapterhorn": 554.2,
+    "Copernicus": 557.3,
+    "suspeita": false
+   },
+   {
+    "nome": "Pedra do Bispo",
+    "lat": -22.941973,
+    "lon": -43.220022,
+    "ele": 625.0,
+    "Terrarium": 618.7,
+    "Mapterhorn": 622.3,
+    "Copernicus": 625.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Morro dos Prazeres",
+    "lat": -22.93482,
+    "lon": -43.204443,
+    "ele": 275.0,
+    "Terrarium": 271.4,
+    "Mapterhorn": 274.0,
+    "Copernicus": 275.6,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": -22.935275,
+    "lon": -43.213434,
+    "ele": 279.0,
+    "Terrarium": 179.2,
+    "Mapterhorn": 179.8,
+    "Copernicus": 179.9,
+    "suspeita": true
+   },
+   {
+    "nome": "Morro do Chico",
+    "lat": -22.937181,
+    "lon": -43.19247,
+    "ele": 63.0,
+    "Terrarium": 62.9,
+    "Mapterhorn": 55.9,
+    "Copernicus": 57.4,
+    "suspeita": false
+   },
+   {
+    "nome": "Alto das Paineiras",
+    "lat": -22.947269,
+    "lon": -43.216159,
+    "ele": 532.0,
+    "Terrarium": 533.0,
+    "Mapterhorn": 535.8,
+    "Copernicus": 538.3,
+    "suspeita": false
+   },
+   {
+    "nome": "Pedra do Cão",
+    "lat": -22.954086,
+    "lon": -43.224914,
+    "ele": 518.0,
+    "Terrarium": 508.2,
+    "Mapterhorn": 512.5,
+    "Copernicus": 516.7,
+    "suspeita": false
+   },
+   {
+    "nome": "Pedra do Sapo",
+    "lat": -22.95539,
+    "lon": -43.218863,
+    "ele": 351.0,
+    "Terrarium": 330.8,
+    "Mapterhorn": 333.0,
+    "Copernicus": 334.4,
+    "suspeita": false
+   },
+   {
+    "nome": "Pedra d'Água",
+    "lat": -22.959678,
+    "lon": -43.22618,
+    "ele": 175.0,
+    "Terrarium": 234.8,
+    "Mapterhorn": 230.6,
+    "Copernicus": 231.9,
+    "suspeita": true
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": -22.943357,
+    "lon": -43.226845,
+    "ele": 614.0,
+    "Terrarium": 611.0,
+    "Mapterhorn": 612.7,
+    "Copernicus": 614.9,
+    "suspeita": false
+   },
+   {
+    "nome": "Corcovado",
+    "lat": -22.951947,
+    "lon": -43.21058,
+    "ele": 710.0,
+    "Terrarium": 576.7,
+    "Mapterhorn": 573.6,
+    "Copernicus": 573.7,
+    "suspeita": true
+   },
+   {
+    "nome": "Morro Dona Marta",
+    "lat": -22.945135,
+    "lon": -43.196429,
+    "ele": 364.0,
+    "Terrarium": 347.2,
+    "Mapterhorn": 337.6,
+    "Copernicus": 340.1,
+    "suspeita": false
+   },
+   {
+    "nome": "Alto da Coroa",
+    "lat": -22.944523,
+    "lon": -43.21337,
+    "ele": 482.0,
+    "Terrarium": 480.8,
+    "Mapterhorn": 480.9,
+    "Copernicus": 483.6,
+    "suspeita": false
+   },
+   {
+    "nome": "Morro da Saudade",
+    "lat": -22.962715,
+    "lon": -43.19725,
+    "ele": 244.0,
+    "Terrarium": 245.9,
+    "Mapterhorn": 248.0,
+    "Copernicus": 250.7,
+    "suspeita": false
+   },
+   {
+    "nome": "Morro do Inglês",
+    "lat": -22.944928,
+    "lon": -43.204991,
+    "ele": 182.0,
+    "Terrarium": 248.8,
+    "Mapterhorn": 248.4,
+    "Copernicus": 249.8,
+    "suspeita": true
+   },
+   {
+    "nome": "Morro do Martelo",
+    "lat": -22.958453,
+    "lon": -43.201869,
+    "ele": 82.0,
+    "Terrarium": 67.8,
+    "Mapterhorn": 68.4,
+    "Copernicus": 69.7,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": -22.958443,
+    "lon": -43.212292,
+    "ele": 31.0,
+    "Terrarium": 127.7,
+    "Mapterhorn": 107.5,
+    "Copernicus": 106.3,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": -22.945846,
+    "lon": -43.192084,
+    "ele": 194.0,
+    "Terrarium": 180.7,
+    "Mapterhorn": 183.1,
+    "Copernicus": 185.6,
+    "suspeita": false
+   },
+   {
+    "nome": "Morro dos Cabritos",
+    "lat": -22.968934,
+    "lon": -43.197368,
+    "ele": 372.0,
+    "Terrarium": 384.4,
+    "Mapterhorn": 381.6,
+    "Copernicus": 383.4,
+    "suspeita": false
+   },
+   {
+    "nome": "Pedra do Maroca",
+    "lat": -22.969354,
+    "lon": -43.200281,
+    "ele": 378.0,
+    "Terrarium": 324.5,
+    "Mapterhorn": 335.7,
+    "Copernicus": 337.3,
+    "suspeita": true
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 6.3,
+   "Mapterhorn": 5.5,
+   "Copernicus": 6.3
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -3.6,
+   "Mapterhorn": -1.8,
+   "Copernicus": 0.6
+  }
+ },
+ "Serra Gaúcha": {
+  "lat": -29.146,
+  "lon": -50.083,
+  "lado_km": 6.0,
+  "obs": "cânion Itaimbezinho, paredões de basalto",
+  "terra_pct": 98.0,
+  "erro_copernicus_HEM_mediana_m": 0.46,
+  "Terrarium": {
+   "min": 660.9,
+   "max": 1098.5,
+   "rugosidade_m": 2.05,
+   "declive_p50": 6.0,
+   "declive_p95": 18.1,
+   "declive_max": 79.0,
+   "pct_acima_45": 0.73,
+   "rugosidade_terreno_suave_m": 2.73
+  },
+  "Mapterhorn": {
+   "min": 638.1,
+   "max": 1098.8,
+   "rugosidade_m": 1.86,
+   "declive_p50": 6.0,
+   "declive_p95": 19.1,
+   "declive_max": 74.5,
+   "pct_acima_45": 0.95,
+   "rugosidade_terreno_suave_m": 2.83
+  },
+  "Copernicus": {
+   "min": 637.0,
+   "max": 1100.0,
+   "rugosidade_m": 2.12,
+   "declive_p50": 6.6,
+   "declive_p95": 20.3,
+   "declive_max": 76.3,
+   "pct_acima_45": 0.96,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 3.09
+  },
+  "terreno_suave_pct": 64.9,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 2.75,
+   "mediana": 1.59,
+   "rmse": 14.09,
+   "p95_abs": 6.32
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.0,
+   "mediana": -0.0,
+   "rmse": 0.65,
+   "p95_abs": 1.19
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 2.75,
+   "mediana": 1.59,
+   "rmse": 13.91,
+   "p95_abs": 5.78
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 15.0,
+   "sul_m": -20.0,
+   "rmse_alinhado": 13.65,
+   "rmse_sem_deslocar": 13.94
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.65,
+   "rmse_sem_deslocar": 0.65
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 11.96,
+   "curva": {
+    "0": 13.82,
+    "5": 13.79,
+    "10": 13.71,
+    "15": 13.6,
+    "20": 13.46,
+    "25": 13.31,
+    "30": 13.14,
+    "40": 12.82,
+    "50": 12.53,
+    "60": 12.28,
+    "80": 11.96
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.16,
+   "curva": {
+    "0": 0.65,
+    "5": 0.56,
+    "10": 0.29,
+    "15": 0.16,
+    "20": 0.56,
+    "25": 1.04,
+    "30": 1.55,
+    "40": 2.6,
+    "50": 3.67,
+    "60": 4.72,
+    "80": 6.73
+   }
+  },
+  "cumes_osm": []
+ },
+ "Chapada Diamantina": {
+  "lat": -12.456,
+  "lon": -41.472,
+  "lado_km": 6.0,
+  "obs": "Morro do Pai Inácio, mesas e escarpas",
+  "terra_pct": 98.0,
+  "erro_copernicus_HEM_mediana_m": 0.62,
+  "Terrarium": {
+   "min": 646.4,
+   "max": 1281.8,
+   "rugosidade_m": 3.03,
+   "declive_p50": 10.1,
+   "declive_p95": 34.1,
+   "declive_max": 81.0,
+   "pct_acima_45": 1.8,
+   "rugosidade_terreno_suave_m": 2.62
+  },
+  "Mapterhorn": {
+   "min": 646.3,
+   "max": 1279.6,
+   "rugosidade_m": 1.97,
+   "declive_p50": 9.7,
+   "declive_p95": 35.0,
+   "declive_max": 73.1,
+   "pct_acima_45": 1.95,
+   "rugosidade_terreno_suave_m": 2.56
+  },
+  "Copernicus": {
+   "min": 645.2,
+   "max": 1281.8,
+   "rugosidade_m": 2.23,
+   "declive_p50": 10.0,
+   "declive_p95": 35.4,
+   "declive_max": 75.3,
+   "pct_acima_45": 2.05,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 2.72
+  },
+  "terreno_suave_pct": 26.5,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 0.2,
+   "mediana": 0.33,
+   "rmse": 4.91,
+   "p95_abs": 6.56
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": 0.0,
+   "mediana": 0.02,
+   "rmse": 0.73,
+   "p95_abs": 1.39
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.19,
+   "mediana": 0.32,
+   "rmse": 4.89,
+   "p95_abs": 6.27
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 4.69,
+   "rmse_sem_deslocar": 4.94
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.73,
+   "rmse_sem_deslocar": 0.73
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 10,
+   "rmse": 4.88,
+   "curva": {
+    "0": 4.91,
+    "5": 4.9,
+    "10": 4.88,
+    "15": 4.89,
+    "20": 4.93,
+    "25": 5.03,
+    "30": 5.19,
+    "40": 5.71,
+    "50": 6.46,
+    "60": 7.36,
+    "80": 9.46
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.12,
+   "curva": {
+    "0": 0.73,
+    "5": 0.64,
+    "10": 0.37,
+    "15": 0.12,
+    "20": 0.5,
+    "25": 1.01,
+    "30": 1.57,
+    "40": 2.78,
+    "50": 4.04,
+    "60": 5.34,
+    "80": 7.96
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Morro do Pai Inácio",
+    "lat": -12.459086,
+    "lon": -41.471533,
+    "ele": 1150.0,
+    "Terrarium": 1159.3,
+    "Mapterhorn": 1140.4,
+    "Copernicus": 1141.1,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 9.3,
+   "Mapterhorn": 9.6,
+   "Copernicus": 8.9
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": 9.3,
+   "Mapterhorn": -9.6,
+   "Copernicus": -8.9
+  }
+ },
+ "Pantanal": {
+  "lat": -19.58,
+  "lon": -57.01,
+  "lado_km": 6.0,
+  "obs": "planície alagável: controle de ruído",
+  "terra_pct": 95.4,
+  "erro_copernicus_HEM_mediana_m": 0.38,
+  "Terrarium": {
+   "min": 85.2,
+   "max": 102.9,
+   "rugosidade_m": 0.52,
+   "declive_p50": 1.8,
+   "declive_p95": 4.3,
+   "declive_max": 12.7,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 0.92
+  },
+  "Mapterhorn": {
+   "min": 87.0,
+   "max": 105.4,
+   "rugosidade_m": 0.41,
+   "declive_p50": 0.8,
+   "declive_p95": 4.7,
+   "declive_max": 16.1,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 0.8
+  },
+  "Copernicus": {
+   "min": 86.8,
+   "max": 107.4,
+   "rugosidade_m": 0.53,
+   "declive_p50": 0.8,
+   "declive_p95": 5.7,
+   "declive_max": 22.4,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 0.94
+  },
+  "terreno_suave_pct": 95.4,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 0.79,
+   "mediana": 0.85,
+   "rmse": 1.57,
+   "p95_abs": 3.0
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.01,
+   "mediana": 0.0,
+   "rmse": 0.25,
+   "p95_abs": 0.49
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.8,
+   "mediana": 0.86,
+   "rmse": 1.52,
+   "p95_abs": 2.95
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 1.34,
+   "rmse_sem_deslocar": 1.36
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.25,
+   "rmse_sem_deslocar": 0.25
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 40,
+   "rmse": 1.22,
+   "curva": {
+    "0": 1.36,
+    "5": 1.34,
+    "10": 1.32,
+    "15": 1.29,
+    "20": 1.26,
+    "25": 1.24,
+    "30": 1.23,
+    "40": 1.22,
+    "50": 1.23,
+    "60": 1.25,
+    "80": 1.3
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.11,
+   "curva": {
+    "0": 0.25,
+    "5": 0.22,
+    "10": 0.15,
+    "15": 0.11,
+    "20": 0.16,
+    "25": 0.26,
+    "30": 0.35,
+    "40": 0.53,
+    "50": 0.67,
+    "60": 0.79,
+    "80": 0.96
+   }
+  },
+  "cumes_osm": []
+ },
+ "Copacabana": {
+  "lat": -22.972,
+  "lon": -43.186,
+  "lado_km": 2.4,
+  "obs": "controle urbano: prédios altos em terreno plano",
+  "terra_pct": 61.5,
+  "erro_copernicus_HEM_mediana_m": 1.18,
+  "Terrarium": {
+   "min": 1.1,
+   "max": 380.8,
+   "rugosidade_m": 4.23,
+   "declive_p50": 14.8,
+   "declive_p95": 42.1,
+   "declive_max": 72.9,
+   "pct_acima_45": 3.67,
+   "rugosidade_terreno_suave_m": 5.34
+  },
+  "Mapterhorn": {
+   "min": 0.7,
+   "max": 381.4,
+   "rugosidade_m": 2.73,
+   "declive_p50": 13.4,
+   "declive_p95": 39.4,
+   "declive_max": 57.1,
+   "pct_acima_45": 2.59,
+   "rugosidade_terreno_suave_m": 4.35
+  },
+  "Copernicus": {
+   "min": 0.6,
+   "max": 383.0,
+   "rugosidade_m": 3.13,
+   "declive_p50": 14.3,
+   "declive_p95": 40.5,
+   "declive_max": 61.2,
+   "pct_acima_45": 2.9,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 4.73
+  },
+  "terreno_suave_pct": 22.9,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 0.21,
+   "mediana": 0.83,
+   "rmse": 8.54,
+   "p95_abs": 17.67
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.03,
+   "mediana": 0.02,
+   "rmse": 1.03,
+   "p95_abs": 2.1
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.24,
+   "mediana": 0.75,
+   "rmse": 8.43,
+   "p95_abs": 17.48
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": -5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 8.19,
+   "rmse_sem_deslocar": 8.37
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.99,
+   "rmse_sem_deslocar": 0.99
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 20,
+   "rmse": 8.42,
+   "curva": {
+    "0": 8.54,
+    "5": 8.52,
+    "10": 8.47,
+    "15": 8.43,
+    "20": 8.42,
+    "25": 8.47,
+    "30": 8.58,
+    "40": 9.01,
+    "50": 9.69,
+    "60": 10.59,
+    "80": 12.86
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.16,
+   "curva": {
+    "0": 1.03,
+    "5": 0.89,
+    "10": 0.48,
+    "15": 0.16,
+    "20": 0.75,
+    "25": 1.46,
+    "30": 2.22,
+    "40": 3.8,
+    "50": 5.43,
+    "60": 7.09,
+    "80": 10.46
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Morro do Cantagalo",
+    "lat": -22.97898,
+    "lon": -43.195045,
+    "ele": 200.0,
+    "Terrarium": 201.5,
+    "Mapterhorn": 185.4,
+    "Copernicus": 188.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Agulha do Inhangá",
+    "lat": -22.964656,
+    "lon": -43.185775,
+    "ele": 164.0,
+    "Terrarium": 143.7,
+    "Mapterhorn": 157.4,
+    "Copernicus": 160.4,
+    "suspeita": false
+   },
+   {
+    "nome": "Morro do Inhangá",
+    "lat": -22.966301,
+    "lon": -43.180196,
+    "ele": 25.0,
+    "Terrarium": 39.9,
+    "Mapterhorn": 39.4,
+    "Copernicus": 40.2,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": -22.974564,
+    "lon": -43.19571,
+    "ele": 115.0,
+    "Terrarium": 111.8,
+    "Mapterhorn": 113.0,
+    "Copernicus": 115.1,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 9.1,
+   "Mapterhorn": 10.5,
+   "Copernicus": 7.7
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -0.9,
+   "Mapterhorn": -4.3,
+   "Copernicus": -1.8
+  }
+ },
+ "São Paulo (Paulista)": {
+  "lat": -23.5614,
+  "lon": -46.6559,
+  "lado_km": 3.0,
+  "obs": "controle urbano: espigão da Paulista, prédios altos",
+  "terra_pct": 96.1,
+  "erro_copernicus_HEM_mediana_m": 1.37,
+  "Terrarium": {
+   "min": 744.0,
+   "max": 868.5,
+   "rugosidade_m": 2.28,
+   "declive_p50": 7.7,
+   "declive_p95": 20.4,
+   "declive_max": 45.0,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 3.95
+  },
+  "Mapterhorn": {
+   "min": 742.0,
+   "max": 845.8,
+   "rugosidade_m": 1.2,
+   "declive_p50": 5.2,
+   "declive_p95": 13.6,
+   "declive_max": 28.5,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 2.39
+  },
+  "Copernicus": {
+   "min": 741.4,
+   "max": 848.4,
+   "rugosidade_m": 1.54,
+   "declive_p50": 6.1,
+   "declive_p95": 15.3,
+   "declive_max": 31.5,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 2.75
+  },
+  "terreno_suave_pct": 80.9,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 7.06,
+   "mediana": 6.18,
+   "rmse": 9.27,
+   "p95_abs": 18.17
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.0,
+   "mediana": 0.02,
+   "rmse": 0.62,
+   "p95_abs": 1.28
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 7.06,
+   "mediana": 6.14,
+   "rmse": 9.22,
+   "p95_abs": 18.14
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 5.95,
+   "rmse_sem_deslocar": 6.0
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.62,
+   "rmse_sem_deslocar": 0.62
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 5.89,
+   "curva": {
+    "0": 6.01,
+    "5": 5.99,
+    "10": 5.95,
+    "15": 5.92,
+    "20": 5.9,
+    "25": 5.89,
+    "30": 5.9,
+    "40": 5.96,
+    "50": 6.06,
+    "60": 6.18,
+    "80": 6.46
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.12,
+   "curva": {
+    "0": 0.62,
+    "5": 0.53,
+    "10": 0.28,
+    "15": 0.12,
+    "20": 0.39,
+    "25": 0.71,
+    "30": 1.01,
+    "40": 1.58,
+    "50": 2.08,
+    "60": 2.54,
+    "80": 3.35
+   }
+  },
+  "cumes_osm": []
+ },
+ "Porto Alegre (Centro)": {
+  "lat": -30.0311,
+  "lon": -51.2288,
+  "lado_km": 3.0,
+  "obs": "controle urbano: centro histórico e orla do Guaíba",
+  "terra_pct": 67.7,
+  "erro_copernicus_HEM_mediana_m": 1.14,
+  "Terrarium": {
+   "min": -13.8,
+   "max": 59.6,
+   "rugosidade_m": 1.32,
+   "declive_p50": 3.8,
+   "declive_p95": 12.5,
+   "declive_max": 51.1,
+   "pct_acima_45": 0.02,
+   "rugosidade_terreno_suave_m": 2.38
+  },
+  "Mapterhorn": {
+   "min": -1.8,
+   "max": 49.7,
+   "rugosidade_m": 1.09,
+   "declive_p50": 4.0,
+   "declive_p95": 10.7,
+   "declive_max": 20.7,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 2.05
+  },
+  "Copernicus": {
+   "min": -3.8,
+   "max": 50.8,
+   "rugosidade_m": 1.46,
+   "declive_p50": 4.9,
+   "declive_p95": 13.0,
+   "declive_max": 28.1,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 2.43
+  },
+  "terreno_suave_pct": 65.0,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 2.81,
+   "mediana": 2.44,
+   "rmse": 4.71,
+   "p95_abs": 9.24
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.01,
+   "mediana": 0.02,
+   "rmse": 0.61,
+   "p95_abs": 1.27
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 2.82,
+   "mediana": 2.39,
+   "rmse": 4.58,
+   "p95_abs": 9.03
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 3.79,
+   "rmse_sem_deslocar": 3.81
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.61,
+   "rmse_sem_deslocar": 0.61
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 30,
+   "rmse": 3.44,
+   "curva": {
+    "0": 3.79,
+    "5": 3.75,
+    "10": 3.67,
+    "15": 3.58,
+    "20": 3.51,
+    "25": 3.47,
+    "30": 3.44,
+    "40": 3.44,
+    "50": 3.49,
+    "60": 3.56,
+    "80": 3.76
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.14,
+   "curva": {
+    "0": 0.61,
+    "5": 0.52,
+    "10": 0.26,
+    "15": 0.14,
+    "20": 0.4,
+    "25": 0.68,
+    "30": 0.94,
+    "40": 1.39,
+    "50": 1.75,
+    "60": 2.04,
+    "80": 2.51
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Morro da Praia",
+    "lat": -30.033308,
+    "lon": -51.231587,
+    "ele": 43.0,
+    "Terrarium": 56.9,
+    "Mapterhorn": 45.5,
+    "Copernicus": 46.5,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 13.9,
+   "Mapterhorn": 2.5,
+   "Copernicus": 3.5
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": 13.9,
+   "Mapterhorn": 2.5,
+   "Copernicus": 3.5
+  }
+ }
+}
