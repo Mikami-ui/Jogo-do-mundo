@@ -1504,6 +1504,7 @@ function tick(dt) {
   avatar.animate(dt, {
     turn: yawRate, mode: player.mode, speed: flying ? player.speed : player.hspeed, vy: player.vy, air: player.mode === 'walk' && !player.onGround,
     turbo: player.mode === 'fly' && !player.hover ? player.boostAmt : 0, hover: player.hover, landing: clamp(player.landT / 0.3, 0, 1),
+    descend: player.mode === 'fly' && player.landing, agl: player.agl,
   });
   avatar.root.visible = rig.mode !== 2 && !rig.near;
   // braçada: a mão entra na água → respingo nela e som no ritmo do nado
