@@ -98,7 +98,27 @@ fonte está fora do lugar (melhor encaixe ≤ 20 m, ganho de RMSE desprezível).
 
 ## Verificação no jogo
 
-COMPARACAO_NO_JOGO
+Jogo completo no Chromium (Playwright), mesma posição, câmera, hora (12h) e tempo (céu limpo). "Antes" = Mapterhorn
+bloqueado no navegador, o que também testa a **reserva**: os 36 pedidos foram recusados e todos os tiles caíram
+sozinhos na Terrarium, sem erro. "Depois" = normal: 36 downloads do Mapterhorn, 0 falhas, 0 erros; tiles z10–z13
+marcados `glo30`, z ≤ 9 continuam `terrarium`. A verificação de cores passou no Chromium.
+
+Altura do chão medida dentro do jogo (`terrain.heightAt`) a cada 20 m num perfil oeste→leste, comparada com a fonte
+crua (RMSE, só terra):
+
+| Lugar | Pontos | Antes × Terrarium | Depois × Mapterhorn |
+|---|---:|---:|---:|
+| Itaimbezinho | 121 | 0,02 m | 0,01 m |
+| Pão de Açúcar | 66 | 7,0 m | 3,1 m |
+| Copacabana | 60 | 3,0 m | 3,1 m |
+
+O jogo desenha a fonte escolhida; as diferenças de 3 m nas cidades são os ajustes próprios do jogo (máscara de mar,
+nivelamento de ruas), iguais nas duas versões.
+
+Capturas lado a lado: [Itaimbezinho](relevo-real/jogo-itaimbezinho.png) (paredões do cânion rasgados, com "dentes",
+na Terrarium; contínuos no GLO-30), [Pão de Açúcar](relevo-real/jogo-paodeacucar.png) (o pão sai arredondado e baixo
+na Terrarium; com o formato real no GLO-30), [Copacabana](relevo-real/jogo-copacabana.png) (chão do bairro a 10 m na
+Terrarium e 7 m no GLO-30 — o real é 3–5 m; praia, mar e ruas sem mudança visível).
 
 ## Testes
 
