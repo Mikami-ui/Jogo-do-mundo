@@ -1,0 +1,277 @@
+{
+ "Alpes (Matterhorn)": {
+  "lat": 45.9763,
+  "lon": 7.6586,
+  "lado_km": 6.0,
+  "obs": "pico piramidal, geleiras; Suíça tem fonte nacional",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.72,
+  "Terrarium": {
+   "min": 2175.8,
+   "max": 4353.9,
+   "rugosidade_m": 2.82,
+   "declive_p50": 24.2,
+   "declive_p95": 54.3,
+   "declive_max": 80.6,
+   "pct_acima_45": 13.87,
+   "rugosidade_terreno_suave_m": 3.27
+  },
+  "Mapterhorn": {
+   "min": 2173.2,
+   "max": 4469.0,
+   "rugosidade_m": 6.54,
+   "declive_p50": 26.3,
+   "declive_p95": 59.9,
+   "declive_max": 84.9,
+   "pct_acima_45": 19.22,
+   "rugosidade_terreno_suave_m": 6.79
+  },
+  "Copernicus": {
+   "min": 2175.1,
+   "max": 4329.3,
+   "rugosidade_m": 3.49,
+   "declive_p50": 25.2,
+   "declive_p95": 55.7,
+   "declive_max": 74.6,
+   "pct_acima_45": 16.24,
+   "picos_isolados_nativos": 2,
+   "rugosidade_terreno_suave_m": 5.11
+  },
+  "terreno_suave_pct": 4.8,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 6.73,
+   "mediana": 2.86,
+   "rmse": 25.4,
+   "p95_abs": 56.53
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 20.0,
+   "rmse_alinhado": 22.44,
+   "rmse_sem_deslocar": 24.64
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": 0.04,
+   "mediana": -0.94,
+   "rmse": 25.96,
+   "p95_abs": 52.21
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 15.0,
+   "rmse_alinhado": 24.98,
+   "rmse_sem_deslocar": 26.22
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 6.69,
+   "mediana": 2.49,
+   "rmse": 32.02,
+   "p95_abs": 64.33
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": -5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 31.39,
+   "rmse_sem_deslocar": 31.53
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 50,
+   "rmse": 23.1,
+   "curva": {
+    "0": 24.49,
+    "5": 24.46,
+    "10": 24.34,
+    "15": 24.18,
+    "20": 23.98,
+    "25": 23.78,
+    "30": 23.58,
+    "40": 23.26,
+    "50": 23.1,
+    "60": 23.17,
+    "80": 24.09
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 0,
+   "rmse": 25.96,
+   "curva": {
+    "0": 25.96,
+    "5": 25.96,
+    "10": 25.98,
+    "15": 26.03,
+    "20": 26.11,
+    "25": 26.24,
+    "30": 26.43,
+    "40": 26.96,
+    "50": 27.73,
+    "60": 28.71,
+    "80": 31.29
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 80,
+   "rmse": 24.19,
+   "curva": {
+    "0": 31.32,
+    "5": 31.19,
+    "10": 30.81,
+    "15": 30.32,
+    "20": 29.75,
+    "25": 29.15,
+    "30": 28.53,
+    "40": 27.3,
+    "50": 26.18,
+    "60": 25.25,
+    "80": 24.19
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Sattelti",
+    "lat": 45.985352,
+    "lon": 7.636646,
+    "ele": 2961.0,
+    "Terrarium": 2959.0,
+    "Mapterhorn": 2967.8,
+    "Copernicus": 2967.4,
+    "suspeita": false
+   },
+   {
+    "nome": "Zmuttzähne",
+    "lat": 45.980495,
+    "lon": 7.653877,
+    "ele": 3894.0,
+    "Terrarium": 3847.0,
+    "Mapterhorn": 3882.4,
+    "Copernicus": 3796.8,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 45.981475,
+    "lon": 7.671922,
+    "ele": 3400.0,
+    "Terrarium": 3405.1,
+    "Mapterhorn": 3412.4,
+    "Copernicus": 3316.0,
+    "suspeita": false
+   },
+   {
+    "nome": "Testa del Leone",
+    "lat": 45.971309,
+    "lon": 7.643657,
+    "ele": 3715.0,
+    "Terrarium": 3599.0,
+    "Mapterhorn": 3703.3,
+    "Copernicus": 3578.3,
+    "suspeita": false
+   },
+   {
+    "nome": "Col du Lion",
+    "lat": 45.971685,
+    "lon": 7.644816,
+    "ele": 3579.0,
+    "Terrarium": 3620.9,
+    "Mapterhorn": 3655.0,
+    "Copernicus": 3574.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Col Valtournenche",
+    "lat": 45.970332,
+    "lon": 7.634913,
+    "ele": 3486.0,
+    "Terrarium": 3417.8,
+    "Mapterhorn": 3481.8,
+    "Copernicus": 3463.6,
+    "suspeita": false
+   },
+   {
+    "nome": "Matterhorn",
+    "lat": 45.976428,
+    "lon": 7.658603,
+    "ele": 4478.0,
+    "Terrarium": 4331.0,
+    "Mapterhorn": 4469.0,
+    "Copernicus": 4295.7,
+    "suspeita": false
+   },
+   {
+    "nome": "Pic Tyndall",
+    "lat": 45.974292,
+    "lon": 7.653726,
+    "ele": 4241.0,
+    "Terrarium": 4149.1,
+    "Mapterhorn": 4239.9,
+    "Copernicus": 4110.0,
+    "suspeita": false
+   },
+   {
+    "nome": "Épaule de Furggen",
+    "lat": 45.975693,
+    "lon": 7.66033,
+    "ele": 4243.0,
+    "Terrarium": 4158.6,
+    "Mapterhorn": 4388.9,
+    "Copernicus": 4098.4,
+    "suspeita": false
+   },
+   {
+    "nome": "Picco Muzio",
+    "lat": 45.975406,
+    "lon": 7.661017,
+    "ele": 4187.0,
+    "Terrarium": 4056.4,
+    "Mapterhorn": 4233.1,
+    "Copernicus": 3990.0,
+    "suspeita": false
+   },
+   {
+    "nome": "Breuiljoch",
+    "lat": 45.970806,
+    "lon": 7.67027,
+    "ele": 3323.0,
+    "Terrarium": 3287.3,
+    "Mapterhorn": 3321.6,
+    "Copernicus": 3298.4,
+    "suspeita": false
+   },
+   {
+    "nome": "Furggjoch",
+    "lat": 45.967931,
+    "lon": 7.673805,
+    "ele": 3271.0,
+    "Terrarium": 3248.9,
+    "Mapterhorn": 3274.9,
+    "Copernicus": 3245.0,
+    "suspeita": false
+   },
+   {
+    "nome": "Furggen",
+    "lat": 45.956819,
+    "lon": 7.681257,
+    "ele": 3492.0,
+    "Terrarium": 3425.8,
+    "Mapterhorn": 3486.4,
+    "Copernicus": 3423.8,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 66.2,
+   "Mapterhorn": 9.0,
+   "Copernicus": 84.0
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -66.2,
+   "Mapterhorn": -1.1,
+   "Copernicus": -84.0
+  }
+ }
+}
