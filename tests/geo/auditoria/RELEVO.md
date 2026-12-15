@@ -186,6 +186,37 @@ Zooms de longe (1–9) também vêm do Mapterhorn: com a Terrarium longe e o Map
 (65 m de diferença) teriam degrau entre os níveis de detalhe. No mar aberto o Mapterhorn não tem tile (404) ou dá 0; a
 malha já punha todo fundo de mar em 0, então nada muda no desenho.
 
+## Segunda rodada: varredura de 75 lugares e mais 12 no jogo
+
+Script: [`varredura.py`](varredura.py) (`python varredura.py LUGARES.json [CACHE]`). Para cada lugar, 6×6 km em grade
+de 20 m nas duas fontes, procurando os defeitos que importam no jogo: água ao nível do mar que sobe no Mapterhorn (como
+a baía de Sydney), picos ou buracos isolados, costuras retas entre fontes e viés. Lugares escolhidos onde o Mapterhorn
+troca de fonte (Japão, Noruega, Nova Zelândia, Holanda, Reino Unido, França, Espanha, Itália, Alemanha, Áustria, Suíça,
+Escandinávia, Canadá, EUA, Israel, Taiwan, Ruanda, Letônia, Polônia, Tchéquia, Faroé, Svalbard, Groenlândia), em
+divisas (Zugspitze, Niagara, Lago Kivu, Gibraltar) e água (portos, lagos, maré, gelo). Lista e números em
+[`relevo-varredura/`](relevo-varredura/).
+
+* **Nenhum defeito novo do tipo Sydney.** A água subiu acima de 1,5 m em no máximo 2,3% da área (Vancouver, Oslo,
+  Marselha: píeres, molhes e aterros que existem de verdade). Mont-Saint-Michel aparece com a areia da maré (lidar
+  francês); no jogo a baía continua água, porque o mapa de ruas marca o mar ali.
+* **"Picos" e "costuras" sinalizados eram paredões de verdade:** Dolomitas, Mont Blanc, Lofoten e Zugspitze. O
+  Mapterhorn mostra as paredes de rocha que a Terrarium apagava; a Terrarium é que tinha blocos quadrados nas Dolomitas
+  ([imagem](relevo-varredura/dolomitas.jpg), [montanhas](relevo-varredura/montanhas.jpg)).
+* **Onde a Terrarium estava errada:** Reykjavík −67 m (a Terrarium tinha espigões e penhascos falsos de centenas de
+  metros na cidade), Faroé −53 m, Svalbard −30 m, Ilulissat −24 m, Helsinque −19 m (a Terrarium tinha 17 m na água),
+  Taroko −16 m, Barcelona −11 m.
+
+No jogo (antes com o Mapterhorn bloqueado; depois normal), mais 12 lugares: Dolomitas, Mont-Saint-Michel, Vancouver,
+Oslo, Wellington, Tóquio (Odaiba), Reykjavík, Diamond Head (Havaí), Helsinque, Jerusalém, Lofoten e Mont Blanc. Antes:
+457 pedidos recusados, tudo na Terrarium, 0 erros. Depois: 475 downloads, 0 falhas, 0 erros, nenhum defeito visível.
+Capturas: [Reykjavík](relevo-varredura/jogo-reykjavik.jpg), [Dolomitas](relevo-varredura/jogo-dolomitas.jpg),
+[Mont Blanc](relevo-varredura/jogo-chamonix.jpg), [Mont-Saint-Michel](relevo-varredura/jogo-montsaintmichel.jpg),
+[Helsinque](relevo-varredura/jogo-helsinque.jpg).
+
+Voo rápido (~400 m/s, 90 s cada, Alpes, Rio e Noruega): 0 falhas e 0 erros, 132 tiles diferentes do Mapterhorn. Memória
+do navegador 322 MB contra 304 MB só com a Terrarium (+18 MB: os 10 tiles de 512 px já decodificados que ficam
+guardados).
+
 ## Testes
 
 * `tests/geo/mapterhorn.test.mjs`: cobertura no mundo (Brasil, Alpes, Himalaia, polos, ilhas, antimeridiano) em todos os
