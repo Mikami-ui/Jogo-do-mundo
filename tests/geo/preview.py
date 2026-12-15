@@ -1,0 +1,105 @@
+"""Verifica os arquivos de /teste/ com rede controlada. Uso: preview.py pasta-do-site saída"""
+from pathlib import Path
+import sys
+from urllib.parse import urlparse,parse_qs
+from datetime import datetime,timezone
+from playwright.sync_api import sync_playwright
+
+root,out=map(Path,sys.argv[1:])
+out.mkdir(exist_ok=True,parents=True)
+now=datetime(2025,3,21,13,0,tzinfo=timezone.utc)
+errors=[]; calls=[]; coverage=[]
+
+def serve(route):
+    url=urlparse(route.request.url)
+    cors={'Access-Control-Allow-Origin':'*'}
+    if url.hostname=='localhost':
+        path=url.path.removeprefix('/Jogo-do-mundo/teste/') or 'index.html'
+        assert '..' not in path and (root/path).is_file(),path
+        return route.fulfill(path=root/path)
+    if url.hostname=='api.open-meteo.com':
+        q=parse_qs(url.query)
+        if q.get('current')==['cloud_cover']:
+            calls.append('grid')
+            return route.fulfill(headers=cors,json=[
+              {'current':{'time':int(now.timestamp()),'cloud_cover':100 if float(lon)<-10 else 0}}
+              for lon in q['longitude'][0].split(',')])
+    if url.hostname in ('opendata.adsb.fi','api.adsb.lol'):
+        coverage.append(url.path)
+        return route.fulfill(headers=cors,json={'aircraft':[]})
+    if url.hostname=='opensky-network.org':
+        return route.fulfill(headers=cors,json={'states':[]})
+    return route.fulfill(headers=cors,status=204)
+
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path='/usr/bin/chromium',
+        args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+    p=b.new_page(viewport={'width':844,'height':390},is_mobile=True,has_touch=True)
+    p.set_default_timeout(90000)
+    p.route('**/*',serve)
+    p.on('pageerror',lambda e:errors.append(str(e)[:250]))
+    p.on('console',lambda msg:errors.append(msg.text[:500]) if msg.type=='error' else None)
+    p.clock.set_fixed_time(now)
+    # Limitar a disputa de CPU entre o navegador e o WebGL por software.
+    p.add_init_script("""const raf=window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame=cb=>setTimeout(()=>raf(cb),180);
+      localStorage.setItem('jdm-settings','{"weather":"snow"}');
+      localStorage.setItem('atlas-teste-jdm-settings','{"quality":"baixa","full":false,"weather":"live"}');""")
+    p.goto('http://localhost/Jogo-do-mundo/teste/',wait_until='domcontentloaded')
+    p.wait_for_function('!!window.__jdm || document.body.innerText.includes("Não foi possível carregar o jogo")')
+    print('Abertura',p.evaluate("document.body.innerText.slice(0,120)"),errors,flush=True)
+    p.wait_for_function('__jdm.avatar.ready && __jdm.globe.mat.uniforms.uHasDay.value===1')
+    assert p.evaluate('__jdm.S.weather')=='live'
+    assert not calls
+    p.wait_for_timeout(1300)
+    p.screenshot(path=out/'inicio.png')
+    def tap(selector):
+        box=p.locator(selector).bounding_box()
+        p.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+    tap('#st-globe')
+    print('Globo aberto',p.evaluate("document.querySelector('#menu').className"),errors,flush=True)
+    p.wait_for_function("!!__jdm.wmap.image && __jdm.globe.cloudMat.uniforms.uGridOn.value===1")
+    assert len(calls)==4 and p.evaluate('__jdm.globe.weather.count')==266
+    print('Tela inicial, WebGL e Open-Meteo simulado',p.evaluate('__jdm.globe.weather.label'),flush=True)
+    p.wait_for_timeout(800)
+    p.screenshot(path=out/'globo.png')
+    tap('#wmap-n')
+    for w,h in [(844,390),(390,844),(667,320)]:
+        p.set_viewport_size({'width':w,'height':h})
+        p.wait_for_timeout(850)
+        p.screenshot(path=out/f'norte-{w}.png')
+        size=p.locator('#wmap').bounding_box()
+        assert size['height']>h*(.89 if w>h else .58),size
+        for id in ('wmap-go','wmap-dest','wmap-expand','menu-close','wmap-me','wmap-s','wmap-n'):
+            assert p.evaluate("""id=>{const el=document.getElementById(id),b=el.getBoundingClientRect();
+              return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}""",id),id
+        print(w,h,'globo ampliado',size['width'],size['height'],flush=True)
+    box=p.locator('#wmap').bounding_box()
+    x=box['x']+box['width']/2; y=box['y']+box['height']/2
+    cdp=p.context.new_cdp_session(p)
+    for action,dy in [('touchStart',0),('touchMove',70),('touchEnd',None)]:
+        cdp.send('Input.dispatchTouchEvent',{'type':action,'touchPoints':[] if dy is None else [{'x':x,'y':y+dy,'id':0}]})
+    p.wait_for_timeout(750)
+    print('Após gesto',p.evaluate('[__jdm.wmap.lat,__jdm.wmap.lon,__jdm.wmap.inverted]'), flush=True)
+    assert p.evaluate('__jdm.wmap.inverted && __jdm.wmap.lat<89 && Math.abs(__jdm.wmap.lon)>179.9')
+    tap('#wmap-expand')
+    p.wait_for_function("!document.querySelector('#menu').classList.contains('map-expanded')")
+    p.locator('#wmap-scope [data-v=world]').tap()
+    p.evaluate("()=>{const m=__jdm.wmap;m.center(41,-100,3);m.onFocus(41,-100)}")
+    p.wait_for_function("__jdm.planes.src.A.center?.lon===-100 && __jdm.planes.partial")
+    assert any(('/41/lon/-100/dist/237' in v or '/41/-100/237' in v) for v in coverage),coverage
+    assert p.evaluate("localStorage.getItem('jdm-settings')")=='{"weather":"snow"}'
+    print('Giro pelo polo, voos no Nebraska e ajustes isolados',flush=True)
+    p.set_viewport_size({'width':844,'height':390})
+    tap('#menu-close')
+    p.evaluate("""()=>{const a=__jdm;a.go({n:'Atlântico',lat:-22.735,lon:-8.879,alt:6706638,spd:0});a.rig.pitch=-1.45;}""")
+    p.wait_for_timeout(2500)
+    p.screenshot(path=out/'nuvens-simuladas.png')
+    p.evaluate("()=>{__jdm.S.weather='clear';__jdm.applyWeather()}")
+    p.wait_for_function('__jdm.globe.cloudMat.uniforms.uGridOn.value===0')
+    p.evaluate("""()=>__jdm.goPlace(__jdm.PLACES.find(v=>v.n==='Volta pelos polos'))""")
+    p.wait_for_function('__jdm.frame.lon0>130 && __jdm.frame.lat0<89.99',timeout=150000)
+    assert p.evaluate('Math.cos(__jdm.rig.yaw)<-.99 && __jdm.player.vz>119900')
+    print('Voo contínuo cruzou 90° N',p.evaluate('[__jdm.frame.lat0,__jdm.frame.lon0]'),flush=True)
+    assert not errors and not p.locator('#jdm-err').count(),errors
+    b.close()
