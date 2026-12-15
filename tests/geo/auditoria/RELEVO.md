@@ -1,9 +1,14 @@
-# Relevo · comparação real e decisão regional
+# Relevo · comparação real e decisão
 
-**Decisão:** no Brasil o relevo passa a vir do **Copernicus GLO-30 servido pelo Mapterhorn** (zooms 10–13). No resto do
-mundo continua a **Terrarium**, que também é a **reserva automática**: se o tile do Mapterhorn falhar, não existir ou
-o aparelho alterar as cores da imagem, o jogo usa a Terrarium naquele tile. Código: [`src/glo30.js`](../../../src/glo30.js),
-ligado num único ponto de `ElevCache.request` em `src/terrain.js`.
+**Decisão (atual):** o relevo do **mundo inteiro** vem do **Mapterhorn** (zooms 1–13). A base dele é o Copernicus GLO-30
+(30 m, todos os continentes, Antártida inclusive), trocado pela fonte nacional onde ela existe (151 fontes de 0,5–20 m:
+EUA, Canadá, quase toda a Europa, Japão, Austrália, Nova Zelândia, Islândia, Groenlândia… lista em
+`download.mapterhorn.com/attribution.json`). A **Terrarium** continua como **reserva automática**: se o tile do
+Mapterhorn falhar, não existir (mar aberto) ou o aparelho alterar as cores da imagem, o jogo usa a Terrarium naquele tile.
+Código: [`src/mapterhorn.js`](../../../src/mapterhorn.js), ligado num único ponto de `ElevCache.request` em `src/terrain.js`.
+
+Histórico: primeiro só o Brasil (9 regiões medidas, abaixo). Depois a comparação foi feita em **31 lugares do mundo**
+e o jogo foi testado em 13 deles (seção "Mundo"): o ganho se repetiu e a troca foi estendida ao mundo todo.
 
 A versão anterior deste relatório (Codex) não teve dados: o ambiente recusava os provedores (HTTP 403). Desta vez os três
 responderam e a comparação é com dados reais.
@@ -77,7 +82,7 @@ fonte está fora do lugar (melhor encaixe ≤ 20 m, ganho de RMSE desprezível).
 * **Copacabana:** nos 4 cumes de referência o resultado ficou misto (o GLO-30 erra mais num, menos noutro).
 * Referências do OSM têm erros próprios: 6 dos 32 cumes foram marcados suspeitos.
 
-## Integração no jogo
+## Integração no jogo (etapa do Brasil; hoje vale para o mundo, sem a grade do país)
 
 * **Onde:** tiles z10–z13 que tocam o Brasil com ~20 km de folga (grade de 0,25° gerada de `assets/country.json`, 1,5 KB)
   mais as ilhas oceânicas (Noronha, Rocas, Trindade, São Pedro e São Paulo). Zoom menor (longe) continua Terrarium:
@@ -90,7 +95,7 @@ fonte está fora do lugar (melhor encaixe ≤ 20 m, ganho de RMSE desprezível).
   256 m de erro). Além disso, alturas fora de −12 000…9 000 m descartam o tile.
 * **Divisa entre fontes:** a emenda de bordas que o jogo já faz (`seamFix`, média do pixel da beira com o do vizinho) deixa
   o chão contínuo onde um tile GLO-30 encosta num Terrarium.
-* **Correções antigas:** `DEM_FIXES` (Corcovado) só sobe; `DEM_CUTS`, `DEPRESSOES` e `BACIAS` são fora do Brasil.
+* **Correções antigas:** `DEM_FIXES` (Corcovado) só sobe; `DEM_CUTS`, `DEPRESSOES` e `BACIAS` conferidas na seção "Mundo".
 * **Dados:** 75 KB por tile de 512 px contra 4 × 29,6 KB = 118 KB na Terrarium para a mesma área (−36%), 1 pedido em
   vez de 4. CORS liberado e cache de 7 dias no servidor.
 * **Créditos:** adicionados na tela inicial, nos ajustes e no README (texto exigido pela licença do Copernicus e link
@@ -120,16 +125,79 @@ na Terrarium; contínuos no GLO-30), [Pão de Açúcar](relevo-real/jogo-paodeac
 na Terrarium; com o formato real no GLO-30), [Copacabana](relevo-real/jogo-copacabana.png) (chão do bairro a 10 m na
 Terrarium e 7 m no GLO-30 — o real é 3–5 m; praia, mar e ruas sem mudança visível).
 
+## Mundo (31 lugares)
+
+`python relevo_real.py CACHE SAIDA mundo`. Resultados em [`relevo-mundo/resultados.json`](relevo-mundo/resultados.json),
+relevo sombreado e perfis em [`relevo-mundo/`](relevo-mundo/). Fora do Brasil o Mapterhorn usa a fonte nacional
+quando existe, então "M−C" não é zero.
+
+| Lugar | O que mostrou |
+|---|---|
+| Islândia (Þingvellir) | Terrarium **65 m acima** em média, cumes errados em 63 m (M: 4 m). Fonte nacional islandesa. |
+| Groenlândia (Nuuk) | Terrarium 27,5 m acima. |
+| Antártida (Port Lockroy) | Terrarium é um borrão de 1–201 m; o real vai a 692 m (GLO-30). No jogo, os picos aparecem. |
+| Matterhorn | Cumes: T erra 66 m, M 9 m. Pico de 4 469 m (real 4 478; T 4 354). swissALTI3D. |
+| Fuji · Yosemite · Grand Canyon | Cumes T 14,2 / 5,5 / 6,3 m contra M 2,8 / 4,6 / 2,9 m. |
+| Manhattan · Tóquio · Hong Kong · Sydney | Prédio deixa de virar morro: rugosidade no plano 8,7→1,1 · 3,8→1,2 · 8,5→4,2; Sydney máx. 115 m (prédios) → 45 m. |
+| Lisboa · La Paz · Coliseu · Tóquio | T 8–14 m acima em média (SRTM pega casa e árvore). |
+| Mar Morto | Espelho a −432 m (real ~−435 m em 2024); T −412 m. |
+| Everest · Kilimanjaro · Mauna Kea · Table Mountain | Misto: nenhuma fonte chega aos cumes estreitos (o `peakControl` do jogo sobe o pico pela cota do OSM, igual antes). |
+| Baku (Cáspio) | Igual (−28 m), o ajuste `BACIAS` continua certo. |
+
+Água ao nível do mar (36 portos, baías, rios e lagos medidos): o Mapterhorn dá 0 ou perto de 0 em quase todos, e onde
+difere da Terrarium é para melhor (Helsinque: T 16,8 m na água; Copenhague 2,2; Veneza 6,5). **Uma exceção: a baía de
+Sydney** (Port Jackson). Ali o lidar australiano preencheu a água com triângulos de 1 a 15 m. Como o mapa de ruas trata a
+baía como lago, o jogo tirava o nível da água desse chão e cada tile ficava com uma lâmina numa altura (mancha visível).
+Correção (`WATER_PATCH` em `mapterhorn.js`): só nessa caixa o jogo também baixa a Terrarium e, onde ela é água com 2
+pixels de folga, fica o menor dos dois; a terra continua do Mapterhorn (sem costura de fonte). No jogo a água voltou a
+0 m nos 5 pontos medidos e a mancha sumiu. Outras 17 águas australianas (Botany, Pittwater, Brisbane, Melbourne,
+Perth, Hobart…) estão certas.
+
+Dependências conferidas com os valores do Mapterhorn: `DEM_CUTS` (anel em volta de Quéops 59 m × alvo 58; Quéfren 69 × 70;
+Miquerinos 72 × 72; Coliseu 32 × 28,5 e Ópera 3,0 × 3,5, que só abaixam; Taj 158 × 165, o mesmo degrau de antes com
+outra medida), `DEPRESSOES` (pisos abaixo dos valores novos: Mar Morto −432 > −440) e `BACIAS` (Cáspio −28).
+
+### No jogo, mundo
+
+13 lugares, mesma câmera, hora e tempo; "antes" com o Mapterhorn bloqueado no navegador. Antes: **600 pedidos
+recusados, todos os tiles caíram na Terrarium, 0 erros** (reserva funcionando). Depois: **604 downloads, 0 falhas,
+0 erros**, todos os tiles z10–13 do Mapterhorn. Altura do chão no jogo (`heightAt`, perfil de 20 em 20 m):
+
+| Lugar | Depois − antes (média) | Comentário |
+|---|---:|---|
+| Islândia | −65,6 m | a Terrarium estava alta; um espigão falso à beira do lago Þingvallavatn sumiu |
+| Matterhorn | −0,3 m (até 229 m no cume) | pirâmide com o formato real, arestas nítidas |
+| Mar Morto | −20 m | espelho a −432 m |
+| Everest | −7,8 m | parecido |
+| Gizé · Taj · Coliseu · Baku · Manhattan · Grand Canyon · Sydney | −2,8 a +2,4 m | sem mudança visível nos monumentos |
+
+Capturas lado a lado (antes em cima): [Islândia](relevo-mundo/jogo-islandia.jpg), [Matterhorn](relevo-mundo/jogo-matterhorn.jpg),
+[Antártida](relevo-mundo/jogo-antartida.jpg), [Sydney](relevo-mundo/jogo-sydney.jpg) (com a correção da baía),
+[Everest](relevo-mundo/jogo-everest.jpg), [Gizé](relevo-mundo/jogo-gize.jpg), [Golden Gate](relevo-mundo/jogo-goldengate.jpg),
+[Mar Morto](relevo-mundo/jogo-marmorto.jpg), [Manhattan](relevo-mundo/jogo-manhattan.jpg), [Coliseu](relevo-mundo/jogo-coliseu.jpg),
+[Taj Mahal](relevo-mundo/jogo-taj.jpg), [Baku](relevo-mundo/jogo-baku.jpg), [Grand Canyon](relevo-mundo/jogo-grandcanyon.jpg).
+
+Visto de cima (9–60 km de altura: [Alpes](relevo-mundo/jogo-alto-alpes.jpg), [Andes](relevo-mundo/jogo-alto-andes.jpg),
+[Islândia](relevo-mundo/jogo-alto-islandia.jpg), [Rio](relevo-mundo/jogo-alto-rio.jpg)): zooms 1–13 todos do Mapterhorn
+(z0, o globo inteiro, continua Terrarium), 103 downloads, 0 falhas, sem degrau entre níveis de detalhe. Os retângulos
+mais claros no mar do Rio aparecem igual antes e depois: vêm do mosaico de fotos, não do relevo.
+
+Zooms de longe (1–9) também vêm do Mapterhorn: com a Terrarium longe e o Mapterhorn perto, lugares como a Islândia
+(65 m de diferença) teriam degrau entre os níveis de detalhe. No mar aberto o Mapterhorn não tem tile (404) ou dá 0; a
+malha já punha todo fundo de mar em 0, então nada muda no desenho.
+
 ## Testes
 
-* `tests/geo/glo30.test.mjs`: cobertura (regiões, capitais, divisas, ilhas), países vizinhos fora, faixa de zoom,
-  recorte dos quatro quartos com a codificação Terrarium (inclusive alturas negativas), reserva Terrarium sem
-  decodificador e a imagem de verificação.
-* Suíte completa: 90 testes aprovados (84 antes + 6 novos); build concluído.
+* `tests/geo/mapterhorn.test.mjs`: cobertura no mundo (Brasil, Alpes, Himalaia, polos, ilhas, antimeridiano) em todos os
+  zooms 1–13, z0 e z14+ fora, URL do tile pai, recorte dos quatro quartos com a codificação Terrarium (inclusive alturas
+  negativas), reserva Terrarium sem decodificador, imagem de verificação, caixa da baía de Sydney e a correção da água
+  (miolo abaixa, margem e terra ficam, nunca sobe).
+* Suíte completa: 92 testes aprovados; build concluído.
 
 ## Pendências
 
 * Teste em aparelho físico (decodificação WebP e verificação de cores em celulares reais).
-* Fora do Brasil não houve comparação: o Mapterhorn tem fontes nacionais melhores em vários países (até z17 na Europa),
-  mas sem medir não troquei.
+* O jogo usa até o z12 do Mapterhorn (o mesmo detalhe de antes). Ele tem z13–z17 nos países com lidar; usar isso é
+  outra etapa (mais download e memória, precisa de teste em celular).
+* Outras fontes nacionais podem ter defeitos locais como o de Sydney que os 36 pontos de água não pegaram.
 * `peakControl` para cumes abaixo de 400 m (Pão de Açúcar).

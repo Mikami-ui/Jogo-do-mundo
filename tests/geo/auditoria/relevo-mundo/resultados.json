@@ -273,5 +273,5522 @@
    "Mapterhorn": -1.1,
    "Copernicus": -84.0
   }
+ },
+ "Himalaia (Everest)": {
+  "lat": 27.9881,
+  "lon": 86.925,
+  "lado_km": 6.0,
+  "obs": "cume a 8 849 m, paredões",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 1.02,
+  "Terrarium": {
+   "min": 5799.9,
+   "max": 8748.7,
+   "rugosidade_m": 5.91,
+   "declive_p50": 40.3,
+   "declive_p95": 60.3,
+   "declive_max": 86.1,
+   "pct_acima_45": 35.49,
+   "rugosidade_terreno_suave_m": 7.12
+  },
+  "Mapterhorn": {
+   "min": 5948.7,
+   "max": 8735.2,
+   "rugosidade_m": 3.43,
+   "declive_p50": 40.6,
+   "declive_p95": 56.6,
+   "declive_max": 73.5,
+   "pct_acima_45": 31.64,
+   "rugosidade_terreno_suave_m": 6.14
+  },
+  "Copernicus": {
+   "min": 5947.0,
+   "max": 8737.0,
+   "rugosidade_m": 3.93,
+   "declive_p50": 40.6,
+   "declive_p95": 57.3,
+   "declive_max": 75.0,
+   "pct_acima_45": 32.41,
+   "picos_isolados_nativos": 19,
+   "rugosidade_terreno_suave_m": 6.35
+  },
+  "terreno_suave_pct": 1.0,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 6.48,
+   "mediana": 6.66,
+   "rmse": 21.5,
+   "p95_abs": 34.15
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 19.12,
+   "rmse_sem_deslocar": 19.12
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": 0.02,
+   "mediana": 0.02,
+   "rmse": 1.42,
+   "p95_abs": 2.54
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 1.51,
+   "rmse_sem_deslocar": 1.51
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 6.46,
+   "mediana": 6.49,
+   "rmse": 21.47,
+   "p95_abs": 33.94
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 19.09,
+   "rmse_sem_deslocar": 19.1
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 20.47,
+   "curva": {
+    "0": 20.5,
+    "5": 20.49,
+    "10": 20.48,
+    "15": 20.47,
+    "20": 20.48,
+    "25": 20.51,
+    "30": 20.57,
+    "40": 20.8,
+    "50": 21.23,
+    "60": 21.87,
+    "80": 23.8
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.56,
+   "curva": {
+    "0": 1.42,
+    "5": 1.24,
+    "10": 0.77,
+    "15": 0.56,
+    "20": 1.08,
+    "25": 1.92,
+    "30": 2.86,
+    "40": 4.91,
+    "50": 7.09,
+    "60": 9.35,
+    "80": 13.98
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 0,
+   "rmse": 20.48,
+   "curva": {
+    "0": 20.48,
+    "5": 20.48,
+    "10": 20.48,
+    "15": 20.49,
+    "20": 20.51,
+    "25": 20.55,
+    "30": 20.63,
+    "40": 20.89,
+    "50": 21.34,
+    "60": 22.0,
+    "80": 23.94
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "珠穆朗玛峰 ཇོ་མོ་གླང་མ། सगरमाथा",
+    "lat": 27.988063,
+    "lon": 86.925212,
+    "ele": 8849.0,
+    "Terrarium": 8745.9,
+    "Mapterhorn": 8733.0,
+    "Copernicus": 8734.2,
+    "suspeita": true
+   },
+   {
+    "nome": "珠穆朗玛南峰",
+    "lat": 27.984984,
+    "lon": 86.9254,
+    "ele": 8749.0,
+    "Terrarium": 8601.3,
+    "Mapterhorn": 8588.4,
+    "Copernicus": 8589.6,
+    "suspeita": true
+   },
+   {
+    "nome": "南坳 - दक्षिण स्तम्भ",
+    "lat": 27.974197,
+    "lon": 86.931907,
+    "ele": 7907.0,
+    "Terrarium": 7882.4,
+    "Mapterhorn": 7873.0,
+    "Copernicus": 7873.7,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 27.961713,
+    "lon": 86.907477,
+    "ele": 7200.0,
+    "Terrarium": 7225.5,
+    "Mapterhorn": 7398.3,
+    "Copernicus": 7398.2,
+    "suspeita": false
+   },
+   {
+    "nome": "洛子峰 ལྷོ་རྩེ ल्होत्से",
+    "lat": 27.961988,
+    "lon": 86.932502,
+    "ele": 8516.0,
+    "Terrarium": 8429.3,
+    "Mapterhorn": 8412.8,
+    "Copernicus": 8415.2,
+    "suspeita": false
+   },
+   {
+    "nome": "洛子北一峰 ལྷོ་རྩེ་བྱང་༡",
+    "lat": 27.964276,
+    "lon": 86.932299,
+    "ele": 8275.0,
+    "Terrarium": 8294.5,
+    "Mapterhorn": 8286.6,
+    "Copernicus": 8286.8,
+    "suspeita": false
+   },
+   {
+    "nome": "洛子北二峰 ལྷོ་རྩེ་བྱང་༢",
+    "lat": 27.96801,
+    "lon": 86.93261,
+    "ele": 8117.0,
+    "Terrarium": 7998.7,
+    "Mapterhorn": 7990.4,
+    "Copernicus": 7990.6,
+    "suspeita": true
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 25.1,
+   "Mapterhorn": 68.6,
+   "Copernicus": 67.0
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -2.6,
+   "Mapterhorn": -11.2,
+   "Copernicus": -10.8
+  }
+ },
+ "Andes (Machu Picchu)": {
+  "lat": -13.1631,
+  "lon": -72.545,
+  "lado_km": 5.0,
+  "obs": "cristas estreitas e vale do Urubamba",
+  "terra_pct": 96.9,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.98,
+  "Terrarium": {
+   "min": 1760.3,
+   "max": 3081.5,
+   "rugosidade_m": 5.89,
+   "declive_p50": 38.4,
+   "declive_p95": 60.4,
+   "declive_max": 80.7,
+   "pct_acima_45": 31.07,
+   "rugosidade_terreno_suave_m": 11.04
+  },
+  "Mapterhorn": {
+   "min": 1753.1,
+   "max": 3084.7,
+   "rugosidade_m": 3.92,
+   "declive_p50": 39.0,
+   "declive_p95": 57.1,
+   "declive_max": 74.5,
+   "pct_acima_45": 28.96,
+   "rugosidade_terreno_suave_m": 10.84
+  },
+  "Copernicus": {
+   "min": 1751.0,
+   "max": 3088.0,
+   "rugosidade_m": 4.35,
+   "declive_p50": 39.1,
+   "declive_p95": 57.8,
+   "declive_max": 75.6,
+   "pct_acima_45": 29.91,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 11.1
+  },
+  "terreno_suave_pct": 1.8,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 1.55,
+   "mediana": 0.88,
+   "rmse": 14.53,
+   "p95_abs": 27.48
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 15.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 9.96,
+   "rmse_sem_deslocar": 14.45
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.01,
+   "mediana": 0.05,
+   "rmse": 1.35,
+   "p95_abs": 2.76
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 1.36,
+   "rmse_sem_deslocar": 1.36
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 1.56,
+   "mediana": 0.78,
+   "rmse": 14.56,
+   "p95_abs": 27.87
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 15.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 10.1,
+   "rmse_sem_deslocar": 14.49
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 5,
+   "rmse": 14.44,
+   "curva": {
+    "0": 14.45,
+    "5": 14.44,
+    "10": 14.45,
+    "15": 14.48,
+    "20": 14.57,
+    "25": 14.72,
+    "30": 14.97,
+    "40": 15.77,
+    "50": 17.04,
+    "60": 18.78,
+    "80": 23.44
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.18,
+   "curva": {
+    "0": 1.35,
+    "5": 1.18,
+    "10": 0.67,
+    "15": 0.18,
+    "20": 0.96,
+    "25": 1.98,
+    "30": 3.11,
+    "40": 5.64,
+    "50": 8.44,
+    "60": 11.44,
+    "80": 17.95
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 0,
+   "rmse": 14.48,
+   "curva": {
+    "0": 14.48,
+    "5": 14.49,
+    "10": 14.52,
+    "15": 14.59,
+    "20": 14.71,
+    "25": 14.91,
+    "30": 15.19,
+    "40": 16.05,
+    "50": 17.36,
+    "60": 19.12,
+    "80": 23.79
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Montaña Huayna Picchu",
+    "lat": -13.156664,
+    "lon": -72.545986,
+    "ele": 2693.0,
+    "Terrarium": 2498.5,
+    "Mapterhorn": 2491.2,
+    "Copernicus": 2491.4,
+    "suspeita": true
+   },
+   {
+    "nome": "Cerro Putukusi",
+    "lat": -13.157265,
+    "lon": -72.534758,
+    "ele": 2620.0,
+    "Terrarium": 2522.7,
+    "Mapterhorn": 2516.5,
+    "Copernicus": 2518.7,
+    "suspeita": true
+   },
+   {
+    "nome": "Cerro San Miguel",
+    "lat": -13.1623,
+    "lon": -72.5654,
+    "ele": 2900.0,
+    "Terrarium": 2933.4,
+    "Mapterhorn": 2926.8,
+    "Copernicus": 2932.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Montaña Machupicchu",
+    "lat": -13.174727,
+    "lon": -72.541877,
+    "ele": 3061.0,
+    "Terrarium": 3012.8,
+    "Mapterhorn": 2999.5,
+    "Copernicus": 3001.5,
+    "suspeita": true
+   },
+   {
+    "nome": "Huchuy Picchu",
+    "lat": -13.160968,
+    "lon": -72.54671,
+    "ele": 2479.0,
+    "Terrarium": 2441.0,
+    "Mapterhorn": 2437.6,
+    "Copernicus": 2440.6,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 35.7,
+   "Mapterhorn": 34.1,
+   "Copernicus": 35.3
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -2.3,
+   "Mapterhorn": -7.3,
+   "Copernicus": -3.1
+  }
+ },
+ "Grand Canyon": {
+  "lat": 36.057,
+  "lon": -112.14,
+  "lado_km": 6.0,
+  "obs": "cânion de 1 800 m; EUA têm fonte nacional",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.8,
+  "Terrarium": {
+   "min": 929.6,
+   "max": 2174.8,
+   "rugosidade_m": 6.76,
+   "declive_p50": 4.1,
+   "declive_p95": 61.4,
+   "declive_max": 81.2,
+   "pct_acima_45": 13.05,
+   "rugosidade_terreno_suave_m": 1.83
+  },
+  "Mapterhorn": {
+   "min": 933.1,
+   "max": 2175.8,
+   "rugosidade_m": 7.21,
+   "declive_p50": 5.2,
+   "declive_p95": 61.0,
+   "declive_max": 83.4,
+   "pct_acima_45": 12.4,
+   "rugosidade_terreno_suave_m": 2.08
+  },
+  "Copernicus": {
+   "min": 949.7,
+   "max": 2175.5,
+   "rugosidade_m": 3.92,
+   "declive_p50": 4.9,
+   "declive_p95": 57.3,
+   "declive_max": 74.0,
+   "pct_acima_45": 13.69,
+   "picos_isolados_nativos": 18,
+   "rugosidade_terreno_suave_m": 1.74
+  },
+  "terreno_suave_pct": 59.1,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -5.72,
+   "mediana": -3.42,
+   "rmse": 15.21,
+   "p95_abs": 30.88
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 13.69,
+   "rmse_sem_deslocar": 13.88
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -6.22,
+   "mediana": -3.15,
+   "rmse": 16.57,
+   "p95_abs": 34.01
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 14.91,
+   "rmse_sem_deslocar": 15.21
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.5,
+   "mediana": -0.09,
+   "rmse": 7.97,
+   "p95_abs": 8.53
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 0.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 7.67,
+   "rmse_sem_deslocar": 7.99
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 0,
+   "rmse": 14.09,
+   "curva": {
+    "0": 14.09,
+    "5": 14.12,
+    "10": 14.23,
+    "15": 14.42,
+    "20": 14.7,
+    "25": 15.05,
+    "30": 15.48,
+    "40": 16.54,
+    "50": 17.81,
+    "60": 19.26,
+    "80": 22.56
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 0,
+   "rmse": 15.36,
+   "curva": {
+    "0": 15.36,
+    "5": 15.38,
+    "10": 15.47,
+    "15": 15.63,
+    "20": 15.86,
+    "25": 16.17,
+    "30": 16.55,
+    "40": 17.52,
+    "50": 18.72,
+    "60": 20.1,
+    "80": 23.28
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 15,
+   "rmse": 7.57,
+   "curva": {
+    "0": 7.95,
+    "5": 7.82,
+    "10": 7.59,
+    "15": 7.57,
+    "20": 7.82,
+    "25": 8.31,
+    "30": 8.97,
+    "40": 10.59,
+    "50": 12.43,
+    "60": 14.38,
+    "80": 18.5
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "The Alligator",
+    "lat": 36.079714,
+    "lon": -112.169262,
+    "ele": 1760.0,
+    "Terrarium": 1769.8,
+    "Mapterhorn": 1772.4,
+    "Copernicus": 1766.9,
+    "suspeita": false
+   },
+   {
+    "nome": "Grandeur Point",
+    "lat": 36.064425,
+    "lon": -112.121004,
+    "ele": 2145.0,
+    "Terrarium": 2147.3,
+    "Mapterhorn": 2147.9,
+    "Copernicus": 2147.0,
+    "suspeita": false
+   },
+   {
+    "nome": "The Battleship",
+    "lat": 36.075538,
+    "lon": -112.138503,
+    "ele": 1779.0,
+    "Terrarium": 1785.3,
+    "Mapterhorn": 1780.8,
+    "Copernicus": 1739.5,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 36.062534,
+    "lon": -112.12949,
+    "ele": 1753.0,
+    "Terrarium": 1767.8,
+    "Mapterhorn": 1761.8,
+    "Copernicus": 1772.9,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 36.044011,
+    "lon": -112.148137,
+    "ele": 2087.0,
+    "Terrarium": 2088.0,
+    "Mapterhorn": 2088.1,
+    "Copernicus": 2090.4,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 6.3,
+   "Mapterhorn": 2.9,
+   "Copernicus": 6.9
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": 6.3,
+   "Mapterhorn": 2.9,
+   "Copernicus": 3.4
+  }
+ },
+ "Yosemite": {
+  "lat": 37.734,
+  "lon": -119.58,
+  "lado_km": 6.0,
+  "obs": "El Capitan e Half Dome: paredões verticais",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 1.26,
+  "Terrarium": {
+   "min": 1206.1,
+   "max": 2478.1,
+   "rugosidade_m": 7.76,
+   "declive_p50": 24.6,
+   "declive_p95": 64.0,
+   "declive_max": 84.8,
+   "pct_acima_45": 21.12,
+   "rugosidade_terreno_suave_m": 2.59
+  },
+  "Mapterhorn": {
+   "min": 1202.5,
+   "max": 2475.4,
+   "rugosidade_m": 8.17,
+   "declive_p50": 24.6,
+   "declive_p95": 65.4,
+   "declive_max": 85.5,
+   "pct_acima_45": 20.48,
+   "rugosidade_terreno_suave_m": 2.43
+  },
+  "Copernicus": {
+   "min": 1202.2,
+   "max": 2473.2,
+   "rugosidade_m": 4.68,
+   "declive_p50": 23.7,
+   "declive_p95": 62.3,
+   "declive_max": 78.7,
+   "pct_acima_45": 20.36,
+   "picos_isolados_nativos": 17,
+   "rugosidade_terreno_suave_m": 3.48
+  },
+  "terreno_suave_pct": 19.9,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -5.93,
+   "mediana": -6.7,
+   "rmse": 26.78,
+   "p95_abs": 53.38
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 20.0,
+   "sul_m": 10.0,
+   "rmse_alinhado": 20.78,
+   "rmse_sem_deslocar": 26.1
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -6.11,
+   "mediana": -5.38,
+   "rmse": 24.63,
+   "p95_abs": 49.65
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 15.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 20.59,
+   "rmse_sem_deslocar": 23.86
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.18,
+   "mediana": 0.16,
+   "rmse": 11.54,
+   "p95_abs": 21.29
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 10.61,
+   "rmse_sem_deslocar": 11.6
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 26.07,
+   "curva": {
+    "0": 26.11,
+    "5": 26.1,
+    "10": 26.08,
+    "15": 26.07,
+    "20": 26.09,
+    "25": 26.17,
+    "30": 26.32,
+    "40": 26.84,
+    "50": 27.66,
+    "60": 28.76,
+    "80": 31.62
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 5,
+   "rmse": 23.85,
+   "curva": {
+    "0": 23.85,
+    "5": 23.85,
+    "10": 23.86,
+    "15": 23.9,
+    "20": 23.99,
+    "25": 24.15,
+    "30": 24.39,
+    "40": 25.12,
+    "50": 26.16,
+    "60": 27.46,
+    "80": 30.67
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 15,
+   "rmse": 10.79,
+   "curva": {
+    "0": 11.54,
+    "5": 11.38,
+    "10": 11.01,
+    "15": 10.79,
+    "20": 10.81,
+    "25": 11.1,
+    "30": 11.63,
+    "40": 13.25,
+    "50": 15.33,
+    "60": 17.66,
+    "80": 22.62
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Eagle Tower",
+    "lat": 37.754481,
+    "lon": -119.603289,
+    "ele": 2220.0,
+    "Terrarium": 2218.9,
+    "Mapterhorn": 2216.2,
+    "Copernicus": 2208.9,
+    "suspeita": false
+   },
+   {
+    "nome": "Yosemite Point",
+    "lat": 37.756466,
+    "lon": -119.592903,
+    "ele": 2115.0,
+    "Terrarium": 2128.0,
+    "Mapterhorn": 2128.5,
+    "Copernicus": 2118.9,
+    "suspeita": false
+   },
+   {
+    "nome": "Lost Arrow Spire",
+    "lat": 37.756483,
+    "lon": -119.595205,
+    "ele": 2042.0,
+    "Terrarium": 2084.5,
+    "Mapterhorn": 2081.5,
+    "Copernicus": 2057.1,
+    "suspeita": false
+   },
+   {
+    "nome": "Arrowhead Spire",
+    "lat": 37.757458,
+    "lon": -119.588306,
+    "ele": 1944.0,
+    "Terrarium": 1977.0,
+    "Mapterhorn": 1968.1,
+    "Copernicus": 1948.9,
+    "suspeita": false
+   },
+   {
+    "nome": "North Dome",
+    "lat": 37.756869,
+    "lon": -119.559885,
+    "ele": 2299.0,
+    "Terrarium": 2299.3,
+    "Mapterhorn": 2296.8,
+    "Copernicus": 2265.5,
+    "suspeita": false
+   },
+   {
+    "nome": "Union Point",
+    "lat": 37.734845,
+    "lon": -119.587705,
+    "ele": 1930.0,
+    "Terrarium": 1930.1,
+    "Mapterhorn": 1929.5,
+    "Copernicus": 1932.1,
+    "suspeita": false
+   },
+   {
+    "nome": "Moran Point",
+    "lat": 37.735439,
+    "lon": -119.584368,
+    "ele": 1915.0,
+    "Terrarium": 1931.8,
+    "Mapterhorn": 1935.6,
+    "Copernicus": 1951.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Washington Column",
+    "lat": 37.748526,
+    "lon": -119.560046,
+    "ele": 1813.0,
+    "Terrarium": 1807.5,
+    "Mapterhorn": 1805.3,
+    "Copernicus": 1774.8,
+    "suspeita": false
+   },
+   {
+    "nome": "Sentinel Rock",
+    "lat": 37.728859,
+    "lon": -119.594459,
+    "ele": 2134.0,
+    "Terrarium": 2134.5,
+    "Mapterhorn": 2138.6,
+    "Copernicus": 2105.5,
+    "suspeita": false
+   },
+   {
+    "nome": "Sentinel Dome",
+    "lat": 37.722982,
+    "lon": -119.584331,
+    "ele": 2475.0,
+    "Terrarium": 2478.1,
+    "Mapterhorn": 2475.4,
+    "Copernicus": 2473.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Grizzly Peak",
+    "lat": 37.730004,
+    "lon": -119.550642,
+    "ele": 1846.0,
+    "Terrarium": 1887.9,
+    "Mapterhorn": 1886.1,
+    "Copernicus": 1862.4,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 37.71635,
+    "lon": -119.552794,
+    "ele": 2132.0,
+    "Terrarium": 2133.6,
+    "Mapterhorn": 2134.5,
+    "Copernicus": 2129.1,
+    "suspeita": false
+   },
+   {
+    "nome": "Taft Point",
+    "lat": 37.713112,
+    "lon": -119.604603,
+    "ele": 2286.0,
+    "Terrarium": 2294.8,
+    "Mapterhorn": 2285.0,
+    "Copernicus": 2279.6,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 5.5,
+   "Mapterhorn": 4.6,
+   "Copernicus": 11.1
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": 3.1,
+   "Mapterhorn": 2.5,
+   "Copernicus": -1.8
+  }
+ },
+ "Monte Fuji": {
+  "lat": 35.3606,
+  "lon": 138.7274,
+  "lado_km": 6.0,
+  "obs": "vulcão; Japão tem fonte nacional",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.4,
+  "Terrarium": {
+   "min": 1567.8,
+   "max": 3758.7,
+   "rugosidade_m": 2.54,
+   "declive_p50": 26.9,
+   "declive_p95": 38.6,
+   "declive_max": 67.4,
+   "pct_acima_45": 1.0,
+   "rugosidade_terreno_suave_m": 12.49
+  },
+  "Mapterhorn": {
+   "min": 1559.3,
+   "max": 3770.0,
+   "rugosidade_m": 2.71,
+   "declive_p50": 27.8,
+   "declive_p95": 38.0,
+   "declive_max": 72.0,
+   "pct_acima_45": 1.19,
+   "rugosidade_terreno_suave_m": 14.93
+  },
+  "Copernicus": {
+   "min": 1573.7,
+   "max": 3767.5,
+   "rugosidade_m": 2.12,
+   "declive_p50": 27.4,
+   "declive_p95": 36.7,
+   "declive_max": 60.4,
+   "pct_acima_45": 0.63,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 13.7
+  },
+  "terreno_suave_pct": 0.2,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -0.83,
+   "mediana": -0.76,
+   "rmse": 6.11,
+   "p95_abs": 12.19
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 5.91,
+   "rmse_sem_deslocar": 6.07
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -3.24,
+   "mediana": -0.79,
+   "rmse": 6.22,
+   "p95_abs": 14.85
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 5.03,
+   "rmse_sem_deslocar": 5.24
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 2.4,
+   "mediana": 1.87,
+   "rmse": 7.79,
+   "p95_abs": 15.5
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 7.41,
+   "rmse_sem_deslocar": 7.41
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 40,
+   "rmse": 5.28,
+   "curva": {
+    "0": 6.05,
+    "5": 6.02,
+    "10": 5.9,
+    "15": 5.75,
+    "20": 5.59,
+    "25": 5.45,
+    "30": 5.34,
+    "40": 5.28,
+    "50": 5.46,
+    "60": 5.87,
+    "80": 7.22
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 0,
+   "rmse": 5.31,
+   "curva": {
+    "0": 5.31,
+    "5": 5.32,
+    "10": 5.35,
+    "15": 5.43,
+    "20": 5.55,
+    "25": 5.72,
+    "30": 5.94,
+    "40": 6.5,
+    "50": 7.19,
+    "60": 7.97,
+    "80": 9.74
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 50,
+   "rmse": 6.07,
+   "curva": {
+    "0": 7.41,
+    "5": 7.35,
+    "10": 7.16,
+    "15": 6.94,
+    "20": 6.71,
+    "25": 6.5,
+    "30": 6.32,
+    "40": 6.09,
+    "50": 6.07,
+    "60": 6.27,
+    "80": 7.22
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "富士山",
+    "lat": 35.362837,
+    "lon": 138.73077,
+    "ele": 3776.0,
+    "Terrarium": 3556.2,
+    "Mapterhorn": 3546.1,
+    "Copernicus": 3548.0,
+    "suspeita": true
+   },
+   {
+    "nome": "剣ヶ峰",
+    "lat": 35.36068,
+    "lon": 138.727353,
+    "ele": 3776.0,
+    "Terrarium": 3758.7,
+    "Mapterhorn": 3770.0,
+    "Copernicus": 3767.5,
+    "suspeita": false
+   },
+   {
+    "nome": "白山岳",
+    "lat": 35.366568,
+    "lon": 138.729542,
+    "ele": 3756.0,
+    "Terrarium": 3741.7,
+    "Mapterhorn": 3753.5,
+    "Copernicus": 3749.6,
+    "suspeita": false
+   },
+   {
+    "nome": "伊豆岳",
+    "lat": 35.362754,
+    "lon": 138.733243,
+    "ele": 3749.0,
+    "Terrarium": 3712.9,
+    "Mapterhorn": 3737.9,
+    "Copernicus": 3721.9,
+    "suspeita": false
+   },
+   {
+    "nome": "成就岳",
+    "lat": 35.364272,
+    "lon": 138.733512,
+    "ele": 3734.0,
+    "Terrarium": 3717.7,
+    "Mapterhorn": 3730.9,
+    "Copernicus": 3727.1,
+    "suspeita": false
+   },
+   {
+    "nome": "三島岳",
+    "lat": 35.359468,
+    "lon": 138.730212,
+    "ele": 3734.0,
+    "Terrarium": 3719.8,
+    "Mapterhorn": 3730.4,
+    "Copernicus": 3726.8,
+    "suspeita": false
+   },
+   {
+    "nome": "朝日岳",
+    "lat": 35.360693,
+    "lon": 138.733072,
+    "ele": 3733.0,
+    "Terrarium": 3728.3,
+    "Mapterhorn": 3731.1,
+    "Copernicus": 3728.6,
+    "suspeita": false
+   },
+   {
+    "nome": "久須志岳",
+    "lat": 35.365785,
+    "lon": 138.732278,
+    "ele": 3725.0,
+    "Terrarium": 3714.0,
+    "Mapterhorn": 3724.3,
+    "Copernicus": 3722.2,
+    "suspeita": false
+   },
+   {
+    "nome": "浅間岳",
+    "lat": 35.360063,
+    "lon": 138.731548,
+    "ele": 3722.0,
+    "Terrarium": 3719.8,
+    "Mapterhorn": 3721.5,
+    "Copernicus": 3719.8,
+    "suspeita": false
+   },
+   {
+    "nome": "駒ヶ岳",
+    "lat": 35.359464,
+    "lon": 138.73143,
+    "ele": 3718.0,
+    "Terrarium": 3718.4,
+    "Mapterhorn": 3716.4,
+    "Copernicus": 3715.1,
+    "suspeita": false
+   },
+   {
+    "nome": "宝永山",
+    "lat": 35.342938,
+    "lon": 138.752078,
+    "ele": 2693.0,
+    "Terrarium": 2671.8,
+    "Mapterhorn": 2686.7,
+    "Copernicus": 2684.5,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 14.2,
+   "Mapterhorn": 2.8,
+   "Copernicus": 6.7
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -14.2,
+   "Mapterhorn": -2.8,
+   "Copernicus": -6.7
+  }
+ },
+ "Geiranger (Noruega)": {
+  "lat": 62.1,
+  "lon": 7.1,
+  "lado_km": 6.0,
+  "obs": "fiorde: paredão direto no mar",
+  "terra_pct": 79.6,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.58,
+  "Terrarium": {
+   "min": -0.1,
+   "max": 1542.8,
+   "rugosidade_m": 5.19,
+   "declive_p50": 28.9,
+   "declive_p95": 61.2,
+   "declive_max": 82.9,
+   "pct_acima_45": 17.73,
+   "rugosidade_terreno_suave_m": 5.66
+  },
+  "Mapterhorn": {
+   "min": -0.2,
+   "max": 1543.4,
+   "rugosidade_m": 7.46,
+   "declive_p50": 29.0,
+   "declive_p95": 61.9,
+   "declive_max": 85.8,
+   "pct_acima_45": 17.02,
+   "rugosidade_terreno_suave_m": 6.9
+  },
+  "Copernicus": {
+   "min": -0.3,
+   "max": 1533.5,
+   "rugosidade_m": 5.31,
+   "declive_p50": 29.1,
+   "declive_p95": 61.4,
+   "declive_max": 83.9,
+   "pct_acima_45": 17.38,
+   "picos_isolados_nativos": 78,
+   "rugosidade_terreno_suave_m": 6.25
+  },
+  "terreno_suave_pct": 1.3,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -1.96,
+   "mediana": -1.19,
+   "rmse": 6.44,
+   "p95_abs": 12.74
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 6.14,
+   "rmse_sem_deslocar": 6.14
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -2.2,
+   "mediana": -0.74,
+   "rmse": 5.96,
+   "p95_abs": 11.78
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 5.56,
+   "rmse_sem_deslocar": 5.56
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.23,
+   "mediana": 0.25,
+   "rmse": 6.65,
+   "p95_abs": 11.37
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 6.67,
+   "rmse_sem_deslocar": 6.67
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 10,
+   "rmse": 6.0,
+   "curva": {
+    "0": 6.13,
+    "5": 6.08,
+    "10": 6.0,
+    "15": 6.05,
+    "20": 6.29,
+    "25": 6.74,
+    "30": 7.37,
+    "40": 9.0,
+    "50": 10.92,
+    "60": 12.97,
+    "80": 17.26
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 0,
+   "rmse": 5.54,
+   "curva": {
+    "0": 5.54,
+    "5": 5.62,
+    "10": 5.97,
+    "15": 6.53,
+    "20": 7.25,
+    "25": 8.06,
+    "30": 8.94,
+    "40": 10.82,
+    "50": 12.79,
+    "60": 14.8,
+    "80": 18.92
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 20,
+   "rmse": 4.98,
+   "curva": {
+    "0": 6.65,
+    "5": 6.26,
+    "10": 5.46,
+    "15": 5.0,
+    "20": 4.98,
+    "25": 5.38,
+    "30": 6.06,
+    "40": 7.91,
+    "50": 10.03,
+    "60": 12.24,
+    "80": 16.72
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Robbeheia",
+    "lat": 62.12267,
+    "lon": 7.04899,
+    "ele": 1402.0,
+    "Terrarium": 1400.7,
+    "Mapterhorn": 1399.2,
+    "Copernicus": 1398.0,
+    "suspeita": false
+   },
+   {
+    "nome": "Teinnosa",
+    "lat": 62.125028,
+    "lon": 7.086895,
+    "ele": 1436.0,
+    "Terrarium": 1430.8,
+    "Mapterhorn": 1433.4,
+    "Copernicus": 1427.8,
+    "suspeita": false
+   },
+   {
+    "nome": "Ytstehornet",
+    "lat": 62.105705,
+    "lon": 7.066253,
+    "ele": 1153.0,
+    "Terrarium": 1149.4,
+    "Mapterhorn": 1153.4,
+    "Copernicus": 1150.9,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 3.6,
+   "Mapterhorn": 2.6,
+   "Copernicus": 4.0
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -3.6,
+   "Mapterhorn": -2.6,
+   "Copernicus": -4.0
+  }
+ },
+ "Kilimanjaro": {
+  "lat": -3.0674,
+  "lon": 37.3556,
+  "lado_km": 6.0,
+  "obs": "cratera do Kibo",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.46,
+  "Terrarium": {
+   "min": 3968.8,
+   "max": 5886.3,
+   "rugosidade_m": 3.47,
+   "declive_p50": 26.9,
+   "declive_p95": 46.5,
+   "declive_max": 78.5,
+   "pct_acima_45": 5.94,
+   "rugosidade_terreno_suave_m": 4.62
+  },
+  "Mapterhorn": {
+   "min": 3967.8,
+   "max": 5884.1,
+   "rugosidade_m": 2.21,
+   "declive_p50": 27.7,
+   "declive_p95": 44.8,
+   "declive_max": 69.4,
+   "pct_acima_45": 4.87,
+   "rugosidade_terreno_suave_m": 4.51
+  },
+  "Copernicus": {
+   "min": 3967.4,
+   "max": 5886.6,
+   "rugosidade_m": 2.57,
+   "declive_p50": 27.9,
+   "declive_p95": 45.2,
+   "declive_max": 73.4,
+   "pct_acima_45": 5.12,
+   "picos_isolados_nativos": 1,
+   "rugosidade_terreno_suave_m": 4.8
+  },
+  "terreno_suave_pct": 4.3,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 0.92,
+   "mediana": 1.43,
+   "rmse": 9.57,
+   "p95_abs": 16.77
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 9.09,
+   "rmse_sem_deslocar": 9.6
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.02,
+   "mediana": 0.04,
+   "rmse": 0.9,
+   "p95_abs": 1.83
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.9,
+   "rmse_sem_deslocar": 0.9
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.94,
+   "mediana": 1.42,
+   "rmse": 9.44,
+   "p95_abs": 16.48
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 8.96,
+   "rmse_sem_deslocar": 9.47
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 9.32,
+   "curva": {
+    "0": 9.53,
+    "5": 9.51,
+    "10": 9.45,
+    "15": 9.39,
+    "20": 9.34,
+    "25": 9.32,
+    "30": 9.33,
+    "40": 9.5,
+    "50": 9.85,
+    "60": 10.39,
+    "80": 11.93
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.13,
+   "curva": {
+    "0": 0.9,
+    "5": 0.79,
+    "10": 0.45,
+    "15": 0.13,
+    "20": 0.56,
+    "25": 1.14,
+    "30": 1.76,
+    "40": 3.07,
+    "50": 4.4,
+    "60": 5.75,
+    "80": 8.46
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 20,
+   "rmse": 9.32,
+   "curva": {
+    "0": 9.39,
+    "5": 9.38,
+    "10": 9.36,
+    "15": 9.33,
+    "20": 9.32,
+    "25": 9.33,
+    "30": 9.37,
+    "40": 9.57,
+    "50": 9.95,
+    "60": 10.5,
+    "80": 12.05
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Kibo",
+    "lat": -3.064624,
+    "lon": 37.35858,
+    "ele": 5895.0,
+    "Terrarium": 5735.9,
+    "Mapterhorn": 5752.1,
+    "Copernicus": 5755.5,
+    "suspeita": false
+   },
+   {
+    "nome": "Uhuru Peak",
+    "lat": -3.076409,
+    "lon": 37.353998,
+    "ele": 5895.0,
+    "Terrarium": 5882.3,
+    "Mapterhorn": 5884.1,
+    "Copernicus": 5886.6,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 85.9,
+   "Mapterhorn": 76.9,
+   "Copernicus": 73.9
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -85.9,
+   "Mapterhorn": -76.9,
+   "Copernicus": -73.9
+  }
+ },
+ "Mauna Kea (Havaí)": {
+  "lat": 19.8207,
+  "lon": -155.4681,
+  "lado_km": 6.0,
+  "obs": "cume vulcânico, observatórios",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.25,
+  "Terrarium": {
+   "min": 3517.9,
+   "max": 4200.0,
+   "rugosidade_m": 1.36,
+   "declive_p50": 9.1,
+   "declive_p95": 24.1,
+   "declive_max": 44.6,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 2.54
+  },
+  "Mapterhorn": {
+   "min": 3521.6,
+   "max": 4202.7,
+   "rugosidade_m": 1.45,
+   "declive_p50": 9.5,
+   "declive_p95": 25.2,
+   "declive_max": 45.9,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 2.66
+  },
+  "Copernicus": {
+   "min": 3522.9,
+   "max": 4204.1,
+   "rugosidade_m": 1.24,
+   "declive_p50": 9.2,
+   "declive_p95": 24.5,
+   "declive_max": 42.5,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 2.5
+  },
+  "terreno_suave_pct": 18.5,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 0.51,
+   "mediana": 0.53,
+   "rmse": 5.16,
+   "p95_abs": 10.16
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": -10.0,
+   "sul_m": 15.0,
+   "rmse_alinhado": 4.5,
+   "rmse_sem_deslocar": 5.14
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": 0.38,
+   "mediana": 0.41,
+   "rmse": 0.93,
+   "p95_abs": 1.87
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.75,
+   "rmse_sem_deslocar": 0.85
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.12,
+   "mediana": 0.13,
+   "rmse": 5.21,
+   "p95_abs": 10.22
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": -10.0,
+   "sul_m": 10.0,
+   "rmse_alinhado": 4.63,
+   "rmse_sem_deslocar": 5.22
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 30,
+   "rmse": 5.03,
+   "curva": {
+    "0": 5.14,
+    "5": 5.13,
+    "10": 5.11,
+    "15": 5.08,
+    "20": 5.05,
+    "25": 5.03,
+    "30": 5.03,
+    "40": 5.09,
+    "50": 5.25,
+    "60": 5.51,
+    "80": 6.26
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 0,
+   "rmse": 0.85,
+   "curva": {
+    "0": 0.85,
+    "5": 0.87,
+    "10": 0.94,
+    "15": 1.08,
+    "20": 1.27,
+    "25": 1.51,
+    "30": 1.77,
+    "40": 2.38,
+    "50": 3.03,
+    "60": 3.72,
+    "80": 5.15
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 30,
+   "rmse": 5.01,
+   "curva": {
+    "0": 5.21,
+    "5": 5.2,
+    "10": 5.15,
+    "15": 5.1,
+    "20": 5.06,
+    "25": 5.02,
+    "30": 5.01,
+    "40": 5.05,
+    "50": 5.2,
+    "60": 5.44,
+    "80": 6.2
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Puʻupōhaku",
+    "lat": 19.824264,
+    "lon": -155.491846,
+    "ele": 4019.0,
+    "Terrarium": 4017.4,
+    "Mapterhorn": 4019.7,
+    "Copernicus": 4017.3,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻukea",
+    "lat": 19.825082,
+    "lon": -155.468806,
+    "ele": 4173.0,
+    "Terrarium": 4174.5,
+    "Mapterhorn": 4183.3,
+    "Copernicus": 4186.3,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻuhauʻoki",
+    "lat": 19.826041,
+    "lon": -155.472234,
+    "ele": 4160.0,
+    "Terrarium": 4160.0,
+    "Mapterhorn": 4163.3,
+    "Copernicus": 4162.7,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻumāhoe",
+    "lat": 19.835881,
+    "lon": -155.46069,
+    "ele": 4004.0,
+    "Terrarium": 4003.7,
+    "Mapterhorn": 4013.2,
+    "Copernicus": 4009.6,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻupoepoe",
+    "lat": 19.834478,
+    "lon": -155.445305,
+    "ele": 3855.0,
+    "Terrarium": 3856.2,
+    "Mapterhorn": 3864.7,
+    "Copernicus": 3863.3,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻuala",
+    "lat": 19.842718,
+    "lon": -155.443904,
+    "ele": 3844.0,
+    "Terrarium": 3845.2,
+    "Mapterhorn": 3842.0,
+    "Copernicus": 3839.8,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻupoliʻahu",
+    "lat": 19.820934,
+    "lon": -155.481171,
+    "ele": 4155.0,
+    "Terrarium": 4149.9,
+    "Mapterhorn": 4155.4,
+    "Copernicus": 4151.3,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻuwaiau",
+    "lat": 19.809048,
+    "lon": -155.478178,
+    "ele": 4014.0,
+    "Terrarium": 4014.3,
+    "Mapterhorn": 4012.3,
+    "Copernicus": 4010.2,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 19.823285,
+    "lon": -155.478462,
+    "ele": 4070.0,
+    "Terrarium": 4079.2,
+    "Mapterhorn": 4083.8,
+    "Copernicus": 4082.9,
+    "suspeita": false
+   },
+   {
+    "nome": "Mauna Kea",
+    "lat": 19.820666,
+    "lon": -155.468071,
+    "ele": 4205.0,
+    "Terrarium": 4198.6,
+    "Mapterhorn": 4202.7,
+    "Copernicus": 4202.5,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻuhaukea",
+    "lat": 19.813863,
+    "lon": -155.472325,
+    "ele": 4098.0,
+    "Terrarium": 4088.9,
+    "Mapterhorn": 4092.2,
+    "Copernicus": 4092.1,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻulīlīnoe",
+    "lat": 19.809881,
+    "lon": -155.458978,
+    "ele": 3959.0,
+    "Terrarium": 3954.3,
+    "Mapterhorn": 3958.7,
+    "Copernicus": 3956.0,
+    "suspeita": false
+   },
+   {
+    "nome": "Keanakāko‘i",
+    "lat": 19.804168,
+    "lon": -155.471113,
+    "ele": 3836.0,
+    "Terrarium": 3846.1,
+    "Mapterhorn": 3844.2,
+    "Copernicus": 3843.4,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 19.81622,
+    "lon": -155.471199,
+    "ele": 4020.0,
+    "Terrarium": 4040.0,
+    "Mapterhorn": 4061.0,
+    "Copernicus": 4060.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Puʻukoʻokoʻolau",
+    "lat": 19.798712,
+    "lon": -155.475581,
+    "ele": 3806.0,
+    "Terrarium": 3811.2,
+    "Mapterhorn": 3820.7,
+    "Copernicus": 3819.7,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 19.798878,
+    "lon": -155.455443,
+    "ele": 3784.0,
+    "Terrarium": 3785.0,
+    "Mapterhorn": 3788.3,
+    "Copernicus": 3786.0,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 3.1,
+   "Mapterhorn": 5.1,
+   "Copernicus": 4.9
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": 0.7,
+   "Mapterhorn": 3.8,
+   "Copernicus": 2.3
+  }
+ },
+ "Table Mountain (Cidade do Cabo)": {
+  "lat": -33.9628,
+  "lon": 18.4098,
+  "lado_km": 6.0,
+  "obs": "mesa com paredão e cidade ao pé",
+  "terra_pct": 97.9,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.92,
+  "Terrarium": {
+   "min": 4.0,
+   "max": 1083.6,
+   "rugosidade_m": 4.49,
+   "declive_p50": 17.5,
+   "declive_p95": 51.7,
+   "declive_max": 81.0,
+   "pct_acima_45": 8.46,
+   "rugosidade_terreno_suave_m": 3.36
+  },
+  "Mapterhorn": {
+   "min": 1.1,
+   "max": 1080.7,
+   "rugosidade_m": 2.73,
+   "declive_p50": 18.1,
+   "declive_p95": 49.1,
+   "declive_max": 69.3,
+   "pct_acima_45": 7.97,
+   "rugosidade_terreno_suave_m": 3.69
+  },
+  "Copernicus": {
+   "min": 0.8,
+   "max": 1082.2,
+   "rugosidade_m": 3.06,
+   "declive_p50": 18.4,
+   "declive_p95": 49.6,
+   "declive_max": 70.8,
+   "pct_acima_45": 8.31,
+   "picos_isolados_nativos": 1,
+   "rugosidade_terreno_suave_m": 3.92
+  },
+  "terreno_suave_pct": 10.2,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 3.46,
+   "mediana": 1.94,
+   "rmse": 14.48,
+   "p95_abs": 27.33
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 10.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 13.22,
+   "rmse_sem_deslocar": 14.04
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.01,
+   "mediana": 0.0,
+   "rmse": 0.88,
+   "p95_abs": 1.86
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.88,
+   "rmse_sem_deslocar": 0.88
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 3.47,
+   "mediana": 1.9,
+   "rmse": 14.36,
+   "p95_abs": 27.22
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 10.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 13.09,
+   "rmse_sem_deslocar": 13.92
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 13.83,
+   "curva": {
+    "0": 14.06,
+    "5": 14.04,
+    "10": 13.98,
+    "15": 13.92,
+    "20": 13.86,
+    "25": 13.83,
+    "30": 13.84,
+    "40": 14.02,
+    "50": 14.46,
+    "60": 15.12,
+    "80": 17.06
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.23,
+   "curva": {
+    "0": 0.88,
+    "5": 0.75,
+    "10": 0.37,
+    "15": 0.23,
+    "20": 0.82,
+    "25": 1.52,
+    "30": 2.28,
+    "40": 3.91,
+    "50": 5.62,
+    "60": 7.38,
+    "80": 10.94
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 25,
+   "rmse": 13.83,
+   "curva": {
+    "0": 13.94,
+    "5": 13.93,
+    "10": 13.89,
+    "15": 13.86,
+    "20": 13.83,
+    "25": 13.83,
+    "30": 13.87,
+    "40": 14.1,
+    "50": 14.56,
+    "60": 15.24,
+    "80": 17.18
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Fountain Peak",
+    "lat": -33.961942,
+    "lon": 18.406633,
+    "ele": 1051.0,
+    "Terrarium": 1052.0,
+    "Mapterhorn": 1066.1,
+    "Copernicus": 1066.0,
+    "suspeita": false
+   },
+   {
+    "nome": "Devil's Peak",
+    "lat": -33.954609,
+    "lon": 18.440391,
+    "ele": 1001.0,
+    "Terrarium": 995.7,
+    "Mapterhorn": 972.4,
+    "Copernicus": 976.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Die Saal",
+    "lat": -33.958481,
+    "lon": 18.433803,
+    "ele": 690.0,
+    "Terrarium": 712.4,
+    "Mapterhorn": 709.7,
+    "Copernicus": 709.9,
+    "suspeita": false
+   },
+   {
+    "nome": "Minor Peak",
+    "lat": -33.952331,
+    "lon": 18.4406,
+    "ele": 856.0,
+    "Terrarium": 818.1,
+    "Mapterhorn": 818.0,
+    "Copernicus": 819.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Blinkwater Peak",
+    "lat": -33.967232,
+    "lon": 18.403135,
+    "ele": 989.0,
+    "Terrarium": 991.2,
+    "Mapterhorn": 976.5,
+    "Copernicus": 979.8,
+    "suspeita": false
+   },
+   {
+    "nome": "Waaikoppie",
+    "lat": -33.971352,
+    "lon": 18.417453,
+    "ele": 933.0,
+    "Terrarium": 893.1,
+    "Mapterhorn": 897.9,
+    "Copernicus": 899.0,
+    "suspeita": false
+   },
+   {
+    "nome": "Junction Peak",
+    "lat": -33.973834,
+    "lon": 18.415881,
+    "ele": 919.0,
+    "Terrarium": 904.9,
+    "Mapterhorn": 907.8,
+    "Copernicus": 910.0,
+    "suspeita": false
+   },
+   {
+    "nome": "St. Michael Peak",
+    "lat": -33.971032,
+    "lon": 18.411616,
+    "ele": 917.0,
+    "Terrarium": 907.6,
+    "Mapterhorn": 911.2,
+    "Copernicus": 914.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Reserve Peak",
+    "lat": -33.982131,
+    "lon": 18.410516,
+    "ele": 844.0,
+    "Terrarium": 820.4,
+    "Mapterhorn": 826.1,
+    "Copernicus": 831.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Cleft Peak",
+    "lat": -33.980009,
+    "lon": 18.412684,
+    "ele": 833.0,
+    "Terrarium": 826.8,
+    "Mapterhorn": 825.6,
+    "Copernicus": 827.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Table Mountain (Maclear's beacon)",
+    "lat": -33.966832,
+    "lon": 18.425553,
+    "ele": 1086.0,
+    "Terrarium": 1082.7,
+    "Mapterhorn": 1080.7,
+    "Copernicus": 1082.2,
+    "suspeita": false
+   },
+   {
+    "nome": "Fernwood Peak",
+    "lat": -33.972869,
+    "lon": 18.427125,
+    "ele": 1003.0,
+    "Terrarium": 1010.8,
+    "Mapterhorn": 955.6,
+    "Copernicus": 958.4,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 8.6,
+   "Mapterhorn": 16.5,
+   "Copernicus": 13.9
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -5.8,
+   "Mapterhorn": -11.9,
+   "Copernicus": -9.1
+  }
+ },
+ "La Paz": {
+  "lat": -16.5,
+  "lon": -68.15,
+  "lado_km": 5.0,
+  "obs": "cidade em cânion; o jogo cita degrau de 38 m entre tiles",
+  "terra_pct": 97.6,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.95,
+  "Terrarium": {
+   "min": 3504.8,
+   "max": 4158.0,
+   "rugosidade_m": 1.89,
+   "declive_p50": 9.0,
+   "declive_p95": 28.2,
+   "declive_max": 73.8,
+   "pct_acima_45": 0.21,
+   "rugosidade_terreno_suave_m": 2.02
+  },
+  "Mapterhorn": {
+   "min": 3486.6,
+   "max": 4147.5,
+   "rugosidade_m": 1.55,
+   "declive_p50": 9.0,
+   "declive_p95": 27.5,
+   "declive_max": 44.4,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.84
+  },
+  "Copernicus": {
+   "min": 3484.1,
+   "max": 4148.0,
+   "rugosidade_m": 1.85,
+   "declive_p50": 9.4,
+   "declive_p95": 28.4,
+   "declive_max": 48.0,
+   "pct_acima_45": 0.01,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 2.08
+  },
+  "terreno_suave_pct": 38.0,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 13.73,
+   "mediana": 13.33,
+   "rmse": 14.37,
+   "p95_abs": 20.79
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 4.06,
+   "rmse_sem_deslocar": 4.23
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.0,
+   "mediana": 0.01,
+   "rmse": 0.67,
+   "p95_abs": 1.41
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.68,
+   "rmse_sem_deslocar": 0.68
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 13.73,
+   "mediana": 13.34,
+   "rmse": 14.32,
+   "p95_abs": 20.51
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 5.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 3.86,
+   "rmse_sem_deslocar": 4.03
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 3.95,
+   "curva": {
+    "0": 4.26,
+    "5": 4.23,
+    "10": 4.15,
+    "15": 4.06,
+    "20": 3.98,
+    "25": 3.95,
+    "30": 3.95,
+    "40": 4.11,
+    "50": 4.45,
+    "60": 4.92,
+    "80": 6.07
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.12,
+   "curva": {
+    "0": 0.67,
+    "5": 0.59,
+    "10": 0.33,
+    "15": 0.12,
+    "20": 0.43,
+    "25": 0.83,
+    "30": 1.26,
+    "40": 2.13,
+    "50": 2.99,
+    "60": 3.84,
+    "80": 5.45
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 25,
+   "rmse": 3.94,
+   "curva": {
+    "0": 4.07,
+    "5": 4.05,
+    "10": 4.02,
+    "15": 3.97,
+    "20": 3.94,
+    "25": 3.94,
+    "30": 3.98,
+    "40": 4.18,
+    "50": 4.53,
+    "60": 5.01,
+    "80": 6.15
+   }
+  },
+  "cumes_osm": []
+ },
+ "Gizé (pirâmides)": {
+  "lat": 29.9773,
+  "lon": 31.1325,
+  "lado_km": 3.0,
+  "obs": "DEM_CUTS: pirâmides",
+  "terra_pct": 96.1,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.99,
+  "Terrarium": {
+   "min": 6.2,
+   "max": 123.5,
+   "rugosidade_m": 1.66,
+   "declive_p50": 5.1,
+   "declive_p95": 15.9,
+   "declive_max": 54.4,
+   "pct_acima_45": 0.05,
+   "rugosidade_terreno_suave_m": 2.79
+  },
+  "Mapterhorn": {
+   "min": 15.5,
+   "max": 105.0,
+   "rugosidade_m": 0.89,
+   "declive_p50": 3.3,
+   "declive_p95": 11.8,
+   "declive_max": 26.5,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.72
+  },
+  "Copernicus": {
+   "min": 14.6,
+   "max": 105.1,
+   "rugosidade_m": 1.11,
+   "declive_p50": 3.8,
+   "declive_p95": 13.0,
+   "declive_max": 30.8,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 1.94
+  },
+  "terreno_suave_pct": 84.4,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -1.47,
+   "mediana": -1.72,
+   "rmse": 4.39,
+   "p95_abs": 8.48
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 4.09,
+   "rmse_sem_deslocar": 4.16
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.0,
+   "mediana": 0.02,
+   "rmse": 0.43,
+   "p95_abs": 0.91
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.43,
+   "rmse_sem_deslocar": 0.43
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -1.47,
+   "mediana": -1.75,
+   "rmse": 4.32,
+   "p95_abs": 8.27
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 4.02,
+   "rmse_sem_deslocar": 4.09
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 4.02,
+   "curva": {
+    "0": 4.14,
+    "5": 4.12,
+    "10": 4.09,
+    "15": 4.05,
+    "20": 4.03,
+    "25": 4.02,
+    "30": 4.03,
+    "40": 4.07,
+    "50": 4.16,
+    "60": 4.28,
+    "80": 4.58
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.12,
+   "curva": {
+    "0": 0.43,
+    "5": 0.37,
+    "10": 0.19,
+    "15": 0.12,
+    "20": 0.31,
+    "25": 0.53,
+    "30": 0.76,
+    "40": 1.18,
+    "50": 1.56,
+    "60": 1.92,
+    "80": 2.55
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 20,
+   "rmse": 4.02,
+   "curva": {
+    "0": 4.07,
+    "5": 4.06,
+    "10": 4.05,
+    "15": 4.03,
+    "20": 4.02,
+    "25": 4.02,
+    "30": 4.04,
+    "40": 4.09,
+    "50": 4.18,
+    "60": 4.3,
+    "80": 4.6
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "(sem nome)",
+    "lat": 29.975917,
+    "lon": 31.122653,
+    "ele": 105.0,
+    "Terrarium": 104.0,
+    "Mapterhorn": 105.0,
+    "Copernicus": 105.0,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.969648,
+    "lon": 31.119359,
+    "ele": 105.0,
+    "Terrarium": 107.9,
+    "Mapterhorn": 101.0,
+    "Copernicus": 101.5,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.976456,
+    "lon": 31.126354,
+    "ele": 95.0,
+    "Terrarium": 103.4,
+    "Mapterhorn": 98.2,
+    "Copernicus": 98.4,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.971484,
+    "lon": 31.122401,
+    "ele": 85.0,
+    "Terrarium": 89.5,
+    "Mapterhorn": 90.0,
+    "Copernicus": 90.8,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.981066,
+    "lon": 31.125941,
+    "ele": 75.0,
+    "Terrarium": 63.1,
+    "Mapterhorn": 68.6,
+    "Copernicus": 68.6,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.981846,
+    "lon": 31.129997,
+    "ele": 75.0,
+    "Terrarium": 77.0,
+    "Mapterhorn": 64.7,
+    "Copernicus": 65.0,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.982701,
+    "lon": 31.128742,
+    "ele": 75.0,
+    "Terrarium": 85.9,
+    "Mapterhorn": 63.4,
+    "Copernicus": 64.7,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.972088,
+    "lon": 31.136348,
+    "ele": 65.0,
+    "Terrarium": 30.6,
+    "Mapterhorn": 29.9,
+    "Copernicus": 29.7,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.971405,
+    "lon": 31.137882,
+    "ele": 65.0,
+    "Terrarium": 44.7,
+    "Mapterhorn": 53.3,
+    "Copernicus": 54.2,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.970903,
+    "lon": 31.137496,
+    "ele": 65.0,
+    "Terrarium": 42.2,
+    "Mapterhorn": 53.0,
+    "Copernicus": 53.8,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.967009,
+    "lon": 31.120459,
+    "ele": 105.0,
+    "Terrarium": 105.0,
+    "Mapterhorn": 101.0,
+    "Copernicus": 101.3,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.968003,
+    "lon": 31.124997,
+    "ele": 95.0,
+    "Terrarium": 98.6,
+    "Mapterhorn": 96.0,
+    "Copernicus": 97.1,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.966186,
+    "lon": 31.127524,
+    "ele": 85.0,
+    "Terrarium": 87.0,
+    "Mapterhorn": 81.2,
+    "Copernicus": 81.3,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.964485,
+    "lon": 31.129026,
+    "ele": 85.0,
+    "Terrarium": 87.6,
+    "Mapterhorn": 82.0,
+    "Copernicus": 82.1,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.967701,
+    "lon": 31.130866,
+    "ele": 85.0,
+    "Terrarium": 85.9,
+    "Mapterhorn": 79.9,
+    "Copernicus": 80.7,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.96521,
+    "lon": 31.132888,
+    "ele": 80.0,
+    "Terrarium": 83.7,
+    "Mapterhorn": 74.9,
+    "Copernicus": 75.8,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.967734,
+    "lon": 31.134514,
+    "ele": 75.0,
+    "Terrarium": 74.9,
+    "Mapterhorn": 77.0,
+    "Copernicus": 77.4,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.969003,
+    "lon": 31.132341,
+    "ele": 65.0,
+    "Terrarium": 66.8,
+    "Mapterhorn": 65.8,
+    "Copernicus": 65.8,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.968705,
+    "lon": 31.13844,
+    "ele": 65.0,
+    "Terrarium": 67.6,
+    "Mapterhorn": 53.3,
+    "Copernicus": 55.3,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.966665,
+    "lon": 31.13299,
+    "ele": 65.0,
+    "Terrarium": 78.6,
+    "Mapterhorn": 75.5,
+    "Copernicus": 75.7,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.966739,
+    "lon": 31.133666,
+    "ele": 65.0,
+    "Terrarium": 75.3,
+    "Mapterhorn": 74.5,
+    "Copernicus": 75.2,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.965266,
+    "lon": 31.136139,
+    "ele": 65.0,
+    "Terrarium": 55.9,
+    "Mapterhorn": 60.1,
+    "Copernicus": 60.7,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.966302,
+    "lon": 31.138065,
+    "ele": 65.0,
+    "Terrarium": 58.8,
+    "Mapterhorn": 60.4,
+    "Copernicus": 60.9,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.967762,
+    "lon": 31.138113,
+    "ele": 65.0,
+    "Terrarium": 55.0,
+    "Mapterhorn": 56.3,
+    "Copernicus": 58.2,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 29.965489,
+    "lon": 31.13784,
+    "ele": 55.0,
+    "Terrarium": 61.0,
+    "Mapterhorn": 61.5,
+    "Copernicus": 62.0,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 4.5,
+   "Mapterhorn": 5.1,
+   "Copernicus": 4.3
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": 2.0,
+   "Mapterhorn": -4.0,
+   "Copernicus": -3.7
+  }
+ },
+ "Taj Mahal": {
+  "lat": 27.1751,
+  "lon": 78.0421,
+  "lado_km": 2.4,
+  "obs": "DEM_CUTS",
+  "terra_pct": 86.2,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.56,
+  "Terrarium": {
+   "min": 142.1,
+   "max": 185.3,
+   "rugosidade_m": 1.11,
+   "declive_p50": 3.6,
+   "declive_p95": 9.4,
+   "declive_max": 25.4,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.94
+  },
+  "Mapterhorn": {
+   "min": 145.6,
+   "max": 176.9,
+   "rugosidade_m": 0.63,
+   "declive_p50": 2.3,
+   "declive_p95": 6.4,
+   "declive_max": 16.8,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.21
+  },
+  "Copernicus": {
+   "min": 145.6,
+   "max": 177.7,
+   "rugosidade_m": 0.86,
+   "declive_p50": 2.8,
+   "declive_p95": 7.8,
+   "declive_max": 25.5,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 1.44
+  },
+  "terreno_suave_pct": 86.2,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 1.67,
+   "mediana": 1.61,
+   "rmse": 3.23,
+   "p95_abs": 6.25
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 2.76,
+   "rmse_sem_deslocar": 2.79
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.01,
+   "mediana": -0.0,
+   "rmse": 0.38,
+   "p95_abs": 0.79
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.38,
+   "rmse_sem_deslocar": 0.38
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 1.68,
+   "mediana": 1.6,
+   "rmse": 3.17,
+   "p95_abs": 6.1
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": -5.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 2.68,
+   "rmse_sem_deslocar": 2.71
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 30,
+   "rmse": 2.63,
+   "curva": {
+    "0": 2.77,
+    "5": 2.75,
+    "10": 2.71,
+    "15": 2.68,
+    "20": 2.65,
+    "25": 2.64,
+    "30": 2.63,
+    "40": 2.65,
+    "50": 2.69,
+    "60": 2.74,
+    "80": 2.86
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.11,
+   "curva": {
+    "0": 0.38,
+    "5": 0.33,
+    "10": 0.18,
+    "15": 0.11,
+    "20": 0.24,
+    "25": 0.4,
+    "30": 0.55,
+    "40": 0.8,
+    "50": 1.01,
+    "60": 1.19,
+    "80": 1.46
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 25,
+   "rmse": 2.63,
+   "curva": {
+    "0": 2.69,
+    "5": 2.68,
+    "10": 2.67,
+    "15": 2.65,
+    "20": 2.64,
+    "25": 2.63,
+    "30": 2.64,
+    "40": 2.66,
+    "50": 2.7,
+    "60": 2.75,
+    "80": 2.86
+   }
+  },
+  "cumes_osm": []
+ },
+ "Coliseu (Roma)": {
+  "lat": 41.8903,
+  "lon": 12.4924,
+  "lado_km": 2.4,
+  "obs": "DEM_CUTS (só abaixa)",
+  "terra_pct": 94.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 1.19,
+  "Terrarium": {
+   "min": 8.4,
+   "max": 75.7,
+   "rugosidade_m": 0.62,
+   "declive_p50": 3.2,
+   "declive_p95": 8.4,
+   "declive_max": 33.4,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.52
+  },
+  "Mapterhorn": {
+   "min": 13.5,
+   "max": 57.0,
+   "rugosidade_m": 0.56,
+   "declive_p50": 2.3,
+   "declive_p95": 7.7,
+   "declive_max": 31.8,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.23
+  },
+  "Copernicus": {
+   "min": 6.2,
+   "max": 78.5,
+   "rugosidade_m": 1.99,
+   "declive_p50": 7.1,
+   "declive_p95": 17.7,
+   "declive_max": 35.5,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 3.46
+  },
+  "terreno_suave_pct": 84.9,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 2.8,
+   "mediana": 2.6,
+   "rmse": 5.81,
+   "p95_abs": 11.89
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 15.0,
+   "rmse_alinhado": 5.01,
+   "rmse_sem_deslocar": 5.09
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -4.72,
+   "mediana": -4.56,
+   "rmse": 9.1,
+   "p95_abs": 18.08
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": -20.0,
+   "rmse_alinhado": 7.71,
+   "rmse_sem_deslocar": 7.75
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 7.52,
+   "mediana": 7.26,
+   "rmse": 10.06,
+   "p95_abs": 17.76
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": -5.0,
+   "sul_m": 45.0,
+   "rmse_alinhado": 6.44,
+   "rmse_sem_deslocar": 6.67
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 3.16,
+   "curva": {
+    "0": 5.09,
+    "5": 5.03,
+    "10": 4.85,
+    "15": 4.63,
+    "20": 4.4,
+    "25": 4.17,
+    "30": 3.96,
+    "40": 3.6,
+    "50": 3.34,
+    "60": 3.19,
+    "80": 3.16
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 6.0,
+   "curva": {
+    "0": 7.78,
+    "5": 7.74,
+    "10": 7.61,
+    "15": 7.46,
+    "20": 7.3,
+    "25": 7.13,
+    "30": 6.97,
+    "40": 6.69,
+    "50": 6.45,
+    "60": 6.26,
+    "80": 6.0
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 80,
+   "rmse": 6.45,
+   "curva": {
+    "0": 6.68,
+    "5": 6.68,
+    "10": 6.66,
+    "15": 6.64,
+    "20": 6.62,
+    "25": 6.6,
+    "30": 6.57,
+    "40": 6.53,
+    "50": 6.49,
+    "60": 6.46,
+    "80": 6.45
+   }
+  },
+  "cumes_osm": []
+ },
+ "Ópera de Sydney": {
+  "lat": -33.8568,
+  "lon": 151.2153,
+  "lado_km": 2.4,
+  "obs": "DEM_CUTS (só abaixa), baía",
+  "terra_pct": 43.8,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 1.22,
+  "Terrarium": {
+   "min": -9.8,
+   "max": 115.4,
+   "rugosidade_m": 3.18,
+   "declive_p50": 8.8,
+   "declive_p95": 30.0,
+   "declive_max": 61.9,
+   "pct_acima_45": 0.82,
+   "rugosidade_terreno_suave_m": 5.68
+  },
+  "Mapterhorn": {
+   "min": -14.3,
+   "max": 44.7,
+   "rugosidade_m": 1.4,
+   "declive_p50": 4.6,
+   "declive_p95": 16.9,
+   "declive_max": 33.9,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 2.57
+  },
+  "Copernicus": {
+   "min": -5.5,
+   "max": 111.5,
+   "rugosidade_m": 2.16,
+   "declive_p50": 9.0,
+   "declive_p95": 23.2,
+   "declive_max": 41.5,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 4.05
+  },
+  "terreno_suave_pct": 25.4,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 4.13,
+   "mediana": 1.63,
+   "rmse": 12.2,
+   "p95_abs": 28.01
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 15.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 11.44,
+   "rmse_sem_deslocar": 11.71
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -9.79,
+   "mediana": -5.12,
+   "rmse": 17.08,
+   "p95_abs": 43.63
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 25.0,
+   "sul_m": 15.0,
+   "rmse_alinhado": 13.89,
+   "rmse_sem_deslocar": 14.17
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 13.92,
+   "mediana": 7.01,
+   "rmse": 22.31,
+   "p95_abs": 54.77
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": -25.0,
+   "sul_m": -55.0,
+   "rmse_alinhado": 17.17,
+   "rmse_sem_deslocar": 17.68
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 60,
+   "rmse": 10.41,
+   "curva": {
+    "0": 11.48,
+    "5": 11.45,
+    "10": 11.35,
+    "15": 11.23,
+    "20": 11.1,
+    "25": 10.97,
+    "30": 10.85,
+    "40": 10.64,
+    "50": 10.49,
+    "60": 10.41,
+    "80": 10.42
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 12.67,
+   "curva": {
+    "0": 14.0,
+    "5": 13.97,
+    "10": 13.9,
+    "15": 13.81,
+    "20": 13.71,
+    "25": 13.59,
+    "30": 13.47,
+    "40": 13.25,
+    "50": 13.05,
+    "60": 12.89,
+    "80": 12.67
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 50,
+   "rmse": 17.31,
+   "curva": {
+    "0": 17.43,
+    "5": 17.42,
+    "10": 17.4,
+    "15": 17.38,
+    "20": 17.36,
+    "25": 17.34,
+    "30": 17.33,
+    "40": 17.32,
+    "50": 17.31,
+    "60": 17.32,
+    "80": 17.37
+   }
+  },
+  "cumes_osm": []
+ },
+ "Vale da Morte": {
+  "lat": 36.23,
+  "lon": -116.77,
+  "lado_km": 6.0,
+  "obs": "DEPRESSOES: −86 m",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.34,
+  "Terrarium": {
+   "min": -90.0,
+   "max": 1352.9,
+   "rugosidade_m": 2.82,
+   "declive_p50": 10.6,
+   "declive_p95": 41.9,
+   "declive_max": 63.9,
+   "pct_acima_45": 1.93,
+   "rugosidade_terreno_suave_m": 1.39
+  },
+  "Mapterhorn": {
+   "min": -85.5,
+   "max": 1352.4,
+   "rugosidade_m": 2.62,
+   "declive_p50": 11.2,
+   "declive_p95": 41.5,
+   "declive_max": 61.2,
+   "pct_acima_45": 1.62,
+   "rugosidade_terreno_suave_m": 0.96
+  },
+  "Copernicus": {
+   "min": -86.2,
+   "max": 1353.7,
+   "rugosidade_m": 2.51,
+   "declive_p50": 10.2,
+   "declive_p95": 40.6,
+   "declive_max": 57.9,
+   "pct_acima_45": 1.25,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 0.88
+  },
+  "terreno_suave_pct": 45.6,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 1.02,
+   "mediana": 2.98,
+   "rmse": 7.08,
+   "p95_abs": 14.94
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 6.52,
+   "rmse_sem_deslocar": 7.02
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.28,
+   "mediana": 0.8,
+   "rmse": 6.66,
+   "p95_abs": 15.06
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 6.31,
+   "rmse_sem_deslocar": 6.67
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 1.3,
+   "mediana": 0.55,
+   "rmse": 2.65,
+   "p95_abs": 4.81
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 2.32,
+   "rmse_sem_deslocar": 2.32
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 20,
+   "rmse": 6.89,
+   "curva": {
+    "0": 7.01,
+    "5": 6.99,
+    "10": 6.94,
+    "15": 6.9,
+    "20": 6.89,
+    "25": 6.94,
+    "30": 7.04,
+    "40": 7.42,
+    "50": 8.03,
+    "60": 8.83,
+    "80": 10.82
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 20,
+   "rmse": 6.52,
+   "curva": {
+    "0": 6.66,
+    "5": 6.64,
+    "10": 6.58,
+    "15": 6.53,
+    "20": 6.52,
+    "25": 6.55,
+    "30": 6.65,
+    "40": 7.04,
+    "50": 7.68,
+    "60": 8.51,
+    "80": 10.57
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 0,
+   "rmse": 2.31,
+   "curva": {
+    "0": 2.31,
+    "5": 2.32,
+    "10": 2.39,
+    "15": 2.55,
+    "20": 2.8,
+    "25": 3.15,
+    "30": 3.56,
+    "40": 4.53,
+    "50": 5.63,
+    "60": 6.81,
+    "80": 9.35
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "(sem nome)",
+    "lat": 36.241258,
+    "lon": -116.742069,
+    "ele": 1245.0,
+    "Terrarium": 1262.8,
+    "Mapterhorn": 1261.7,
+    "Copernicus": 1258.5,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 36.228259,
+    "lon": -116.761928,
+    "ele": 239.0,
+    "Terrarium": 240.5,
+    "Mapterhorn": 240.4,
+    "Copernicus": 239.8,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 36.231405,
+    "lon": -116.739119,
+    "ele": 1163.0,
+    "Terrarium": 1162.9,
+    "Mapterhorn": 1161.7,
+    "Copernicus": 1156.3,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 36.222275,
+    "lon": -116.749327,
+    "ele": 810.0,
+    "Terrarium": 834.8,
+    "Mapterhorn": 833.8,
+    "Copernicus": 828.3,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 36.208754,
+    "lon": -116.738384,
+    "ele": 1310.0,
+    "Terrarium": 1336.1,
+    "Mapterhorn": 1335.7,
+    "Copernicus": 1335.8,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 36.219816,
+    "lon": -116.756344,
+    "ele": 660.0,
+    "Terrarium": 682.9,
+    "Mapterhorn": 681.5,
+    "Copernicus": 676.0,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 20.3,
+   "Mapterhorn": 19.1,
+   "Copernicus": 14.8
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": 20.3,
+   "Mapterhorn": 19.1,
+   "Copernicus": 14.8
+  }
+ },
+ "Mar Morto": {
+  "lat": 31.45,
+  "lon": 35.4,
+  "lado_km": 6.0,
+  "obs": "DEPRESSOES: −430 m, lago",
+  "terra_pct": 42.8,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.42,
+  "Terrarium": {
+   "min": -415.9,
+   "max": 212.9,
+   "rugosidade_m": 3.04,
+   "declive_p50": 10.6,
+   "declive_p95": 42.1,
+   "declive_max": 78.2,
+   "pct_acima_45": 3.67,
+   "rugosidade_terreno_suave_m": 2.21
+  },
+  "Mapterhorn": {
+   "min": -432.0,
+   "max": 215.5,
+   "rugosidade_m": 3.27,
+   "declive_p50": 12.1,
+   "declive_p95": 44.6,
+   "declive_max": 76.7,
+   "pct_acima_45": 4.82,
+   "rugosidade_terreno_suave_m": 2.87
+  },
+  "Copernicus": {
+   "min": -426.7,
+   "max": 214.9,
+   "rugosidade_m": 2.73,
+   "declive_p50": 11.6,
+   "declive_p95": 43.0,
+   "declive_max": 73.2,
+   "pct_acima_45": 3.9,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 2.55
+  },
+  "terreno_suave_pct": 15.9,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 1.58,
+   "mediana": 1.28,
+   "rmse": 5.58,
+   "p95_abs": 11.59
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 5.29,
+   "rmse_sem_deslocar": 5.29
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -2.11,
+   "mediana": -0.78,
+   "rmse": 7.16,
+   "p95_abs": 11.2
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": -5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 6.46,
+   "rmse_sem_deslocar": 6.77
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 3.7,
+   "mediana": 1.96,
+   "rmse": 10.02,
+   "p95_abs": 20.1
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 10.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 8.99,
+   "rmse_sem_deslocar": 9.23
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 5.05,
+   "curva": {
+    "0": 5.36,
+    "5": 5.32,
+    "10": 5.23,
+    "15": 5.13,
+    "20": 5.06,
+    "25": 5.05,
+    "30": 5.12,
+    "40": 5.53,
+    "50": 6.27,
+    "60": 7.25,
+    "80": 9.62
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 10,
+   "rmse": 6.83,
+   "curva": {
+    "0": 6.84,
+    "5": 6.83,
+    "10": 6.83,
+    "15": 6.85,
+    "20": 6.93,
+    "25": 7.08,
+    "30": 7.3,
+    "40": 7.95,
+    "50": 8.82,
+    "60": 9.85,
+    "80": 12.21
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 40,
+   "rmse": 7.94,
+   "curva": {
+    "0": 9.31,
+    "5": 9.25,
+    "10": 9.06,
+    "15": 8.82,
+    "20": 8.55,
+    "25": 8.3,
+    "30": 8.11,
+    "40": 7.94,
+    "50": 8.11,
+    "60": 8.61,
+    "80": 10.33
+   }
+  },
+  "cumes_osm": []
+ },
+ "Holanda (Flevoland)": {
+  "lat": 52.45,
+  "lon": 5.55,
+  "lado_km": 5.0,
+  "obs": "DEPRESSOES: pôlder −5 m",
+  "terra_pct": 96.3,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.24,
+  "Terrarium": {
+   "min": -7.2,
+   "max": 6.5,
+   "rugosidade_m": 0.14,
+   "declive_p50": 0.5,
+   "declive_p95": 2.1,
+   "declive_max": 8.2,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 0.36
+  },
+  "Mapterhorn": {
+   "min": -6.0,
+   "max": 1.7,
+   "rugosidade_m": 0.22,
+   "declive_p50": 0.0,
+   "declive_p95": 2.3,
+   "declive_max": 12.2,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 0.27
+  },
+  "Copernicus": {
+   "min": -8.5,
+   "max": 21.6,
+   "rugosidade_m": 0.85,
+   "declive_p50": 0.3,
+   "declive_p95": 9.6,
+   "declive_max": 34.7,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 1.5
+  },
+  "terreno_suave_pct": 96.3,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -1.02,
+   "mediana": -1.15,
+   "rmse": 2.47,
+   "p95_abs": 5.4
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": -5.0,
+   "sul_m": 10.0,
+   "rmse_alinhado": 2.27,
+   "rmse_sem_deslocar": 2.27
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.81,
+   "mediana": 0.14,
+   "rmse": 3.1,
+   "p95_abs": 7.19
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 3.03,
+   "rmse_sem_deslocar": 3.03
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -0.2,
+   "mediana": -1.23,
+   "rmse": 2.38,
+   "p95_abs": 5.69
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 55.0,
+   "sul_m": -55.0,
+   "rmse_alinhado": 2.39,
+   "rmse_sem_deslocar": 2.39
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 1.14,
+   "curva": {
+    "0": 2.25,
+    "5": 2.22,
+    "10": 2.14,
+    "15": 2.04,
+    "20": 1.94,
+    "25": 1.83,
+    "30": 1.72,
+    "40": 1.54,
+    "50": 1.39,
+    "60": 1.28,
+    "80": 1.14
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 2.01,
+   "curva": {
+    "0": 2.99,
+    "5": 2.97,
+    "10": 2.91,
+    "15": 2.83,
+    "20": 2.75,
+    "25": 2.66,
+    "30": 2.57,
+    "40": 2.42,
+    "50": 2.29,
+    "60": 2.18,
+    "80": 2.01
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 25,
+   "rmse": 2.36,
+   "curva": {
+    "0": 2.37,
+    "5": 2.37,
+    "10": 2.36,
+    "15": 2.36,
+    "20": 2.36,
+    "25": 2.36,
+    "30": 2.36,
+    "40": 2.36,
+    "50": 2.36,
+    "60": 2.36,
+    "80": 2.37
+   }
+  },
+  "cumes_osm": []
+ },
+ "Baku (Cáspio)": {
+  "lat": 40.37,
+  "lon": 49.84,
+  "lado_km": 5.0,
+  "obs": "BACIAS: Cáspio a −28 m",
+  "terra_pct": 97.1,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn"
+  ],
+  "falhas": {
+   "Copernicus": "RasterioIOError('HTTP response code: 404')"
+  },
+  "Terrarium": {
+   "min": -35.3,
+   "max": 172.0,
+   "rugosidade_m": 0.95,
+   "declive_p50": 2.8,
+   "declive_p95": 12.9,
+   "declive_max": 48.3,
+   "pct_acima_45": 0.01,
+   "rugosidade_terreno_suave_m": 1.54
+  },
+  "Mapterhorn": {
+   "min": -35.4,
+   "max": 177.4,
+   "rugosidade_m": 0.95,
+   "declive_p50": 2.8,
+   "declive_p95": 13.1,
+   "declive_max": 37.1,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.55
+  },
+  "terreno_suave_pct": 87.5,
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -0.32,
+   "mediana": 0.03,
+   "rmse": 3.06,
+   "p95_abs": 6.14
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": -5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 3.03,
+   "rmse_sem_deslocar": 3.05
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 40,
+   "rmse": 2.76,
+   "curva": {
+    "0": 3.05,
+    "5": 3.03,
+    "10": 2.98,
+    "15": 2.92,
+    "20": 2.86,
+    "25": 2.82,
+    "30": 2.78,
+    "40": 2.76,
+    "50": 2.79,
+    "60": 2.88,
+    "80": 3.18
+   }
+  },
+  "cumes_osm": []
+ },
+ "Manhattan": {
+  "lat": 40.758,
+  "lon": -73.9855,
+  "lado_km": 4.0,
+  "obs": "urbano: arranha-céus",
+  "terra_pct": 81.2,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 1.78,
+  "Terrarium": {
+   "min": -1740.9,
+   "max": 30.5,
+   "rugosidade_m": 6.68,
+   "declive_p50": 0.8,
+   "declive_p95": 4.2,
+   "declive_max": 89.3,
+   "pct_acima_45": 0.08,
+   "rugosidade_terreno_suave_m": 8.66
+  },
+  "Mapterhorn": {
+   "min": -12.9,
+   "max": 30.7,
+   "rugosidade_m": 0.69,
+   "declive_p50": 1.4,
+   "declive_p95": 6.1,
+   "declive_max": 46.5,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.09
+  },
+  "Copernicus": {
+   "min": -4.4,
+   "max": 185.5,
+   "rugosidade_m": 3.13,
+   "declive_p50": 9.3,
+   "declive_p95": 31.8,
+   "declive_max": 60.5,
+   "pct_acima_45": 0.88,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 4.69
+  },
+  "terreno_suave_pct": 56.3,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -24.58,
+   "mediana": -15.53,
+   "rmse": 36.67,
+   "p95_abs": 80.74
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 50.0,
+   "rmse_alinhado": 26.6,
+   "rmse_sem_deslocar": 26.77
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -24.44,
+   "mediana": -15.48,
+   "rmse": 35.89,
+   "p95_abs": 80.47
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": -60.0,
+   "sul_m": -55.0,
+   "rmse_alinhado": 26.35,
+   "rmse_sem_deslocar": 26.52
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -0.14,
+   "mediana": -0.05,
+   "rmse": 7.54,
+   "p95_abs": 2.57
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 60.0,
+   "sul_m": -55.0,
+   "rmse_alinhado": 2.53,
+   "rmse_sem_deslocar": 4.52
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 23.83,
+   "curva": {
+    "0": 27.21,
+    "5": 27.17,
+    "10": 27.05,
+    "15": 26.88,
+    "20": 26.66,
+    "25": 26.42,
+    "30": 26.17,
+    "40": 25.66,
+    "50": 25.15,
+    "60": 24.68,
+    "80": 23.83
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 22.79,
+   "curva": {
+    "0": 26.29,
+    "5": 26.25,
+    "10": 26.12,
+    "15": 25.94,
+    "20": 25.72,
+    "25": 25.47,
+    "30": 25.21,
+    "40": 24.68,
+    "50": 24.16,
+    "60": 23.67,
+    "80": 22.79
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 50,
+   "rmse": 7.49,
+   "curva": {
+    "0": 7.53,
+    "5": 7.53,
+    "10": 7.52,
+    "15": 7.51,
+    "20": 7.5,
+    "25": 7.5,
+    "30": 7.5,
+    "40": 7.49,
+    "50": 7.49,
+    "60": 7.49,
+    "80": 7.5
+   }
+  },
+  "cumes_osm": []
+ },
+ "Hong Kong": {
+  "lat": 22.2783,
+  "lon": 114.16,
+  "lado_km": 5.0,
+  "obs": "urbano + morro + mar",
+  "terra_pct": 70.7,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.88,
+  "Terrarium": {
+   "min": -13.0,
+   "max": 549.7,
+   "rugosidade_m": 4.64,
+   "declive_p50": 20.8,
+   "declive_p95": 41.9,
+   "declive_max": 71.1,
+   "pct_acima_45": 3.23,
+   "rugosidade_terreno_suave_m": 8.47
+  },
+  "Mapterhorn": {
+   "min": 0.0,
+   "max": 543.9,
+   "rugosidade_m": 2.41,
+   "declive_p50": 18.1,
+   "declive_p95": 35.2,
+   "declive_max": 54.6,
+   "pct_acima_45": 0.32,
+   "rugosidade_terreno_suave_m": 4.21
+  },
+  "Copernicus": {
+   "min": 0.1,
+   "max": 546.5,
+   "rugosidade_m": 2.79,
+   "declive_p50": 18.8,
+   "declive_p95": 36.0,
+   "declive_max": 56.9,
+   "pct_acima_45": 0.47,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 4.58
+  },
+  "terreno_suave_pct": 15.4,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 3.12,
+   "mediana": -0.77,
+   "rmse": 16.85,
+   "p95_abs": 36.84
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 15.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 16.33,
+   "rmse_sem_deslocar": 16.68
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.02,
+   "mediana": 0.01,
+   "rmse": 0.92,
+   "p95_abs": 1.9
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.92,
+   "rmse_sem_deslocar": 0.92
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 3.14,
+   "mediana": -0.87,
+   "rmse": 16.66,
+   "p95_abs": 36.51
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 15.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 16.13,
+   "rmse_sem_deslocar": 16.49
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 50,
+   "rmse": 15.86,
+   "curva": {
+    "0": 16.56,
+    "5": 16.53,
+    "10": 16.45,
+    "15": 16.35,
+    "20": 16.24,
+    "25": 16.12,
+    "30": 16.02,
+    "40": 15.89,
+    "50": 15.86,
+    "60": 15.94,
+    "80": 16.45
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.15,
+   "curva": {
+    "0": 0.92,
+    "5": 0.8,
+    "10": 0.43,
+    "15": 0.15,
+    "20": 0.67,
+    "25": 1.3,
+    "30": 1.97,
+    "40": 3.36,
+    "50": 4.76,
+    "60": 6.16,
+    "80": 8.92
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 50,
+   "rmse": 15.86,
+   "curva": {
+    "0": 16.37,
+    "5": 16.35,
+    "10": 16.3,
+    "15": 16.22,
+    "20": 16.13,
+    "25": 16.05,
+    "30": 15.97,
+    "40": 15.87,
+    "50": 15.86,
+    "60": 15.96,
+    "80": 16.5
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "訊號山 Signal Hill",
+    "lat": 22.296249,
+    "lon": 114.174922,
+    "ele": 35.0,
+    "Terrarium": 41.2,
+    "Mapterhorn": 31.7,
+    "Copernicus": 34.5,
+    "suspeita": false
+   },
+   {
+    "nome": "扯旗山 Victoria Peak",
+    "lat": 22.276037,
+    "lon": 114.145455,
+    "ele": 552.0,
+    "Terrarium": 549.7,
+    "Mapterhorn": 543.9,
+    "Copernicus": 546.5,
+    "suspeita": false
+   },
+   {
+    "nome": "西高山 High West",
+    "lat": 22.27217,
+    "lon": 114.136292,
+    "ele": 494.0,
+    "Terrarium": 476.0,
+    "Mapterhorn": 475.2,
+    "Copernicus": 478.5,
+    "suspeita": false
+   },
+   {
+    "nome": "爐峰峽 Victoria Gap",
+    "lat": 22.271038,
+    "lon": 114.149188,
+    "ele": 395.0,
+    "Terrarium": 411.7,
+    "Mapterhorn": 414.0,
+    "Copernicus": 414.5,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.275719,
+    "lon": 114.143904,
+    "ele": 542.0,
+    "Terrarium": 528.6,
+    "Mapterhorn": 530.0,
+    "Copernicus": 532.9,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.273286,
+    "lon": 114.144516,
+    "ele": 538.0,
+    "Terrarium": 515.2,
+    "Mapterhorn": 524.7,
+    "Copernicus": 530.2,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.27486,
+    "lon": 114.146259,
+    "ele": 514.0,
+    "Terrarium": 512.0,
+    "Mapterhorn": 518.1,
+    "Copernicus": 518.5,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.273063,
+    "lon": 114.1392,
+    "ele": 381.0,
+    "Terrarium": 399.9,
+    "Mapterhorn": 406.3,
+    "Copernicus": 406.3,
+    "suspeita": false
+   },
+   {
+    "nome": "歌賦山 Mount Gough",
+    "lat": 22.268635,
+    "lon": 114.159654,
+    "ele": 479.0,
+    "Terrarium": 453.0,
+    "Mapterhorn": 463.0,
+    "Copernicus": 469.2,
+    "suspeita": false
+   },
+   {
+    "nome": "灣仔峽 Wan Chai Gap",
+    "lat": 22.267607,
+    "lon": 114.1699,
+    "ele": 241.0,
+    "Terrarium": 268.6,
+    "Mapterhorn": 274.2,
+    "Copernicus": 275.3,
+    "suspeita": false
+   },
+   {
+    "nome": "灣仔峽 Wan Chai Gap",
+    "lat": 22.267573,
+    "lon": 114.169734,
+    "ele": 241.0,
+    "Terrarium": 274.7,
+    "Mapterhorn": 279.0,
+    "Copernicus": 282.5,
+    "suspeita": false
+   },
+   {
+    "nome": "寶雲山 Bowen Hill",
+    "lat": 22.269946,
+    "lon": 114.167899,
+    "ele": 320.0,
+    "Terrarium": 323.3,
+    "Mapterhorn": 330.2,
+    "Copernicus": 333.4,
+    "suspeita": false
+   },
+   {
+    "nome": "馬己仙峽 Magazine Gap",
+    "lat": 22.269226,
+    "lon": 114.165507,
+    "ele": 285.0,
+    "Terrarium": 299.8,
+    "Mapterhorn": 305.2,
+    "Copernicus": 307.2,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.268382,
+    "lon": 114.155304,
+    "ele": 467.0,
+    "Terrarium": 479.0,
+    "Mapterhorn": 469.4,
+    "Copernicus": 472.5,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.268238,
+    "lon": 114.157294,
+    "ele": 439.0,
+    "Terrarium": 446.9,
+    "Mapterhorn": 448.9,
+    "Copernicus": 451.0,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.265726,
+    "lon": 114.174685,
+    "ele": 420.0,
+    "Terrarium": 393.4,
+    "Mapterhorn": 399.1,
+    "Copernicus": 401.0,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.264892,
+    "lon": 114.175367,
+    "ele": 414.0,
+    "Terrarium": 398.7,
+    "Mapterhorn": 406.6,
+    "Copernicus": 408.3,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.264599,
+    "lon": 114.155352,
+    "ele": 412.0,
+    "Terrarium": 411.0,
+    "Mapterhorn": 410.5,
+    "Copernicus": 412.5,
+    "suspeita": false
+   },
+   {
+    "nome": "奇力山 Mount Kellett",
+    "lat": 22.261685,
+    "lon": 114.148604,
+    "ele": 500.0,
+    "Terrarium": 477.5,
+    "Mapterhorn": 495.5,
+    "Copernicus": 498.3,
+    "suspeita": false
+   },
+   {
+    "nome": "金馬倫山 Mount Cameron",
+    "lat": 22.26241,
+    "lon": 114.175109,
+    "ele": 439.0,
+    "Terrarium": 422.3,
+    "Mapterhorn": 428.6,
+    "Copernicus": 431.9,
+    "suspeita": false
+   },
+   {
+    "nome": "田灣山 Tin Wan Shan",
+    "lat": 22.25738,
+    "lon": 114.157723,
+    "ele": 252.0,
+    "Terrarium": 246.5,
+    "Mapterhorn": 251.3,
+    "Copernicus": 252.5,
+    "suspeita": false
+   },
+   {
+    "nome": "中峽 Middle Gap",
+    "lat": 22.26095,
+    "lon": 114.179369,
+    "ele": 283.0,
+    "Terrarium": 290.3,
+    "Mapterhorn": 293.5,
+    "Copernicus": 295.1,
+    "suspeita": false
+   },
+   {
+    "nome": "(sem nome)",
+    "lat": 22.26304,
+    "lon": 114.175833,
+    "ele": 405.0,
+    "Terrarium": 407.2,
+    "Mapterhorn": 417.2,
+    "Copernicus": 418.4,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 14.8,
+   "Mapterhorn": 10.5,
+   "Copernicus": 9.8
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -1.0,
+   "Mapterhorn": -0.7,
+   "Copernicus": 0.5
+  }
+ },
+ "Tóquio (Shinjuku)": {
+  "lat": 35.69,
+  "lon": 139.7,
+  "lado_km": 3.0,
+  "obs": "urbano",
+  "terra_pct": 96.1,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 1.34,
+  "Terrarium": {
+   "min": 0.9,
+   "max": 96.6,
+   "rugosidade_m": 2.11,
+   "declive_p50": 5.5,
+   "declive_p95": 18.4,
+   "declive_max": 65.3,
+   "pct_acima_45": 0.11,
+   "rugosidade_terreno_suave_m": 3.75
+  },
+  "Mapterhorn": {
+   "min": 18.2,
+   "max": 44.9,
+   "rugosidade_m": 0.68,
+   "declive_p50": 1.3,
+   "declive_p95": 7.3,
+   "declive_max": 20.9,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.16
+  },
+  "Copernicus": {
+   "min": 21.6,
+   "max": 74.9,
+   "rugosidade_m": 1.55,
+   "declive_p50": 4.8,
+   "declive_p95": 14.5,
+   "declive_max": 36.5,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 2.79
+  },
+  "terreno_suave_pct": 92.3,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 1.69,
+   "mediana": 1.16,
+   "rmse": 6.39,
+   "p95_abs": 13.29
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": -5.0,
+   "sul_m": 15.0,
+   "rmse_alinhado": 6.11,
+   "rmse_sem_deslocar": 6.23
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -7.31,
+   "mediana": -5.4,
+   "rmse": 9.55,
+   "p95_abs": 20.66
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": -15.0,
+   "sul_m": 15.0,
+   "rmse_alinhado": 6.18,
+   "rmse_sem_deslocar": 6.2
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 9.0,
+   "mediana": 7.5,
+   "rmse": 11.83,
+   "p95_abs": 22.78
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 15.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 7.7,
+   "rmse_sem_deslocar": 7.76
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 40,
+   "rmse": 5.87,
+   "curva": {
+    "0": 6.17,
+    "5": 6.15,
+    "10": 6.09,
+    "15": 6.03,
+    "20": 5.97,
+    "25": 5.93,
+    "30": 5.9,
+    "40": 5.87,
+    "50": 5.87,
+    "60": 5.9,
+    "80": 6.0
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 4.34,
+   "curva": {
+    "0": 6.15,
+    "5": 6.11,
+    "10": 6.01,
+    "15": 5.88,
+    "20": 5.74,
+    "25": 5.59,
+    "30": 5.44,
+    "40": 5.16,
+    "50": 4.91,
+    "60": 4.69,
+    "80": 4.34
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 40,
+   "rmse": 7.62,
+   "curva": {
+    "0": 7.68,
+    "5": 7.67,
+    "10": 7.66,
+    "15": 7.65,
+    "20": 7.64,
+    "25": 7.64,
+    "30": 7.63,
+    "40": 7.62,
+    "50": 7.63,
+    "60": 7.63,
+    "80": 7.66
+   }
+  },
+  "cumes_osm": []
+ },
+ "Dubai (Burj Khalifa)": {
+  "lat": 25.1972,
+  "lon": 55.2744,
+  "lado_km": 3.0,
+  "obs": "urbano em deserto plano",
+  "terra_pct": 96.1,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 1.31,
+  "Terrarium": {
+   "min": -25.3,
+   "max": 55.1,
+   "rugosidade_m": 1.6,
+   "declive_p50": 4.0,
+   "declive_p95": 13.7,
+   "declive_max": 50.6,
+   "pct_acima_45": 0.01,
+   "rugosidade_terreno_suave_m": 2.74
+  },
+  "Mapterhorn": {
+   "min": -10.5,
+   "max": 32.5,
+   "rugosidade_m": 0.85,
+   "declive_p50": 2.5,
+   "declive_p95": 8.3,
+   "declive_max": 25.4,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.61
+  },
+  "Copernicus": {
+   "min": -11.2,
+   "max": 33.8,
+   "rugosidade_m": 1.14,
+   "declive_p50": 3.1,
+   "declive_p95": 10.4,
+   "declive_max": 33.8,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 1.91
+  },
+  "terreno_suave_pct": 95.0,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -1.26,
+   "mediana": -0.92,
+   "rmse": 5.86,
+   "p95_abs": 12.08
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 55.0,
+   "sul_m": -35.0,
+   "rmse_alinhado": 5.64,
+   "rmse_sem_deslocar": 5.75
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.0,
+   "mediana": 0.01,
+   "rmse": 0.49,
+   "p95_abs": 1.02
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.49,
+   "rmse_sem_deslocar": 0.49
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -1.26,
+   "mediana": -0.94,
+   "rmse": 5.74,
+   "p95_abs": 11.83
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 55.0,
+   "sul_m": -35.0,
+   "rmse_alinhado": 5.52,
+   "rmse_sem_deslocar": 5.63
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 4.96,
+   "curva": {
+    "0": 5.73,
+    "5": 5.71,
+    "10": 5.65,
+    "15": 5.59,
+    "20": 5.52,
+    "25": 5.45,
+    "30": 5.39,
+    "40": 5.27,
+    "50": 5.18,
+    "60": 5.09,
+    "80": 4.96
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.11,
+   "curva": {
+    "0": 0.49,
+    "5": 0.42,
+    "10": 0.22,
+    "15": 0.11,
+    "20": 0.3,
+    "25": 0.52,
+    "30": 0.73,
+    "40": 1.09,
+    "50": 1.39,
+    "60": 1.63,
+    "80": 2.01
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 80,
+   "rmse": 4.95,
+   "curva": {
+    "0": 5.6,
+    "5": 5.59,
+    "10": 5.56,
+    "15": 5.51,
+    "20": 5.46,
+    "25": 5.4,
+    "30": 5.35,
+    "40": 5.25,
+    "50": 5.16,
+    "60": 5.08,
+    "80": 4.95
+   }
+  },
+  "cumes_osm": []
+ },
+ "São Francisco (Golden Gate)": {
+  "lat": 37.8199,
+  "lon": -122.4783,
+  "lado_km": 4.0,
+  "obs": "ponte, falésias e mar",
+  "terra_pct": 25.3,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.43,
+  "Terrarium": {
+   "min": -4.5,
+   "max": 285.3,
+   "rugosidade_m": 3.54,
+   "declive_p50": 20.3,
+   "declive_p95": 36.6,
+   "declive_max": 62.9,
+   "pct_acima_45": 1.61,
+   "rugosidade_terreno_suave_m": 4.46
+  },
+  "Mapterhorn": {
+   "min": -1.3,
+   "max": 285.5,
+   "rugosidade_m": 3.53,
+   "declive_p50": 20.2,
+   "declive_p95": 36.5,
+   "declive_max": 63.4,
+   "pct_acima_45": 1.62,
+   "rugosidade_terreno_suave_m": 4.28
+  },
+  "Copernicus": {
+   "min": -1.7,
+   "max": 281.5,
+   "rugosidade_m": 3.11,
+   "declive_p50": 19.3,
+   "declive_p95": 35.3,
+   "declive_max": 59.4,
+   "pct_acima_45": 1.11,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 3.97
+  },
+  "terreno_suave_pct": 5.5,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -0.43,
+   "mediana": 0.67,
+   "rmse": 6.69,
+   "p95_abs": 12.39
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 6.75,
+   "rmse_sem_deslocar": 6.75
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.43,
+   "mediana": 0.65,
+   "rmse": 6.74,
+   "p95_abs": 12.32
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 6.77,
+   "rmse_sem_deslocar": 6.81
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 0.0,
+   "mediana": 0.02,
+   "rmse": 1.14,
+   "p95_abs": 1.61
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 1.16,
+   "rmse_sem_deslocar": 1.16
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 5,
+   "rmse": 6.67,
+   "curva": {
+    "0": 6.68,
+    "5": 6.67,
+    "10": 6.68,
+    "15": 6.74,
+    "20": 6.86,
+    "25": 7.07,
+    "30": 7.36,
+    "40": 8.16,
+    "50": 9.19,
+    "60": 10.35,
+    "80": 12.88
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 5,
+   "rmse": 6.72,
+   "curva": {
+    "0": 6.73,
+    "5": 6.72,
+    "10": 6.73,
+    "15": 6.77,
+    "20": 6.89,
+    "25": 7.08,
+    "30": 7.36,
+    "40": 8.14,
+    "50": 9.15,
+    "60": 10.31,
+    "80": 12.82
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 5,
+   "rmse": 1.11,
+   "curva": {
+    "0": 1.14,
+    "5": 1.11,
+    "10": 1.24,
+    "15": 1.65,
+    "20": 2.25,
+    "25": 2.93,
+    "30": 3.66,
+    "40": 5.18,
+    "50": 6.72,
+    "60": 8.25,
+    "80": 11.2
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Hawk Hill",
+    "lat": 37.828552,
+    "lon": -122.498776,
+    "ele": 281.0,
+    "Terrarium": 277.4,
+    "Mapterhorn": 277.1,
+    "Copernicus": 273.1,
+    "suspeita": false
+   },
+   {
+    "nome": "Slacker Hill",
+    "lat": 37.835204,
+    "lon": -122.489694,
+    "ele": 282.0,
+    "Terrarium": 283.6,
+    "Mapterhorn": 283.0,
+    "Copernicus": 281.2,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 2.6,
+   "Mapterhorn": 2.4,
+   "Copernicus": 4.3
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -1.0,
+   "Mapterhorn": -1.4,
+   "Copernicus": -4.3
+  }
+ },
+ "Lisboa (Alfama)": {
+  "lat": 38.7115,
+  "lon": -9.13,
+  "lado_km": 3.0,
+  "obs": "colinas e rio",
+  "terra_pct": 53.4,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.97,
+  "Terrarium": {
+   "min": -1.0,
+   "max": 98.0,
+   "rugosidade_m": 0.79,
+   "declive_p50": 6.4,
+   "declive_p95": 13.8,
+   "declive_max": 19.7,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 2.08
+  },
+  "Mapterhorn": {
+   "min": 0.0,
+   "max": 101.4,
+   "rugosidade_m": 1.8,
+   "declive_p50": 6.5,
+   "declive_p95": 22.1,
+   "declive_max": 43.2,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 2.9
+  },
+  "Copernicus": {
+   "min": -2.1,
+   "max": 102.8,
+   "rugosidade_m": 1.92,
+   "declive_p50": 8.4,
+   "declive_p95": 20.4,
+   "declive_max": 40.8,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 3.5
+  },
+  "terreno_suave_pct": 29.6,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 2.41,
+   "mediana": 2.34,
+   "rmse": 5.88,
+   "p95_abs": 11.73
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 15.0,
+   "rmse_alinhado": 5.23,
+   "rmse_sem_deslocar": 5.36
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -5.88,
+   "mediana": -5.37,
+   "rmse": 7.82,
+   "p95_abs": 15.55
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": -5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 5.09,
+   "rmse_sem_deslocar": 5.16
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 8.29,
+   "mediana": 8.5,
+   "rmse": 10.4,
+   "p95_abs": 17.85
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 5.0,
+   "sul_m": 10.0,
+   "rmse_alinhado": 6.16,
+   "rmse_sem_deslocar": 6.23
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 60,
+   "rmse": 3.5,
+   "curva": {
+    "0": 5.36,
+    "5": 5.3,
+    "10": 5.14,
+    "15": 4.94,
+    "20": 4.72,
+    "25": 4.49,
+    "30": 4.27,
+    "40": 3.88,
+    "50": 3.61,
+    "60": 3.5,
+    "80": 3.74
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 4.93,
+   "curva": {
+    "0": 5.15,
+    "5": 5.12,
+    "10": 5.04,
+    "15": 4.98,
+    "20": 4.94,
+    "25": 4.93,
+    "30": 4.96,
+    "40": 5.12,
+    "50": 5.38,
+    "60": 5.73,
+    "80": 6.56
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 60,
+   "rmse": 4.56,
+   "curva": {
+    "0": 6.27,
+    "5": 6.23,
+    "10": 6.1,
+    "15": 5.93,
+    "20": 5.75,
+    "25": 5.55,
+    "30": 5.36,
+    "40": 5.0,
+    "50": 4.73,
+    "60": 4.56,
+    "80": 4.6
+   }
+  },
+  "cumes_osm": []
+ },
+ "Grande Muralha (Badaling)": {
+  "lat": 40.3594,
+  "lon": 116.02,
+  "lado_km": 4.0,
+  "obs": "cristas",
+  "terra_pct": 97.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.6,
+  "Terrarium": {
+   "min": 547.0,
+   "max": 1061.5,
+   "rugosidade_m": 3.19,
+   "declive_p50": 19.2,
+   "declive_p95": 33.6,
+   "declive_max": 56.8,
+   "pct_acima_45": 0.25,
+   "rugosidade_terreno_suave_m": 8.66
+  },
+  "Mapterhorn": {
+   "min": 541.8,
+   "max": 1067.4,
+   "rugosidade_m": 3.94,
+   "declive_p50": 21.9,
+   "declive_p95": 35.5,
+   "declive_max": 50.9,
+   "pct_acima_45": 0.17,
+   "rugosidade_terreno_suave_m": 10.01
+  },
+  "Copernicus": {
+   "min": 540.5,
+   "max": 1071.4,
+   "rugosidade_m": 4.54,
+   "declive_p50": 23.3,
+   "declive_p95": 37.3,
+   "declive_max": 53.2,
+   "pct_acima_45": 0.38,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 10.72
+  },
+  "terreno_suave_pct": 8.3,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -0.03,
+   "mediana": 0.25,
+   "rmse": 5.1,
+   "p95_abs": 10.08
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 5.08,
+   "rmse_sem_deslocar": 5.08
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": 0.0,
+   "mediana": 0.07,
+   "rmse": 1.32,
+   "p95_abs": 2.62
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 1.29,
+   "rmse_sem_deslocar": 1.29
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -0.04,
+   "mediana": 0.18,
+   "rmse": 4.25,
+   "p95_abs": 8.51
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 4.24,
+   "rmse_sem_deslocar": 4.24
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 3.18,
+   "curva": {
+    "0": 5.1,
+    "5": 4.95,
+    "10": 4.52,
+    "15": 3.98,
+    "20": 3.48,
+    "25": 3.18,
+    "30": 3.2,
+    "40": 4.15,
+    "50": 5.66,
+    "60": 7.29,
+    "80": 10.44
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.51,
+   "curva": {
+    "0": 1.32,
+    "5": 1.11,
+    "10": 0.53,
+    "15": 0.51,
+    "20": 1.39,
+    "25": 2.39,
+    "30": 3.42,
+    "40": 5.44,
+    "50": 7.33,
+    "60": 9.09,
+    "80": 12.25
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 25,
+   "rmse": 3.15,
+   "curva": {
+    "0": 4.25,
+    "5": 4.16,
+    "10": 3.87,
+    "15": 3.52,
+    "20": 3.23,
+    "25": 3.15,
+    "30": 3.34,
+    "40": 4.42,
+    "50": 5.91,
+    "60": 7.5,
+    "80": 10.59
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "黄土梁",
+    "lat": 40.370286,
+    "lon": 116.020147,
+    "ele": 1064.0,
+    "Terrarium": 1061.5,
+    "Mapterhorn": 1067.4,
+    "Copernicus": 1071.4,
+    "suspeita": false
+   },
+   {
+    "nome": "桃山",
+    "lat": 40.371573,
+    "lon": 116.011285,
+    "ele": 1045.0,
+    "Terrarium": 1015.2,
+    "Mapterhorn": 1017.5,
+    "Copernicus": 1022.4,
+    "suspeita": false
+   },
+   {
+    "nome": "羊祜山",
+    "lat": 40.369113,
+    "lon": 116.024235,
+    "ele": 1058.0,
+    "Terrarium": 1049.6,
+    "Mapterhorn": 1057.6,
+    "Copernicus": 1061.0,
+    "suspeita": false
+   },
+   {
+    "nome": "姊妹峰",
+    "lat": 40.370678,
+    "lon": 116.02482,
+    "ele": 1042.0,
+    "Terrarium": 1032.0,
+    "Mapterhorn": 1035.7,
+    "Copernicus": 1042.4,
+    "suspeita": false
+   },
+   {
+    "nome": "避险峰",
+    "lat": 40.345252,
+    "lon": 116.000948,
+    "ele": 747.0,
+    "Terrarium": 748.0,
+    "Mapterhorn": 753.3,
+    "Copernicus": 755.1,
+    "suspeita": false
+   },
+   {
+    "nome": "红叶岭",
+    "lat": 40.34764,
+    "lon": 116.021,
+    "ele": 746.0,
+    "Terrarium": 695.9,
+    "Mapterhorn": 694.6,
+    "Copernicus": 697.2,
+    "suspeita": true
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 8.4,
+   "Mapterhorn": 6.3,
+   "Copernicus": 7.4
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -8.4,
+   "Mapterhorn": -0.4,
+   "Copernicus": 3.0
+  }
+ },
+ "Ilha de Páscoa (Rano Raraku)": {
+  "lat": -27.1257,
+  "lon": -109.2886,
+  "lado_km": 4.0,
+  "obs": "ilha remota",
+  "terra_pct": 78.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.26,
+  "Terrarium": {
+   "min": 1.0,
+   "max": 127.9,
+   "rugosidade_m": 0.87,
+   "declive_p50": 2.8,
+   "declive_p95": 10.8,
+   "declive_max": 54.8,
+   "pct_acima_45": 0.05,
+   "rugosidade_terreno_suave_m": 1.29
+  },
+  "Mapterhorn": {
+   "min": 0.0,
+   "max": 133.9,
+   "rugosidade_m": 0.76,
+   "declive_p50": 2.4,
+   "declive_p95": 11.4,
+   "declive_max": 40.2,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.29
+  },
+  "Copernicus": {
+   "min": -0.1,
+   "max": 137.7,
+   "rugosidade_m": 0.84,
+   "declive_p50": 2.4,
+   "declive_p95": 11.9,
+   "declive_max": 44.1,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 1.38
+  },
+  "terreno_suave_pct": 71.6,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 1.19,
+   "mediana": 1.22,
+   "rmse": 2.04,
+   "p95_abs": 3.22
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 1.51,
+   "rmse_sem_deslocar": 1.66
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.0,
+   "mediana": 0.0,
+   "rmse": 0.27,
+   "p95_abs": 0.48
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.27,
+   "rmse_sem_deslocar": 0.27
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 1.19,
+   "mediana": 1.21,
+   "rmse": 1.97,
+   "p95_abs": 3.05
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 1.42,
+   "rmse_sem_deslocar": 1.58
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 25,
+   "rmse": 1.49,
+   "curva": {
+    "0": 1.65,
+    "5": 1.64,
+    "10": 1.6,
+    "15": 1.56,
+    "20": 1.51,
+    "25": 1.49,
+    "30": 1.49,
+    "40": 1.6,
+    "50": 1.83,
+    "60": 2.14,
+    "80": 2.85
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.11,
+   "curva": {
+    "0": 0.27,
+    "5": 0.24,
+    "10": 0.15,
+    "15": 0.11,
+    "20": 0.23,
+    "25": 0.42,
+    "30": 0.63,
+    "40": 1.07,
+    "50": 1.53,
+    "60": 1.98,
+    "80": 2.84
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 25,
+   "rmse": 1.49,
+   "curva": {
+    "0": 1.57,
+    "5": 1.56,
+    "10": 1.54,
+    "15": 1.51,
+    "20": 1.49,
+    "25": 1.49,
+    "30": 1.51,
+    "40": 1.64,
+    "50": 1.88,
+    "60": 2.19,
+    "80": 2.89
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Ma'uŋa To'ato'a",
+    "lat": -27.132804,
+    "lon": -109.300774,
+    "ele": 74.0,
+    "Terrarium": 58.7,
+    "Mapterhorn": 60.1,
+    "Copernicus": 64.4,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 15.3,
+   "Mapterhorn": 13.9,
+   "Copernicus": 9.6
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": -15.3,
+   "Mapterhorn": -13.9,
+   "Copernicus": -9.6
+  }
+ },
+ "Saara (Erg Chebbi)": {
+  "lat": 31.145,
+  "lon": -4.02,
+  "lado_km": 6.0,
+  "obs": "dunas",
+  "terra_pct": 98.0,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.54,
+  "Terrarium": {
+   "min": 688.1,
+   "max": 809.7,
+   "rugosidade_m": 1.66,
+   "declive_p50": 4.2,
+   "declive_p95": 15.4,
+   "declive_max": 48.1,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 2.85
+  },
+  "Mapterhorn": {
+   "min": 702.0,
+   "max": 806.8,
+   "rugosidade_m": 0.68,
+   "declive_p50": 1.4,
+   "declive_p95": 8.1,
+   "declive_max": 27.2,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.3
+  },
+  "Copernicus": {
+   "min": 701.8,
+   "max": 808.3,
+   "rugosidade_m": 0.85,
+   "declive_p50": 1.6,
+   "declive_p95": 9.4,
+   "declive_max": 31.5,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 1.48
+  },
+  "terreno_suave_pct": 96.0,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -0.19,
+   "mediana": -0.01,
+   "rmse": 4.24,
+   "p95_abs": 9.14
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": -5.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 4.16,
+   "rmse_sem_deslocar": 4.22
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": 0.0,
+   "mediana": 0.01,
+   "rmse": 0.33,
+   "p95_abs": 0.7
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.33,
+   "rmse_sem_deslocar": 0.33
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -0.19,
+   "mediana": 0.0,
+   "rmse": 4.19,
+   "p95_abs": 8.98
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": -5.0,
+   "sul_m": -5.0,
+   "rmse_alinhado": 4.1,
+   "rmse_sem_deslocar": 4.17
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 30,
+   "rmse": 4.13,
+   "curva": {
+    "0": 4.23,
+    "5": 4.22,
+    "10": 4.2,
+    "15": 4.18,
+    "20": 4.15,
+    "25": 4.14,
+    "30": 4.13,
+    "40": 4.14,
+    "50": 4.18,
+    "60": 4.22,
+    "80": 4.33
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 0.12,
+   "curva": {
+    "0": 0.33,
+    "5": 0.28,
+    "10": 0.16,
+    "15": 0.12,
+    "20": 0.26,
+    "25": 0.42,
+    "30": 0.59,
+    "40": 0.89,
+    "50": 1.15,
+    "60": 1.37,
+    "80": 1.75
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 30,
+   "rmse": 4.13,
+   "curva": {
+    "0": 4.18,
+    "5": 4.18,
+    "10": 4.17,
+    "15": 4.15,
+    "20": 4.14,
+    "25": 4.14,
+    "30": 4.13,
+    "40": 4.15,
+    "50": 4.18,
+    "60": 4.23,
+    "80": 4.34
+   }
+  },
+  "cumes_osm": []
+ },
+ "Islândia (Þingvellir)": {
+  "lat": 64.2559,
+  "lon": -21.1299,
+  "lado_km": 6.0,
+  "obs": "falha e lago",
+  "terra_pct": 77.5,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.42,
+  "Terrarium": {
+   "min": 83.0,
+   "max": 393.2,
+   "rugosidade_m": 1.69,
+   "declive_p50": 1.8,
+   "declive_p95": 14.1,
+   "declive_max": 75.8,
+   "pct_acima_45": 0.28,
+   "rugosidade_terreno_suave_m": 2.57
+  },
+  "Mapterhorn": {
+   "min": 99.0,
+   "max": 326.5,
+   "rugosidade_m": 0.74,
+   "declive_p50": 1.6,
+   "declive_p95": 12.5,
+   "declive_max": 35.5,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 1.37
+  },
+  "Copernicus": {
+   "min": 98.1,
+   "max": 327.3,
+   "rugosidade_m": 0.83,
+   "declive_p50": 1.7,
+   "declive_p95": 13.0,
+   "declive_max": 39.1,
+   "pct_acima_45": 0.0,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 1.45
+  },
+  "terreno_suave_pct": 67.6,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 64.97,
+   "mediana": 65.7,
+   "rmse": 65.37,
+   "p95_abs": 66.53
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": 25.0,
+   "sul_m": -60.0,
+   "rmse_alinhado": 6.43,
+   "rmse_sem_deslocar": 7.14
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.0,
+   "mediana": -0.0,
+   "rmse": 0.25,
+   "p95_abs": 0.48
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.25,
+   "rmse_sem_deslocar": 0.25
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 64.97,
+   "mediana": 65.7,
+   "rmse": 65.37,
+   "p95_abs": 66.65
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 25.0,
+   "sul_m": -60.0,
+   "rmse_alinhado": 6.41,
+   "rmse_sem_deslocar": 7.15
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 5,
+   "rmse": 7.22,
+   "curva": {
+    "0": 7.22,
+    "5": 7.22,
+    "10": 7.22,
+    "15": 7.22,
+    "20": 7.23,
+    "25": 7.25,
+    "30": 7.26,
+    "40": 7.32,
+    "50": 7.39,
+    "60": 7.48,
+    "80": 7.71
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 10,
+   "rmse": 0.12,
+   "curva": {
+    "0": 0.25,
+    "5": 0.21,
+    "10": 0.12,
+    "15": 0.14,
+    "20": 0.28,
+    "25": 0.46,
+    "30": 0.65,
+    "40": 1.04,
+    "50": 1.43,
+    "60": 1.81,
+    "80": 2.54
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 0,
+   "rmse": 7.22,
+   "curva": {
+    "0": 7.22,
+    "5": 7.22,
+    "10": 7.22,
+    "15": 7.23,
+    "20": 7.24,
+    "25": 7.25,
+    "30": 7.27,
+    "40": 7.33,
+    "50": 7.4,
+    "60": 7.49,
+    "80": 7.72
+   }
+  },
+  "cumes_osm": [
+   {
+    "nome": "Selfjall",
+    "lat": 64.273184,
+    "lon": -21.187767,
+    "ele": 329.0,
+    "Terrarium": 392.4,
+    "Mapterhorn": 326.0,
+    "Copernicus": 326.4,
+    "suspeita": false
+   },
+   {
+    "nome": "Stórhöfði",
+    "lat": 64.255784,
+    "lon": -21.158997,
+    "ele": 184.0,
+    "Terrarium": 246.9,
+    "Mapterhorn": 178.5,
+    "Copernicus": 179.7,
+    "suspeita": false
+   }
+  ],
+  "cumes_erro_mediano_abs": {
+   "Terrarium": 63.1,
+   "Mapterhorn": 4.2,
+   "Copernicus": 3.5
+  },
+  "cumes_vies_mediano": {
+   "Terrarium": 63.1,
+   "Mapterhorn": -4.2,
+   "Copernicus": -3.5
+  }
+ },
+ "Groenlândia (Nuuk)": {
+  "lat": 64.18,
+  "lon": -51.72,
+  "lado_km": 6.0,
+  "obs": "fiorde e rocha",
+  "terra_pct": 38.5,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.43,
+  "Terrarium": {
+   "min": -9.8,
+   "max": 571.8,
+   "rugosidade_m": 2.38,
+   "declive_p50": 9.1,
+   "declive_p95": 30.5,
+   "declive_max": 71.3,
+   "pct_acima_45": 1.34,
+   "rugosidade_terreno_suave_m": 4.16
+  },
+  "Mapterhorn": {
+   "min": -1.0,
+   "max": 544.6,
+   "rugosidade_m": 2.32,
+   "declive_p50": 9.6,
+   "declive_p95": 30.4,
+   "declive_max": 65.0,
+   "pct_acima_45": 1.13,
+   "rugosidade_terreno_suave_m": 3.69
+  },
+  "Copernicus": {
+   "min": 0.0,
+   "max": 543.2,
+   "rugosidade_m": 2.02,
+   "declive_p50": 9.4,
+   "declive_p95": 28.7,
+   "declive_max": 67.2,
+   "pct_acima_45": 0.99,
+   "picos_isolados_nativos": 0,
+   "rugosidade_terreno_suave_m": 3.78
+  },
+  "terreno_suave_pct": 17.9,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": 26.9,
+   "mediana": 27.21,
+   "rmse": 27.19,
+   "p95_abs": 29.66
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": -5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 3.96,
+   "rmse_sem_deslocar": 3.97
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.64,
+   "mediana": -0.5,
+   "rmse": 2.67,
+   "p95_abs": 5.41
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": -5.0,
+   "sul_m": 5.0,
+   "rmse_alinhado": 2.43,
+   "rmse_sem_deslocar": 2.58
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": 27.54,
+   "mediana": 27.66,
+   "rmse": 27.75,
+   "p95_abs": 29.51
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": 5.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 3.36,
+   "rmse_sem_deslocar": 3.4
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 15,
+   "rmse": 3.92,
+   "curva": {
+    "0": 4.0,
+    "5": 3.98,
+    "10": 3.94,
+    "15": 3.92,
+    "20": 3.94,
+    "25": 4.0,
+    "30": 4.1,
+    "40": 4.45,
+    "50": 4.91,
+    "60": 5.46,
+    "80": 6.68
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 10,
+   "rmse": 2.58,
+   "curva": {
+    "0": 2.59,
+    "5": 2.58,
+    "10": 2.58,
+    "15": 2.62,
+    "20": 2.71,
+    "25": 2.87,
+    "30": 3.08,
+    "40": 3.61,
+    "50": 4.23,
+    "60": 4.9,
+    "80": 6.28
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 15,
+   "rmse": 3.31,
+   "curva": {
+    "0": 3.42,
+    "5": 3.38,
+    "10": 3.32,
+    "15": 3.31,
+    "20": 3.37,
+    "25": 3.5,
+    "30": 3.67,
+    "40": 4.13,
+    "50": 4.69,
+    "60": 5.29,
+    "80": 6.58
+   }
+  },
+  "cumes_osm": []
+ },
+ "Antártida (Port Lockroy)": {
+  "lat": -64.8253,
+  "lon": -63.4941,
+  "lado_km": 6.0,
+  "obs": "gelo e montanhas costeiras",
+  "terra_pct": 43.5,
+  "fontes": [
+   "Terrarium",
+   "Mapterhorn",
+   "Copernicus"
+  ],
+  "falhas": {},
+  "erro_copernicus_HEM_mediana_m": 0.84,
+  "Terrarium": {
+   "min": 1.3,
+   "max": 200.9,
+   "rugosidade_m": 0.11,
+   "declive_p50": 3.7,
+   "declive_p95": 8.7,
+   "declive_max": 11.6,
+   "pct_acima_45": 0.0,
+   "rugosidade_terreno_suave_m": 0.35
+  },
+  "Mapterhorn": {
+   "min": 0.0,
+   "max": 692.1,
+   "rugosidade_m": 2.18,
+   "declive_p50": 11.8,
+   "declive_p95": 43.3,
+   "declive_max": 68.9,
+   "pct_acima_45": 3.98,
+   "rugosidade_terreno_suave_m": 2.07
+  },
+  "Copernicus": {
+   "min": -0.9,
+   "max": 694.9,
+   "rugosidade_m": 2.44,
+   "declive_p50": 11.7,
+   "declive_p95": 44.1,
+   "declive_max": 70.7,
+   "pct_acima_45": 4.49,
+   "picos_isolados_nativos": 7,
+   "rugosidade_terreno_suave_m": 2.13
+  },
+  "terreno_suave_pct": 8.8,
+  "dif_Terrarium_menos_Copernicus": {
+   "media": -38.58,
+   "mediana": -16.58,
+   "rmse": 118.78,
+   "p95_abs": 291.08
+  },
+  "alinhamento_Terrarium_sobre_Copernicus": {
+   "leste_m": -60.0,
+   "sul_m": 60.0,
+   "rmse_alinhado": 110.03,
+   "rmse_sem_deslocar": 110.95
+  },
+  "dif_Mapterhorn_menos_Copernicus": {
+   "media": -0.08,
+   "mediana": -0.03,
+   "rmse": 0.66,
+   "p95_abs": 1.37
+  },
+  "alinhamento_Mapterhorn_sobre_Copernicus": {
+   "leste_m": 0.0,
+   "sul_m": 0.0,
+   "rmse_alinhado": 0.65,
+   "rmse_sem_deslocar": 0.65
+  },
+  "dif_Terrarium_menos_Mapterhorn": {
+   "media": -38.5,
+   "mediana": -16.52,
+   "rmse": 118.72,
+   "p95_abs": 291.01
+  },
+  "alinhamento_Terrarium_sobre_Mapterhorn": {
+   "leste_m": -60.0,
+   "sul_m": 60.0,
+   "rmse_alinhado": 109.99,
+   "rmse_sem_deslocar": 110.91
+  },
+  "Terrarium_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 80,
+   "rmse": 110.32,
+   "curva": {
+    "0": 112.34,
+    "5": 112.33,
+    "10": 112.32,
+    "15": 112.28,
+    "20": 112.23,
+    "25": 112.16,
+    "30": 112.08,
+    "40": 111.85,
+    "50": 111.55,
+    "60": 111.19,
+    "80": 110.32
+   }
+  },
+  "Mapterhorn_equivale_a_Copernicus_suavizado": {
+   "sigma_m": 10,
+   "rmse": 0.22,
+   "curva": {
+    "0": 0.66,
+    "5": 0.54,
+    "10": 0.22,
+    "15": 0.27,
+    "20": 0.75,
+    "25": 1.3,
+    "30": 1.89,
+    "40": 3.12,
+    "50": 4.4,
+    "60": 5.73,
+    "80": 8.51
+   }
+  },
+  "Terrarium_equivale_a_Mapterhorn_suavizado": {
+   "sigma_m": 80,
+   "rmse": 110.28,
+   "curva": {
+    "0": 112.3,
+    "5": 112.3,
+    "10": 112.28,
+    "15": 112.24,
+    "20": 112.19,
+    "25": 112.12,
+    "30": 112.03,
+    "40": 111.8,
+    "50": 111.5,
+    "60": 111.14,
+    "80": 110.28
+   }
+  },
+  "cumes_osm": []
  }
 }

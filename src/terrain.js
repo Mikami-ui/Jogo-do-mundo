@@ -1,4 +1,4 @@
-// Terreno em quadtree: elevação real (Terrain Tiles / Terrarium; no Brasil, Copernicus GLO-30 via Mapterhorn — glo30.js)
+// Terreno em quadtree: elevação real (Mapterhorn: Copernicus GLO-30 e fontes nacionais — mapterhorn.js; reserva: Terrain Tiles / Terrarium)
 // + imagens de satélite,
 // projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
 import { summitSample, peakControl, withPeaks } from './relief.js';
@@ -8,7 +8,7 @@ import { ATMO_GLSL } from './atmosphere.js';
 import { RE, MERC_LAT, iceHeight, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat, mxToLon, wrapLon } from './geo.js';
 import { decodePNG, canDecodePNG } from './png.js';
 import { fetchBytes, netFail as fail } from './net.js';
-import { glo30Load } from './glo30.js';
+import { mtLoad, mtWaterPatch, mtFixWater } from './mapterhorn.js';
 
 const N = 32;                 // segmentos por tile
 const ELEV_MAX_Z = 13;
@@ -606,6 +606,24 @@ const edgesOf = (polys) => {
 };
 
 // ---------------- cache de elevação ----------------
+// tile da Terrarium em d (256×256): erro de rede ou HTTP sobe para quem chamou (nova tentativa)
+async function terrarium(z, x, y, d) {
+  if (canDecodePNG) {
+    // leitura exata dos bytes do arquivo (não passa pela gestão de cor do aparelho)
+    const { bytes } = await fetchBytes(ELEV_URL(z, x, y));
+    try {
+      const img = await decodePNG(bytes);
+      if (img.w !== 256 || img.h !== 256) throw new Error('tamanho');
+      const px = img.rgb;
+      for (let i = 0, j = 0; i < 65536; i++, j += 3) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
+      return;
+    } catch (er) { /* decodificador não deu conta: caminho antigo abaixo */ }
+  }
+  // navegador sem DecompressionStream: caminho antigo
+  const bmp = await fetchBitmap(ELEV_URL(z, x, y));
+  const px = getPixels(bmp); bmp.close?.();
+  for (let i = 0, j = 0; i < 65536; i++, j += 4) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
+}
 class ElevCache {
   constructor(sched) { this.map = new Map(); this.sched = sched; this.max = 220; this.after = null; }
   key(z, x, y) { return z + '/' + x + '/' + y; }
@@ -625,26 +643,15 @@ class ElevCache {
       e.state = 'loading';
       try {
         const d = new Float32Array(65536);
-        // Brasil: Copernicus GLO-30 (Mapterhorn). Fora dele, se o tile falhar ou se o aparelho alterar as cores da
-        // imagem, false: segue a Terrarium como sempre
-        let done = await glo30Load(z, x, y, d);
-        e.src = done ? 'glo30' : 'terrarium';
-        if (!done && canDecodePNG) {
-          // leitura exata dos bytes do arquivo (não passa pela gestão de cor do aparelho)
-          const { bytes } = await fetchBytes(ELEV_URL(z, x, y)); // erro de rede ou HTTP vai direto para a nova tentativa
-          try {
-            const img = await decodePNG(bytes);
-            if (img.w !== 256 || img.h !== 256) throw new Error('tamanho');
-            const px = img.rgb;
-            for (let i = 0, j = 0; i < 65536; i++, j += 3) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
-            done = true;
-          } catch (er) { /* decodificador não deu conta: caminho antigo abaixo */ }
+        // Mapterhorn (zooms 1–13). Se não houver o tile (mar aberto), ele falhar ou o aparelho alterar as cores da
+        // imagem, false: segue a Terrarium como antes
+        let done = await mtLoad(z, x, y, d);
+        e.src = done ? 'mapterhorn' : 'terrarium';
+        if (done && mtWaterPatch(z, x, y)) { // baía de Sydney: a água vem da Terrarium (ver mapterhorn.js)
+          const t = new Float32Array(65536);
+          try { await terrarium(z, x, y, t); mtFixWater(d, t); e.src = 'mapterhorn+agua'; } catch (er) { /* fica o Mapterhorn */ }
         }
-        if (!done) { // navegador sem DecompressionStream: caminho antigo
-          const bmp = await fetchBitmap(ELEV_URL(z, x, y));
-          const px = getPixels(bmp); bmp.close?.();
-          for (let i = 0, j = 0; i < 65536; i++, j += 4) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
-        }
+        if (!done) await terrarium(z, x, y, d);
         fixDem(z, x, y, d);
         e.data = d; e.state = 'ok';
         this.after?.(e); // mar falso (ver oceanMask)

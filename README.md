@@ -103,6 +103,6 @@ Assim uma cópia antiga da página guardada no aparelho continua funcionando com
 
 ## Créditos dos dados
 
-Relevo: Terrain Tiles (Mapzen / AWS Open Data); no Brasil, Copernicus GLO-30 (© DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, fornecido no programa COPERNICUS pela União Europeia e ESA; todos os direitos reservados) via [Mapterhorn](https://mapterhorn.com/attribution) · Imagens: Esri, Maxar, Earthstar Geographics / Sentinel-2 cloudless © EOX (Copernicus) ·
+Relevo: [© Mapterhorn](https://mapterhorn.com/attribution) (Copernicus GLO-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, fornecido no programa COPERNICUS pela União Europeia e ESA, todos os direitos reservados; e as fontes nacionais listadas na página de atribuição) e Terrain Tiles (Mapzen / AWS Open Data) como reserva · Imagens: Esri, Maxar, Earthstar Geographics / Sentinel-2 cloudless © EOX (Copernicus) ·
 Luzes noturnas: NASA Black Marble (GIBS) · Clima: Open-Meteo · Nomes de lugares, prédios e água: © colaboradores do OpenStreetMap (OpenFreeMap / OpenMapTiles, Nominatim) ·
 Prédios: Overture Maps Foundation (OpenStreetMap, Google Open Buildings, Microsoft) · Personagens: Soldier (masculino), Michelle (feminino) e X Bot (robô), da Mixamo, dos exemplos do three.js · Motor 3D: three.js.
