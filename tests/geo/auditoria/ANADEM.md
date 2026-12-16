@@ -86,3 +86,20 @@ Sem laser público nem GEDI (pede login da NASA). O teste possível foi a **bord
 * No jogo (`src/mapterhorn.js`, `localTile`): a página da prévia define `window.ATLAS_RELEVO` com a lista dos tiles; cada
   tile de altitude guarda o nome da fonte que **realmente carregou** (`anadem-misto` ou `mapterhorn`). Sem essa lista (o
   jogo principal), nada muda. `?relevo=atual` na prévia desliga o misto, para comparar no mesmo lugar.
+
+## 5. No jogo, mesma posição, ângulo e zoom (prévia × relevo atual)
+
+Perfil oeste→leste medido **dentro do jogo** (altura do relevo a cada 20 m na mesma linha das janelas do laser), erro
+contra o chão do laser:
+
+| Janela | Relevo atual | ANADEM misto | Fonte que carregou na prévia (tiles de altitude) |
+|---|---|---|---|
+| Serra da Cantareira | 14,7 m | **5,8 m** | anadem-misto 22, mapterhorn 3 (longe, fora da região) |
+| Pico do Jaraguá | 16,3 m | **9,4 m** | anadem-misto 40, mapterhorn 5 |
+| Parelheiros | 15,0 m | **6,8 m** | anadem-misto 64, mapterhorn 5 |
+| Serra do Mar (SP) | 7,3 m | **3,7 m** | anadem-misto 25, mapterhorn 3 |
+| Campo de Marte | 1,6 m | **0,4 m** | anadem-misto 82, mapterhorn 13 |
+
+Água conferida de novo onde a fonte mudou (Guarapiranga, duas margens): mesmo encaixe que com o relevo atual
+(ver `RIOS.md`). Primeira tentativa da Serra do Mar não tinha mudado nada: o tile cruzava a divisa de dois arquivos do
+WorldCover (24° S) e saía sem mata. Corrigido no gerador antes da entrega.
