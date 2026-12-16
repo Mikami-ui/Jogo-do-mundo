@@ -23,9 +23,11 @@ export function summitSample(d, i, j, h) {
 
 // A elevação vetorial (m) só complementa um topo confirmado pelo DEM.
 // O raio fica dentro do próprio tile e a correção nunca se soma a outra.
+// Vale a partir de 100 m (era 400): morros íngremes do litoral, como o Pão de Açúcar (396 m), saíam ~70 m baixos.
+export const PEAK_MIN = 100;
 export function peakControl(data, x, y, meters, base, ele) {
   const rise = ele - base;
-  if (!(ele >= 400 && ele <= 8850 && rise > 4 && rise <= 150 && meters > 0)) return null;
+  if (!(ele >= PEAK_MIN && ele <= 8850 && rise > 4 && rise <= 150 && meters > 0)) return null;
   const r = Math.ceil(Math.max(65, rise * 1.25) / meters);
   if (Math.min(x, y, 255 - x, 255 - y) < r + 1) return null;
   let sum = 0;
@@ -48,3 +50,36 @@ export function withPeaks(peaks, x, y, h) {
   }
   return out;
 }
+
+// ---- detalhe fino (lidar) ----
+// Onde o Mapterhorn tem dado nacional fino (Europa, EUA, Japão, Austrália, Nova Zelândia, parte do Canadá), o tile
+// z13 de 512 px tem o dobro do detalhe da base do jogo (256 px, ~19 m no equador). O jogo continua usando a base para
+// tudo (mar, lagos, cidades, ruas); o detalhe entra como resíduo: fino − base (bilinear), somado só onde a base não foi
+// mexida. Guardado em décimos de metro (Int16: ±3276 m).
+export const FINE_DM = 10;
+function bil(d, n, x, y) {
+  const m = n - 1;
+  x = x < 0 ? 0 : x > m ? m : x; y = y < 0 ? 0 : y > m ? m : y;
+  const i = Math.min(Math.floor(x), m - 1), j = Math.min(Math.floor(y), m - 1);
+  const tx = x - i, ty = y - j, o = j * n + i;
+  return (d[o] * (1 - tx) + d[o + 1] * tx) * (1 - ty) + (d[o + n] * (1 - tx) + d[o + n + 1] * tx) * ty;
+}
+// fine: 512×512 (m); raw: a base 256×256 do mesmo tile, como veio da fonte (antes das correções do jogo)
+export function fineResidual(fine, raw) {
+  const R = new Int16Array(262144);
+  for (let j = 0, k = 0; j < 512; j++) {
+    const v = (j + 0.5) / 2 - 0.5;
+    for (let i = 0; i < 512; i++, k++) {
+      const r = Math.round((fine[k] - bil(raw, 256, (i + 0.5) / 2 - 0.5, v)) * FINE_DM);
+      R[k] = r > 32767 ? 32767 : r < -32767 ? -32767 : r;
+    }
+  }
+  return R;
+}
+// resíduo (m) no ponto (x, y) em pixels da base, com o −0,5 de sampleBilinear (centro do pixel 0 = 0)
+export const fineAt = (R, x, y) => bil(R, 512, 2 * x + 0.5, 2 * y + 0.5) / FINE_DM;
+// peso do detalhe (0–1) no mesmo ponto: W é 256×256 com 0 onde a base foi mexida
+export const fineWeight = (W, x, y) => bil(W, 256, x, y);
+// altura final: hb = base (bilinear), hp = base com o cone de pico do OSM. Com o detalhe inteiro (w = 1) vale o lidar
+// (ele já tem o cume), sem detalhe (w = 0) fica como antes
+export const fineBlend = (hb, hp, w, r) => (w > 0 ? hp + w * (hb + r - hp) : hp);

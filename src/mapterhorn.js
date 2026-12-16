@@ -127,3 +127,18 @@ export async function mtLoad(z, x, y, d) {
     return true;
   } catch (er) { return false; }
 }
+
+// Detalhe fino: o tile (z, x, y) de 512 px inteiro em alturas (Float32 512×512), sem passar pela memória dos tiles da
+// base. null = o Mapterhorn não tem esse tile (sem fonte fina ali: Brasil, Andes, Himalaia…); erro de rede sobe.
+export async function mtFine(z, x, y) {
+  if (z < MT_MIN_Z || z > MT_MAX_Z || !(await mtUsable())) return null;
+  let bytes;
+  try { ({ bytes } = await fetchBytes(MT_URL(z, x, y))); } catch (er) { if (er && er.permanent) return null; throw er; }
+  const bmp = await decode(bytes);
+  if (bmp.width !== 512 || bmp.height !== 512) { bmp.close?.(); return null; }
+  const px = pixels(bmp, 512, 512); bmp.close?.();
+  const f = new Float32Array(262144);
+  for (let k = 0, p = 0; k < 262144; k++, p += 4) f[k] = px[p] * 256 + px[p + 1] + px[p + 2] / 256 - 32768;
+  for (let i = 0; i < 262144; i += 8191) if (!(f[i] > -12000 && f[i] < 9000)) return null; // lixo: não confia
+  return f;
+}

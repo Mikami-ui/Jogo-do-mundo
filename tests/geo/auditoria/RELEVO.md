@@ -76,8 +76,8 @@ fonte está fora do lugar (melhor encaixe ≤ 20 m, ganho de RMSE desprezível).
 * **Pináculos estreitos:** nenhuma fonte chega no topo do Corcovado (710 m; no raio de 300 m: T 649, C 632) nem no do
   Pão de Açúcar (392–396 m; T 304, C 328). A correção do jogo para picos (`DEM_FIXES` do Corcovado, `peakControl` com a
   cota do OSM) continua necessária e continua ativa — só sobe o chão onde ele estiver mais baixo.
-  O `peakControl` só age em cumes a partir de 400 m, então o Pão de Açúcar (392 m) fica de fora dele. Não mexi nisso
-  nesta etapa; fica como sugestão.
+  O `peakControl` agia só em cumes a partir de 400 m e deixava o Pão de Açúcar de fora; hoje vale a partir de 100 m
+  (ver "Terceira rodada" abaixo).
 * **Copas de mato:** no Pantanal os capões aparecem como montinhos redondos de alguns metros (é DSM).
 * **Copacabana:** nos 4 cumes de referência o resultado ficou misto (o GLO-30 erra mais num, menos noutro).
 * Referências do OSM têm erros próprios: 6 dos 32 cumes foram marcados suspeitos.
@@ -247,6 +247,74 @@ terra. Mapa da diferença: [`mapa-diferenca-mundo.jpg`](relevo-mundo/mapa-difere
   (Líbia, −47 m), Sebkha Tah (Marrocos, −55 m), Karagiye (Cazaquistão, −132 m), lago Afrera (Etiópia). Iguais nas duas
   fontes; podem entrar nas `DEPRESSOES` depois, se quiser.
 
+## Terceira rodada: mais fiel (detalhe do lidar e picos baixos)
+
+### Detalhe fino onde há lidar
+
+O Mapterhorn tem z13–z17 nos países com lidar (Europa, EUA, Japão, Nova Zelândia, Austrália, parte do Canadá). Não há
+no Brasil, nos Andes, no Himalaia, no México nem na África. O jogo continua com a base de antes (z12, ~19 m) e, perto
+do jogador (malha z16 em diante), soma por cima o **resíduo** do tile z13 (512 px, ~10 m): `fino − base interpolada`.
+Medido: a base z12 é a média exata 2×2 do z13, sem deslocamento.
+
+Erro contra o lidar de 2–5 m (z15), RMSE em metros:
+
+| Lugar | Hoje (z12, 19 m) | Com o z13 (~10 m) | z14 (~5 m) |
+|---|---|---|---|
+| Matterhorn | 5,9 | 3,3 | 1,8 |
+| Yosemite | 4,7 | 2,2 | 1,0 |
+| Nova Zelândia (Aoraki) | 3,8 | 2,0 | 0,9 |
+| Dolomitas | 1,9 | 0,7 | 0,2 |
+| Snowdon | 1,0 | 0,5 | 0,2 |
+| Fuji | 1,2 | 0,6 | 0,3 |
+
+O z13 corta o erro mais ou menos à metade. O z14 seria melhor ainda, mas são 4× mais downloads e memória; fica para
+depois de um teste em celular.
+
+Onde o detalhe **não** entra (fica a base de antes, igual ao jogo anterior):
+
+* pixels que o jogo mexeu (mar, praia, lago, cidade aplainada);
+* ruas aplainadas e a faixa de rios e córregos em linha (senão o chão aparecia em retalhos por baixo da água);
+* a beira de cada tile (o vizinho tem outro resíduo);
+* cortes e correções feitas à mão (`DEM_CUTS`, `DEM_FIXES`);
+* fontes que não são o Mapterhorn puro (Terrarium de reserva, correção de água de Sydney).
+
+Nesses lugares, a malha de perto (agora com o dobro de vértices) reproduz exatamente a superfície da malha grossa de
+antes, e a pintura de mar, lago, rio e praia no chão segue a grade de antes em todo lugar. Na primeira versão, com o
+dobro de vértices, um rio estreito do mapa (1–2 pixels) virava uma fila de losangos pintados de água no leito
+(Zermatt). A água em si estava igual nas duas versões (sondado no jogo: 1.007 triângulos de água, mesma altura). O
+teste de regressão pega os dois casos.
+
+O detalhe é baixado só para os tiles z13 perto do jogador (até 8 na memória, ~0,6 MB cada), sem travar o resto: as ruas
+esperam por ele no máximo como já esperavam pela base. Se o tile não existe (404, fora do lidar), nada muda.
+
+**Geleira do Aoraki:** o "zigue-zague" na geleira é um campo de fendas de verdade (conferido no lidar de 1,7 m). Alisar
+o resíduo ([1,2,1] e outros) perdia boa parte do ganho, então ficou o resíduo inteiro.
+
+No jogo, versão antiga × nova (mesmas cenas):
+
+* Mapterhorn: 0 falhas; os únicos "erros" são os 404 esperados do z13 fora do lidar. 0 erros na página.
+* Triângulos perto do jogador onde há lidar: Matterhorn 458 mil → 494 mil, Zermatt 457 → 515, Aoraki 435 → 493,
+  Snowdon 427 → 485 (+8 a +13%). No Brasil não muda (368 mil no Pão de Açúcar). Memória igual.
+* Imagens (antes em cima, depois embaixo): [Matterhorn](relevo-detalhe/jogo-matterhorn.jpg),
+  [Dolomitas](relevo-detalhe/jogo-dolomitas.jpg), [Aoraki](relevo-detalhe/jogo-aoraki.jpg),
+  [El Capitan](relevo-detalhe/jogo-elcapitan.jpg) (paredões e sulcos mais nítidos). Cidades sem mudança:
+  [Lucerna](relevo-detalhe/jogo-lucerna.jpg) (lago, píeres e ruas iguais), Edimburgo, São Francisco. Rio de Zermatt
+  depois da correção, igual ao de antes: [antes à esquerda, depois à direita](relevo-detalhe/jogo-zermatt-rio.jpg).
+
+### Picos a partir de 100 m
+
+`PEAK_MIN` caiu de 400 m para 100 m: o `peakControl` sobe o cume pela cota do OSM também em morros baixos e íngremes.
+As travas continuam (sobe no máximo 150 m, só onde o chão está mais baixo que a cota, só em pico com cara de pico).
+
+| Cume | Real | Antes | Agora |
+|---|---|---|---|
+| Pão de Açúcar | 396 | 298,7 (−97) | 378,4 (−18) |
+| Morro da Urca | 220 | 205,8 | 205,8 |
+| Matterhorn | 4.478 | 4.478 | 4.476,1 |
+| Snowdon | 1.085 | 1.082,6 | 1.084,7 |
+| Aoraki | 3.724 | 3.712,1 | 3.716,4 |
+| Half Dome | 2.693 | 2.694 | 2.696,4 |
+
 ## Testes
 
 * `tests/geo/mapterhorn.test.mjs`: cobertura no mundo (Brasil, Alpes, Himalaia, polos, ilhas, antimeridiano) em todos os
@@ -255,12 +323,13 @@ terra. Mapa da diferença: [`mapa-diferenca-mundo.jpg`](relevo-mundo/mapa-difere
   (miolo abaixa, margem e terra ficam, nunca sobe).
 * `tests/geo/depressoes.test.mjs`: pisos das depressões antigas, as nove minas dentro das caixas (piso até 30 m
   abaixo do fundo medido) e mar e cidades vizinhas fora delas.
-* Suíte completa: 95 testes aprovados; build concluído.
+* `tests/geo/detalhe.test.mjs`: resíduo do lidar, mistura com o pico, altura no jogo (lidar na crista e na vala; base
+  no mar, na rua, no rio e na beira do tile; volta ao lidar quando o rio sai), malha de perto com o dobro de vértices,
+  malha igual à antiga no leito do rio, pedido do detalhe só sobre o Mapterhorn e `peakControl` a partir de 100 m.
+* Suíte completa: 102 testes aprovados; build concluído.
 
 ## Pendências
 
 * Teste em aparelho físico (decodificação WebP e verificação de cores em celulares reais).
-* O jogo usa até o z12 do Mapterhorn (o mesmo detalhe de antes). Ele tem z13–z17 nos países com lidar; usar isso é
-  outra etapa (mais download e memória, precisa de teste em celular).
+* O detalhe fino usa o z13 (~10 m). O z14 (~5 m) corta o erro de novo à metade, mas precisa de teste em celular.
 * Outras fontes nacionais podem ter defeitos locais como o de Sydney que os 36 pontos de água não pegaram.
-* `peakControl` para cumes abaixo de 400 m (Pão de Açúcar).

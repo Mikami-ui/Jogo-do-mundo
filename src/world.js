@@ -376,6 +376,28 @@ export class World {
         }
       }
       if (nb >= 40 || RS.length) T.flatten(c.key, cxw >> dz, c.y >> dz, ox0, oy0, span, nb >= 40 ? M : null, RS.length ? Float32Array.from(RS) : null, pm);
+      // rios e córregos em linha: o detalhe fino do relevo (lidar) sai do leito e da beira, senão o chão aparece em
+      // retalhos por baixo da faixa de água (tem de vir antes de calcular a altura da água, logo abaixo)
+      if (T.fineHoles) {
+        const WWf = c.layers.waterway, WS = [];
+        if (WWf) {
+          const s = sizeL / WWf.extent, out = pm * 2;
+          for (const ft of WWf.features) {
+            if (ft.props.brunnel === 'tunnel' || ft.props.intermittent === 1) continue;
+            const hw = halfWidth(ft.props); if (!hw) continue;
+            for (const line of ft.geom) for (let i = 1; i < line.length; i++) {
+              const ax = line[i - 1][0] * s, az = line[i - 1][1] * s, bx = line[i][0] * s, bz = line[i][1] * s;
+              const np = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (pm * 0.5)));
+              for (let q = 0; q <= np; q++) {
+                const x = ax + (bx - ax) * q / np, z = az + (bz - az) * q / np;
+                if (x < -out || z < -out || x > sizeL + out || z > sizeL + out) continue;
+                WS.push(ox0 + x / pm - 0.5, oy0 + z / pm - 0.5, hw + 8);
+              }
+            }
+          }
+        }
+        T.fineHoles(c.key, cxw >> dz, c.y >> dz, WS.length ? Float32Array.from(WS) : null, pm);
+      }
     }
     // ---- cobertura do solo (mata, parque, lavoura…) numa grade de ~8 m: diz onde as árvores podem nascer ----
     c.lc = landcoverGrid(c.layers.landcover, c.layers.landuse);
