@@ -315,6 +315,8 @@ As travas continuam (sobe no máximo 150 m, só onde o chão está mais baixo qu
 | Aoraki | 3.724 | 3.712,1 | 3.716,4 |
 | Half Dome | 2.693 | 2.694 | 2.696,4 |
 
+No jogo, visto de Botafogo (antes em cima, depois embaixo): [Pão de Açúcar](relevo-detalhe/jogo-pao-de-acucar.jpg).
+
 ## Testes
 
 * `tests/geo/mapterhorn.test.mjs`: cobertura no mundo (Brasil, Alpes, Himalaia, polos, ilhas, antimeridiano) em todos os
