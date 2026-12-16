@@ -167,3 +167,18 @@ export function clipWater(arr,linear,c,cell,sw,bank,offset=0) {
   if(active) active.end=offset+keep.length;
   return keep;
 }
+
+// Faixa onde o relevo desce embaixo de um rio em linha: cada pedaço [x0, z0, ox0, oz0, x1, z1, ox1, oz1, ha, hb]
+// (centro e meia-largura nas duas pontas, nível da água nas duas pontas) vira um quadrilátero alargado em pad de cada
+// lado, na altura da água. skip(x0, z0, x1, z1, r) = true deixa o pedaço de fora (cidade, rua sem ponte).
+export function carveStrip(rib, pad, skip) {
+  const out = [];
+  for (const [x0, z0, ox0, oz0, x1, z1, ox1, oz1, ha, hb] of rib) {
+    const h0 = Math.hypot(ox0, oz0), h1 = Math.hypot(ox1, oz1); if (!(h0 > 0.1 && h1 > 0.1)) continue;
+    if (skip && skip(x0, z0, x1, z1, Math.max(h0, h1) + pad)) continue;
+    const f0 = (h0 + pad) / h0, f1 = (h1 + pad) / h1;
+    const a = [x0 - ox0 * f0, ha, z0 - oz0 * f0], b = [x0 + ox0 * f0, ha, z0 + oz0 * f0], c = [x1 + ox1 * f1, hb, z1 + oz1 * f1], d = [x1 - ox1 * f1, hb, z1 - oz1 * f1];
+    out.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  return out;
+}

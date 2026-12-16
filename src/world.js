@@ -1,8 +1,9 @@
-import { openRings, riverLevels, riverSurface, riverHeight, clipWater } from './waterGeometry.js';
+import { openRings, riverLevels, riverSurface, riverHeight, clipWater, carveStrip } from './waterGeometry.js';
 // Mundo vetorial (OpenStreetMap via OpenFreeMap): casas e prédios 3D com janelas, lagos e rios com água de verdade,
 // e nomes de bairros, cidades, picos e lagos flutuando sobre o cenário.
 import { alignJunctions, walkIntervals, roadProfile, sampleRoad, limitExpansion, crossSection, transitions, pavement, sidewalkHeight, hasWalk, isBridge, fitOverpasses } from './roads.js';
 import { halfWidth, banks } from './waterways.js';
+import { halfWidths, porte, RegisteredWidths, toCell } from './riverWidth.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { decodeMVT, toPolygons } from './mvt.js';
@@ -139,6 +140,7 @@ export class World {
     this.pool = [];
     for (let i = 0; i < 16; i++) { const d = document.createElement('div'); d.className = 'wl'; d.style.display = 'none'; this.labelEl?.appendChild(d); this.pool.push({ el: d, lab: null }); }
     this.active = []; this.tick = 0; this.v = new THREE.Vector3();
+    this.regW = new RegisteredWidths(); this.riverSrc = { contorno: 0, registrada: 0, estimada: 0 };
     this.init();
   }
   // materiais por qualidade: troca nos objetos já criados sem reconstruir a geometria
@@ -197,8 +199,11 @@ export class World {
       catch (er) { if (er.permanent && /404/.test(er.message)) { c.state = 'built'; return; } throw er; }
       if (!buf.length) { c.state = 'built'; return; } // 204: tile vazio
       if (c.kind === 'ocean') { c.layers = decodeMVT(buf, ['water']); this.oceanOf(c); c.layers = null; c.state = 'built'; return; }
-      c.layers = decodeMVT(buf, c.detail ? ['water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name', ...(c.z === 9 ? ['water'] : [])]);
-      if (c.z === 9) c.coastal = !!c.layers.water?.features.some((f) => f.props.class === 'ocean');
+      // porte dos rios: os que já aparecem no zoom 6 (rios principais), no 8 e no 9 (rios médios) — ver riverWidth.js
+      const riverNames = (L) => new Set((L?.features || []).filter((f) => f.props.class === 'river' && f.props.name).map((f) => f.props.name));
+      if (c.kind === 'rios') { c.rivers = riverNames(decodeMVT(buf, ['waterway']).waterway); c.state = 'built'; return; }
+      c.layers = decodeMVT(buf, c.detail ? ['water', 'waterway', 'transportation', 'place', 'mountain_peak', 'water_name', 'landcover', 'landuse'] : ['place', 'mountain_peak', 'water_name', ...(c.z === 9 ? ['water', 'waterway'] : [])]);
+      if (c.z === 9) { c.coastal = !!c.layers.water?.features.some((f) => f.props.class === 'ocean'); c.rivers = riverNames(c.layers.waterway); }
       this.oceanOf(c); // o mar entra no relevo já, sem esperar os prédios
       if (c.detail) {
         let ov = null;
@@ -212,6 +217,29 @@ export class World {
       if (!c.detail) c.layers = null;
     } catch (e) { c.state = 'fail'; c.retry = performance.now() + 8000; }
     finally { if (O) this.inflightO--; else this.inflight--; }
+  }
+  // meia-largura em cada vértice dos rios, canais e córregos em linha (ft.hwl) e a maior delas (ft.hwMax)
+  riverWidths(c, sizeL, small, mid, big) {
+    const WW = c.layers.waterway; if (!WW) return;
+    const s = sizeL / WW.extent, polys = [], W = c.layers.water;
+    if (W) {
+      const sw = sizeL / W.extent;
+      for (const ft of W.features) for (const p of toPolygons(ft.geom)) {
+        const rings = [p.outer, ...p.holes].map((r) => r.map((q) => [q[0] * sw, q[1] * sw]));
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const q of rings[0]) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < z0) z0 = q[1]; if (q[1] > z1) z1 = q[1]; }
+        polys.push({ rings, x0, x1, z0, z1 });
+      }
+    }
+    const inside = (x, z) => polys.some((p) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && inRing(p.rings[0], x, z) && !p.rings.slice(1).some((h) => inRing(h, x, z)));
+    const nW = 2 ** c.z, reg = toCell(this.regW.ways(c.z, ((c.x % nW) + nW) % nW, c.y), c.amx, c.amy, c.k || this.frame.k, sizeL);
+    for (const ft of WW.features) {
+      const lines = ft.geom.map((l) => l.map((q) => [q[0] * s, q[1] * s]));
+      const { hw, src } = halfWidths(lines, ft.props, { rank: porte(ft.props.name, big, mid, small), reg, inside });
+      ft.hwl = hw; ft.hwMax = 0;
+      for (const a of hw) for (const v of a) if (v > ft.hwMax) ft.hwMax = v;
+      for (const k in src) this.riverSrc[k] += src[k];
+    }
   }
   coastal(mx, my) {
     const ts = tileSize(9), cx = Math.floor((mx + MERC_MAX) / ts), cy = Math.floor((MERC_MAX - my) / ts);
@@ -270,6 +298,14 @@ export class World {
       const now = performance.now();
       if (!elevOk && now - (c.elevT ||= now) < 20000) return false;
     }
+    // largura dos rios em linha: porte (zooms 9, 8 e 6 do mapa) e larguras registradas no OSM; no máximo 10 s de espera
+    const nW = 2 ** c.z, cxw = ((c.x % nW) + nW) % nW;
+    const c9 = this.wantCell(9, cxw >> (c.z - 9), c.y >> (c.z - 9), false), c6 = this.wantCell(6, cxw >> (c.z - 6), c.y >> (c.z - 6), false, 'rios');
+    const c8 = this.wantCell(8, cxw >> (c.z - 8), c.y >> (c.z - 8), false, 'rios');
+    const regSt = c.layers.waterway ? this.regW.want(c.z, cxw, c.y) : 'ok';
+    const rdy = (q) => q && (q.state === 'built' || q.state === 'fail');
+    if ((!rdy(c9) || !rdy(c8) || !rdy(c6) || regSt === 'loading') && performance.now() - (c.rivT ||= performance.now()) < 10000) return false;
+    this.riverWidths(c, sizeL, c9?.rivers, c8?.rivers, c6?.rivers);
     // Só os pontos de detalhe, depois de chegar o DEM definitivo.
     for (const l of c.labels || []) if (l.cls === 'peak' && l.ele) T.addPeak(l.mx, l.my, l.ele);
     c.k = k;
@@ -384,7 +420,7 @@ export class World {
           const s = sizeL / WWf.extent, out = pm * 2;
           for (const ft of WWf.features) {
             if (ft.props.brunnel === 'tunnel' || ft.props.intermittent === 1) continue;
-            const hw = halfWidth(ft.props); if (!hw) continue;
+            const hw = ft.hwMax ?? halfWidth(ft.props); if (!hw) continue;
             for (const line of ft.geom) for (let i = 1; i < line.length; i++) {
               const ax = line[i - 1][0] * s, az = line[i - 1][1] * s, bx = line[i][0] * s, bz = line[i][1] * s;
               const np = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (pm * 0.5)));
@@ -477,19 +513,23 @@ export class World {
       }
     }
     const wpolyN = wpos.length; // até aqui: lagos e rios largos (polígonos); depois, os rios e córregos em linha
-    const WW = c.layers.waterway, wline = [];
+    const WW = c.layers.waterway, wline = [], rib = [], rlOut = [];
+    // nível de cada pedaço dos rios em linha: calculado uma vez e guardado com a água do tile (como o dos lagos), porque
+    // o relevo desce embaixo da faixa (ver addWater abaixo) e recalcular em cima do fundo rebaixado afundaria o rio
+    const rlOld = reuse && wold.rl ? wold.rl : null; let rli = 0;
     if (WW) {
       const s = sizeL / WW.extent;
       for (const ft of WW.features) {
         if (ft.props.brunnel === 'tunnel' || ft.props.intermittent === 1) continue;
-        const hw = halfWidth(ft.props);
-        if (!hw) continue;
-        for (const line of ft.geom) {
-          const edges = banks(line, hw), first=wline.length, levels=[];
+        const hwm = ft.hwMax ?? halfWidth(ft.props);
+        if (!hwm) continue;
+        for (let li = 0; li < ft.geom.length; li++) {
+          const line = ft.geom[li], hv = ft.hwl ? ft.hwl[li] : null;
+          const edges = banks(line, 1).map((e, i) => { const h = hv ? hv[i] : hwm; return [e[0] * h, e[1] * h]; }), first=wline.length, levels=[];
           for (let i = 0; i < line.length - 1; i++) {
             const a = [line[i][0] * s, line[i][1] * s], b = [line[i + 1][0] * s, line[i + 1][1] * s];
             const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 0.01) continue;
-            const [nx, nz] = edges[i], [mx, mz] = edges[i+1];
+            const [nx, nz] = edges[i], [mx, mz] = edges[i+1], hw = hv ? Math.max(hv[i], hv[i + 1]) : hwm;
             (c.wsegs ||= []).push([a[0], a[1], b[0], b[1], hw]);
             const np = Math.min(Math.ceil(l / 6), 60);
             // Reutilizar as faces de rios e canais no contato. Córregos
@@ -506,8 +546,9 @@ export class World {
               const p0 = [a[0] + dx * q / np, a[1] + dz * q / np], p1 = [a[0] + dx * (q + 1) / np, a[1] + dz * (q + 1) / np];
               // fundo do vale perto do ponto (a linha do mapa nem sempre passa exatamente no leito)
               const floor = (x, z) => { let v = H(x, z); for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; for (const d of [hw + 6, 25, 45]) v = Math.min(v, H(x + Math.cos(an) * d, z + Math.sin(an) * d)); } return v; };
-              if(!levels.length) levels.push(floor(p0[0],p0[1])+.3);
-              const ha=levels.at(-1),hb=floor(p1[0],p1[1])+.3;
+              const lvAt = (x, z) => rlOld && rli < rlOld.length ? rlOld[rli++] : floor(x, z) + .3;
+              if(!levels.length) levels.push(lvAt(p0[0],p0[1]));
+              const ha=levels.at(-1),hb=lvAt(p1[0],p1[1]);
               levels.push(hb);
               const t0 = q / np, t1 = (q + 1) / np;
               const x0 = nx + (mx - nx) * t0, z0 = nz + (mz - nz) * t0;
@@ -517,9 +558,14 @@ export class World {
             }
           }
           riverLevels(levels);
+          for (const v of levels) rlOut.push(v);
+          const carve = ft.props.class !== 'stream';
           for(let j=1,i=first;j<levels.length;j++,i+=18) {
             wline[i+1]=wline[i+4]=wline[i+10]=levels[j-1];
             wline[i+7]=wline[i+13]=wline[i+16]=levels[j];
+            // pedaço da faixa: centro e meia-largura nas duas pontas (para rebaixar o relevo embaixo dela)
+            if (carve) rib.push([(wline[i]+wline[i+3])/2, (wline[i+2]+wline[i+5])/2, (wline[i+3]-wline[i])/2, (wline[i+5]-wline[i+2])/2,
+              (wline[i+15]+wline[i+6])/2, (wline[i+17]+wline[i+8])/2, (wline[i+6]-wline[i+15])/2, (wline[i+8]-wline[i+17])/2, levels[j-1], levels[j]]);
           }
         }
       }
@@ -964,10 +1010,30 @@ export class World {
     }
     if (items.length && this.physics) c.pgroups.push(this.physics.addGroup(c.amx, c.amy, k, sizeL, items));
     // lagos e rios largos entram no relevo (depois das ruas: elas continuam assentadas como sempre foram)
-    if (T.addWater && wpolyN) {
-      const n = 2 ** c.z, mxb = -MERC_MAX + (((c.x % n) + n) % n) * ts, myb = MERC_MAX - c.y * ts, tri = new Float32Array(wpolyN);
+    // Rios e canais em linha também: sem isso a faixa de água ficava quase toda escondida embaixo do relevo de satélite
+    // (no leito estreito ele não desce até a água: Río Biata, na Bolívia, aparecia como chão marrom com retalhos de água).
+    // O relevo desce até a água numa faixa um pouco mais larga que o rio (um pixel do relevo de cada lado, senão a
+    // margem da malha corta a água), no máximo 8 m (terrain.js), sem pintar essa faixa de água: a água é só a faixa do rio. Fica de fora: córrego, cidade (casa a menos de ~40 m)
+    // e perto de rua sem ponte (a rua continua na altura de antes e ficaria no ar).
+    const carve = [];
+    if (T.addWater && rib.length) {
+      const pxL = tileSize(13) / 256 * k;
+      const roadNear = (x, z, r) => {
+        for (let gx = Math.floor((x - r - 30) / RC); gx <= Math.floor((x + r + 30) / RC); gx++) for (let gz = Math.floor((z - r - 30) / RC); gz <= Math.floor((z + r + 30) / RC); gz++) {
+          const L = c.roadGrid.get(gx * 4096 + gz); if (!L) continue;
+          for (const ix of L) { const g = c.segs[ix]; if (g.br) continue;
+            const ex = g.bx - g.ax, ez = g.bz - g.az, l2 = ex * ex + ez * ez, t = l2 > 0 ? Math.max(0, Math.min(1, ((x - g.ax) * ex + (z - g.az) * ez) / l2)) : 0;
+            if (Math.hypot(x - g.ax - ex * t, z - g.az - ez * t) < r + g.hw + SW) return true; }
+        }
+        return false;
+      };
+      for (const v of carveStrip(rib, 2 * pxL, (x0, z0, x1, z1, r) => urban(x0, z0) || urban(x1, z1) || roadNear((x0 + x1) / 2, (z0 + z1) / 2, r + Math.hypot(x1 - x0, z1 - z0) / 2))) carve.push(v);
+    }
+    if (T.addWater && (wpolyN || carve.length || rlOut.length)) {
+      const n = 2 ** c.z, mxb = -MERC_MAX + (((c.x % n) + n) % n) * ts, myb = MERC_MAX - c.y * ts, tri = new Float32Array(wpolyN), cv = new Float32Array(carve.length);
       for (let i = 0; i < wpolyN; i += 3) { tri[i] = wpos[i] / k; tri[i + 1] = -wpos[i + 2] / k; tri[i + 2] = wpos[i + 1]; }
-      T.addWater(wkey, mxb, myb, tri, { good: elevOk, lv: wlv, ys: Float32Array.from(wys) });
+      for (let i = 0; i < carve.length; i += 3) { cv[i] = carve[i] / k; cv[i + 1] = -carve[i + 2] / k; cv[i + 2] = carve[i + 1]; }
+      T.addWater(wkey, mxb, myb, tri, { good: elevOk, lv: wlv, ys: Float32Array.from(wys), rl: Float32Array.from(rlOut) }, cv);
     }
     // água (rios e canais) não é desenhada sobre rua nem calçada: em mapas, o canal às vezes invade a pista. Ponte e píer
     // não contam: a água passa por baixo deles (antes ficava um rasgo escuro no rio embaixo da ponte de Imbé)

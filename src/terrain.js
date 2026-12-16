@@ -609,7 +609,13 @@ function runFilt(src, dst, op, R, dx, i0, i1, j0, j1) {
 // lagos e rios (água doce): os triângulos da superfície da água desenhada pelo mundo (world.js), em metros Mercator
 // com a altura de cada vértice. Marca 8 em m e, em OW, a altura que o fundo não pode passar (0,5 m abaixo da água)
 function waterMask(W, mx0, my0, px, m) {
-  const t = W.tris, ox = W.bx - mx0, oy = my0 - W.by; // tris: Float32 relativo ao canto do tile (bx, by)
+  waterTris(W.tris, W, mx0, my0, px, m, 8);
+  if (W.carve) waterTris(W.carve, W, mx0, my0, px, m, 9);
+}
+// code 8 = lago ou rio do mapa (o chão é pintado de água); 9 = leito de rio em linha: o chão só desce (a água é a faixa
+// desenhada pelo mundo; pintar a faixa rebaixada inteira deixava o rio duas a três vezes mais largo)
+function waterTris(t, W, mx0, my0, px, m, code) {
+  const ox = W.bx - mx0, oy = my0 - W.by; // tris: Float32 relativo ao canto do tile (bx, by)
   for (let q = 0; q < t.length; q += 9) {
     const ax = (ox + t[q]) / px - 0.5, ay = (oy - t[q + 1]) / px - 0.5, bx = (ox + t[q + 3]) / px - 0.5, by = (oy - t[q + 4]) / px - 0.5, cx = (ox + t[q + 6]) / px - 0.5, cy = (oy - t[q + 7]) / px - 0.5;
     const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), i1 = Math.min(255, Math.floor(Math.max(ax, bx, cx)));
@@ -621,7 +627,9 @@ function waterMask(W, mx0, my0, px, m) {
       const wb = ((i - ax) * (cy - ay) - (cx - ax) * (j - ay)) / det, wc = ((bx - ax) * (j - ay) - (i - ax) * (by - ay)) / det, wa = 1 - wb - wc;
       if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
       const k = j * 256 + i, h = wa * ha + wb * hb + wc * hc - 0.5;
-      if (m[k] !== 2) m[k] = 8;
+      if (code === 8) { if (m[k] !== 2) m[k] = 8; }
+      else if (m[k] === 0 || m[k] === 1) m[k] = 9;
+      else if (m[k] !== 8) continue; // mar, praia: o leito não mexe
       if (h < OW[k]) OW[k] = h;
     }
   }
@@ -673,7 +681,7 @@ class ElevCache {
         // Mapterhorn (zooms 1–13). Se não houver o tile (mar aberto), ele falhar ou o aparelho alterar as cores da
         // imagem, false: segue a Terrarium como antes
         let done = await mtLoad(z, x, y, d);
-        e.src = done ? 'mapterhorn' : 'terrarium';
+        e.src = done || 'terrarium';
         if (done && mtWaterPatch(z, x, y)) { // baía de Sydney: a água vem da Terrarium (ver mapterhorn.js)
           const t = new Float32Array(65536);
           try { await terrarium(z, x, y, t); mtFixWater(d, t); e.src = 'mapterhorn+agua'; } catch (er) { /* fica o Mapterhorn */ }
@@ -1112,13 +1120,14 @@ export class Terrain {
   // (metros Mercator a partir do canto bx, by); info = o que o mundo quer de volta ao remontar o tile (waterOf). Onde o relevo de satélite é irregular, o
   // chão ficava por cima da água do lago e aparecia a foto escura do lago como se fosse chão (Pampulha preta, Rio Negro
   // com manchas): o fundo desce até 0,5 m abaixo da água e o terreno ali é desenhado como água.
-  addWater(key, bx, by, tris, info) {
+  // carve (opcional, mesmo formato): leito dos rios em linha, onde o chão só desce, sem ser pintado de água
+  addWater(key, bx, by, tris, info, carve = null) {
     const W0 = this.waters.get(key);
     if (W0) { this.waters.delete(key); this.waters.set(key, W0); if (W0.info?.good || !info?.good) return; this.waters.delete(key); }
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (let q = 0; q < tris.length; q += 3) { const x = bx + tris[q], y = by + tris[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    for (const T of carve ? [tris, carve] : [tris]) for (let q = 0; q < T.length; q += 3) { const x = bx + T[q], y = by + T[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (!(x1 >= x0)) return;
-    const W = { tris, bx, by, info, x0, x1, y0, y1 };
+    const W = { tris, bx, by, info, x0, x1, y0, y1, carve: carve && carve.length ? carve : null };
     this.waters.set(key, W);
     for (const [k, Q] of this.waters) { if (this.waters.size <= 200) break; this.waters.delete(k); this.waterTiles(Q, false); } // os mais antigos saem (e o fundo volta)
     this.waterTiles(W, true);
@@ -1254,16 +1263,16 @@ export class Terrain {
         if (d[k] < 0.3 && !deprAt(mx0 + ((k & 255) + 0.5) * px, my0 - ((k >> 8) + 0.5) * px)) { idx.push(k); val.push(d[k]); d[k] = 0.5; }
         continue;
       }
-      if (mk !== 2 && mk !== 4 && mk !== 8) continue;
+      if (mk !== 2 && mk !== 4 && mk !== 8 && mk !== 9) continue;
       const v = d[k];
       let nv = v;
       if (mk === 2) { if (v > -1) nv = -1; }
-      else if (mk === 8) {
+      else if (mk === 8 || mk === 9) {
         // só o miolo (os 8 vizinhos também água): a beira não muda, e a rua ou casa da margem continua no chão
         const i = k & 255, j = k >> 8; let inner = true;
         for (let dj = -1; dj <= 1 && inner; dj++) for (let di = -1; di <= 1; di++) {
           const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii > 255 || jj > 255) continue;
-          const q = m[jj * 256 + ii]; if (q !== 8 && q !== 2) { inner = false; break; }
+          const q = m[jj * 256 + ii]; if (q !== 8 && q !== 9 && q !== 2) { inner = false; break; }
         }
         if (inner && OW[k] < v) nv = Math.max(OW[k], v - 8); // no máximo 8 m: se a água calculada errar feio, o chão fica e é desenhado como água
       }

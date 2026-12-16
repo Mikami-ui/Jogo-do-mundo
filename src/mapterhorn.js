@@ -13,6 +13,15 @@ import { fetchBytes } from './net.js';
 export const MT_URL = (z, x, y) => `https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`;
 export const MT_MIN_Z = 1, MT_MAX_Z = 13;
 
+// Relevo próprio de uma prévia (ANADEM misto em São Paulo, ver tests/geo/auditoria/ANADEM.md): a página define
+// window.ATLAS_RELEVO = { base: 'anadem/', nome: 'anadem-misto', tiles: { 'z/x/y': bytes } } antes do jogo. Os tiles
+// listados vêm de lá, na mesma grade e codificação do Mapterhorn (512 px); se falharem, volta o Mapterhorn. Sem isso
+// (o jogo de sempre), nada muda.
+export function localTile(z, x, y) {
+  const L = typeof window !== 'undefined' ? window.ATLAS_RELEVO : null;
+  return L && L.tiles && L.tiles[z + '/' + x + '/' + y] ? { url: L.base + z + '/' + x + '/' + y + '.webp', nome: L.nome || 'local' } : null;
+}
+
 // tile de altitude (z, x, y) que deve vir do Mapterhorn
 export function mtCovers(z, x, y) {
   const n = 2 ** z;
@@ -101,30 +110,33 @@ function parent(z, x, y) {
   const key = z + '/' + x + '/' + y;
   let s = store.get(key);
   if (s && s.until && performance.now() > s.until) { store.delete(key); s = null; }
-  if (s) { store.delete(key); store.set(key, s); return s.p; } // mais recente no fim
-  s = { p: null, until: 0 };
-  s.p = (async () => {
-    const { bytes } = await fetchBytes(MT_URL(z, x, y));
+  if (s) { store.delete(key); store.set(key, s); return s; } // mais recente no fim
+  s = { p: null, until: 0, src: 'mapterhorn' };
+  const get = async (url) => {
+    const { bytes } = await fetchBytes(url);
     const bmp = await decode(bytes);
     if (bmp.width !== 512 || bmp.height !== 512) { bmp.close?.(); throw new Error('tamanho'); }
     const px = new Uint8ClampedArray(pixels(bmp, 512, 512)); bmp.close?.();
     return px;
-  })();
+  };
+  const loc = localTile(z, x, y);
+  s.p = loc ? get(loc.url).then((px) => { s.src = loc.nome; return px; }, () => get(MT_URL(z, x, y))) : get(MT_URL(z, x, y));
   // falha: sem o tile (404) desiste de vez; rede caiu, tenta o Mapterhorn de novo daqui a 1 min (até lá, Terrarium)
   s.p.catch((er) => { s.until = performance.now() + (er && er.permanent ? 36e5 : 6e4); });
   store.set(key, s);
   while (store.size > KEEP) store.delete(store.keys().next().value);
-  return s.p;
+  return s;
 }
 
-// Preenche d (256×256) com o tile de altitude vindo do Mapterhorn. true = deu certo; false = usar a Terrarium.
+// Preenche d (256×256) com o tile de altitude vindo do Mapterhorn. Devolve o nome da fonte que carregou de fato
+// ('mapterhorn' ou o relevo próprio da prévia); false = usar a Terrarium.
 export async function mtLoad(z, x, y, d) {
   if (!mtCovers(z, x, y) || !(await mtUsable())) return false;
   try {
-    const rgba = await parent(z - 1, x >> 1, y >> 1);
+    const s = parent(z - 1, x >> 1, y >> 1), rgba = await s.p;
     mtQuadrant(rgba, x & 1, y & 1, d);
     for (let i = 0; i < 65536; i += 4099) if (!(d[i] > -12000 && d[i] < 9000)) return false; // lixo: não confia
-    return true;
+    return s.src;
   } catch (er) { return false; }
 }
 

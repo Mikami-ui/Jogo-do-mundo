@@ -208,7 +208,7 @@ export function limitExpansion(profiles,layers,size,walk) {
     const scale=size/layer.extent;
     for(const ft of layer.features) {
       const linear=name==='waterway';
-      const margin=linear?halfWidth(ft.props):0;
+      const margin=linear?(ft.hwMax??halfWidth(ft.props)):0;
       if(isTunnel(ft.props)||ft.props.intermittent===1&&linear||linear&&!margin) continue;
       for(const ring of ft.geom) {
         let a=linear?null:ring.at(-1)?.map(v=>v*scale);
