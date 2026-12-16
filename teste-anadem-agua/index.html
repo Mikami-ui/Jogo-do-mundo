@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Atlas · Teste ANADEM e água</title>
+<meta name="application-name" content="Atlas">
+<meta name="apple-mobile-web-app-title" content="Atlas">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta name="description" content="Explorador do mundo real em 3D: relevo, satélite, casas, clima ao vivo, voo, caminhada e nado.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700;1,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>html,body{margin:0;height:100%;background:#0b0d12;color:#f4f1ea;font-family:system-ui,sans-serif;overflow:hidden}#c{position:fixed;inset:0;width:100vw;height:100vh;display:block}#boot0{position:fixed;inset:0;display:grid;place-items:center;font-size:14px;opacity:.7}</style>
+<script type="importmap">
+{ "imports": { "three": "./three-0.170.0.module.min.js" } }
+</script>
+</head>
+<body>
+<!-- Esta página é só uma casca: a interface e o estilo são montados pelo próprio jogo (game.js),
+     para que uma cópia antiga desta página guardada no aparelho continue funcionando com o jogo novo. -->
+<canvas id="c"></canvas>
+<div id="boot0">Atlas · Teste ANADEM e água · Carregando…</div>
+<script>/* relevo ANADEM misto só em São Paulo; ?relevo=atual volta ao relevo de sempre */ if(!/[?&]relevo=atual/.test(location.search)) window.ATLAS_RELEVO={"base":"anadem/","nome":"anadem-misto","tiles":{"12/1514/2321":1,"12/1514/2322":1,"12/1514/2323":1,"12/1514/2324":1,"12/1514/2325":1,"12/1514/2326":1,"12/1514/2327":1,"12/1514/2328":1,"12/1514/2329":1,"12/1515/2321":1,"12/1515/2322":1,"12/1515/2323":1,"12/1515/2324":1,"12/1515/2325":1,"12/1515/2326":1,"12/1515/2327":1,"12/1515/2328":1,"12/1515/2329":1,"12/1516/2321":1,"12/1516/2322":1,"12/1516/2323":1,"12/1516/2324":1,"12/1516/2325":1,"12/1516/2326":1,"12/1516/2327":1,"12/1516/2328":1,"12/1516/2329":1,"12/1517/2321":1,"12/1517/2322":1,"12/1517/2323":1,"12/1517/2324":1,"12/1517/2325":1,"12/1517/2326":1,"12/1517/2327":1,"12/1517/2328":1,"12/1517/2329":1,"12/1518/2321":1,"12/1518/2322":1,"12/1518/2323":1,"12/1518/2324":1,"12/1518/2325":1,"12/1518/2326":1,"12/1518/2327":1,"12/1518/2328":1,"12/1518/2329":1,"12/1519/2321":1,"12/1519/2322":1,"12/1519/2323":1,"12/1519/2324":1,"12/1519/2325":1,"12/1519/2326":1,"12/1519/2327":1,"12/1519/2328":1,"12/1519/2329":1,"12/1520/2321":1,"12/1520/2322":1,"12/1520/2323":1,"12/1520/2324":1,"12/1520/2325":1,"12/1520/2326":1,"12/1520/2327":1,"12/1520/2328":1,"12/1520/2329":1,"11/758/1163":1,"11/758/1160":1,"11/757/1161":1,"11/757/1164":1,"11/759/1161":1,"11/760/1160":1,"11/759/1164":1,"11/760/1163":1,"11/758/1162":1,"11/757/1163":1,"11/757/1160":1,"11/759/1163":1,"11/760/1162":1,"11/759/1160":1,"11/758/1161":1,"11/758/1164":1,"11/757/1162":1,"11/760/1161":1,"11/760/1164":1,"11/759/1162":1,"10/378/582":1,"10/379/582":1,"10/380/582":1,"10/380/581":1,"10/378/581":1,"10/379/581":1,"10/378/580":1,"10/379/580":1,"10/380/580":1,"9/189/291":1,"9/190/290":1,"9/190/291":1,"9/189/290":1,"8/94/145":1,"8/95/145":1}};</script>
+<script type="module" src="src/main.js?v=b24eef2abc"></script>
+</body>
+</html>
