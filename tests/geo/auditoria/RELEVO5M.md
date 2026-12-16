@@ -3,6 +3,19 @@
 Prévia: `/teste-relevo-5m/` (botão **10 m / 5 m** na barra de cima, padrão 10 m). O jogo principal não muda: o botão só
 aparece quando a página define `window.ATLAS_RELEVO5M`.
 
+## Opção nas configurações
+
+Menu → Ajustes → **Detalhe do relevo**: botões **10 m** e **5 m**, com a explicação de cada um logo abaixo.
+
+* Sem escolha do jogador, vale a do aparelho: computador e celular forte (8 GB de memória e 8 núcleos ou mais, pelo
+  que o navegador informa) começam em 5 m; os demais celulares, os iPhones (o Safari não informa a memória) e o modo
+  seguro (depois de falta de memória de vídeo) começam em 10 m. A nota diz "Escolhido automaticamente para este
+  aparelho".
+* Tocou numa opção, ela fica salva (`jdm-settings.relevo`) até ele trocar de novo.
+* Nas prévias o botão rápido da barra de cima continua, ligado à mesma opção.
+* Testado (`relevo5m/set5.mjs`): celular comum → 10 m, celular forte → 5 m, computador → 5 m; trocar e recarregar
+  mantém a escolha nos quatro casos, sem erros.
+
 ## Onde existe
 
 | Fonte | Zoom | Pixel (no equador) | Onde |

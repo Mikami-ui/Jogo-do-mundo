@@ -196,7 +196,7 @@ const PLACES = [
 ];
 
 // ---------------- ajustes ----------------
-const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', planes: true, char: 'm', full: true, boost: 1, bld: true, dist: '1', lbl: true, snd: true, inv: false, blur: true, sens: 1 };
+const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', relevo: 'auto', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', planes: true, char: 'm', full: true, boost: 1, bld: true, dist: '1', lbl: true, snd: true, inv: false, blur: true, sens: 1 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jdm-settings') || '{}') }; } catch (e) { /* sem storage */ }
 const saveS = () => { try { localStorage.setItem('jdm-settings', JSON.stringify(S)); } catch (e) { /* ok */ } };
@@ -682,24 +682,42 @@ async function playHere() {
 $('btn-menu').onclick = () => toggleMenu();
 $('menu-close').onclick = () => toggleMenu(false);
 $('btn-cam').onclick = () => toast(rig.next());
-// Prévia do relevo de 5 m (window.ATLAS_RELEVO5M na página): botão na barra de cima alterna 10 m ⇄ 5 m. Padrão 10 m.
-// O 5 m só existe onde há laser no Mapterhorn (Europa, EUA, Japão…); no Brasil fica igual ao 10 m. ?relevo=5m força.
-if (typeof window !== 'undefined' && window.ATLAS_RELEVO5M) {
-  let r5 = false;
-  try { r5 = localStorage.getItem('jdm-relevo5m') === '1'; } catch (e) { /* ok */ }
-  const qr = new URLSearchParams(location.search).get('relevo');
-  if (qr === '5m') r5 = true; else if (qr === '10m') r5 = false;
-  const b = document.createElement('button');
-  b.id = 'btn-relevo'; b.className = 'ib'; b.style.cssText = 'width:auto;padding:0 10px;font:600 13px/1 system-ui,sans-serif;color:#fff';
-  const show = () => { b.textContent = r5 ? '5 m' : '10 m'; b.title = 'Relevo: ' + b.textContent + ' (toque para trocar)'; b.style.borderColor = r5 ? 'var(--acc)' : ''; };
-  b.onclick = () => {
-    r5 = !r5; terrain.setFineRes(r5 ? 2 : 1); show();
-    try { localStorage.setItem('jdm-relevo5m', r5 ? '1' : '0'); } catch (e) { /* ok */ }
-    toast(r5 ? 'Relevo 5 m: só onde há laser (Europa, EUA, Japão…). No Brasil não muda.' : 'Relevo 10 m (padrão)', 3.5);
-  };
-  terrain.setFineRes(r5 ? 2 : 1); show();
-  $('topbar').prepend(b);
+// Detalhe do relevo (configurações): 10 m ou 5 m. Sem escolha do jogador, vale a do aparelho: computador e celular
+// forte (8 GB e 8 núcleos ou mais) começam em 5 m; os demais, e o modo seguro, em 10 m. Tocou numa opção, ela fica salva
+// até ele trocar. ?relevo=5m|10m força só nesta visita (medições). Nas prévias (window.ATLAS_RELEVO5M) há também um
+// botão rápido na barra de cima, ligado à mesma opção.
+const relevoAuto = () => {
+  if (safeMode) return '10';
+  if (!matchMedia('(pointer: coarse)').matches) return '5';
+  return (navigator.deviceMemory || 0) >= 8 && (navigator.hardwareConcurrency || 0) >= 8 ? '5' : '10';
+};
+if (S.relevo === 'auto') { try { const o = localStorage.getItem('jdm-relevo5m'); if (o === '1' || o === '0') { S.relevo = o === '1' ? '5' : '10'; saveS(); } } catch (e) { /* ok */ } }
+const relevoQ = new URLSearchParams(location.search).get('relevo');
+const relevoNow = () => (relevoQ === '5m' ? '5' : relevoQ === '10m' ? '10' : S.relevo === '5' || S.relevo === '10' ? S.relevo : relevoAuto());
+let relevoBtn = null;
+function applyRelevo() {
+  const r = relevoNow();
+  terrain.setFineRes(r === '5' ? 2 : 1);
+  $('set-relevo').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === r));
+  $('set-relevo-v').textContent = S.relevo === 'auto' ? 'Escolhido automaticamente para este aparelho: ' + r + ' m.' : '';
+  if (relevoBtn) { relevoBtn.textContent = r + ' m'; relevoBtn.title = 'Detalhe do relevo: ' + r + ' m (toque para trocar)'; relevoBtn.style.borderColor = r === '5' ? 'var(--acc)' : ''; }
 }
+function setRelevo(v) {
+  S.relevo = v; saveS(); applyRelevo();
+  toast(v === '5' ? 'Relevo 5 m: só onde há laser (Europa, EUA, Japão…). No Brasil não muda.' : 'Relevo 10 m', 3.5);
+}
+for (const v of ['10', '5']) {
+  const b = document.createElement('button'); b.textContent = v + ' m'; b.dataset.v = v;
+  b.onclick = () => setRelevo(v);
+  $('set-relevo').appendChild(b);
+}
+if (typeof window !== 'undefined' && window.ATLAS_RELEVO5M) {
+  relevoBtn = document.createElement('button');
+  relevoBtn.id = 'btn-relevo'; relevoBtn.className = 'ib'; relevoBtn.style.cssText = 'width:auto;padding:0 10px;font:600 13px/1 system-ui,sans-serif;color:#fff';
+  relevoBtn.onclick = () => setRelevo(relevoNow() === '5' ? '10' : '5');
+  $('topbar').prepend(relevoBtn);
+}
+applyRelevo();
 $('menu').addEventListener('click', (e) => { if (e.target.id === 'menu') toggleMenu(false); });
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   if (!b.classList.contains('on')) { sound.init(); sound.uiTab(); }
