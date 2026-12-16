@@ -142,8 +142,9 @@ export async function mtLoad(z, x, y, d) {
 
 // Detalhe fino: o tile (z, x, y) de 512 px inteiro em alturas (Float32 512×512), sem passar pela memória dos tiles da
 // base. null = o Mapterhorn não tem esse tile (sem fonte fina ali: Brasil, Andes, Himalaia…); erro de rede sobe.
-export async function mtFine(z, x, y) {
-  if (z < MT_MIN_Z || z > MT_MAX_Z || !(await mtUsable())) return null;
+// res = 2 (modo 5 m, só nas prévias): os quatro filhos z+1 lado a lado (Float32 1024×1024). Onde falta algum filho
+// (o dado nacional não chega a 5 m ali) volta para o de 10 m.
+async function fine512(z, x, y) {
   let bytes;
   try { ({ bytes } = await fetchBytes(MT_URL(z, x, y))); } catch (er) { if (er && er.permanent) return null; throw er; }
   const bmp = await decode(bytes);
@@ -153,4 +154,20 @@ export async function mtFine(z, x, y) {
   for (let k = 0, p = 0; k < 262144; k++, p += 4) f[k] = px[p] * 256 + px[p + 1] + px[p + 2] / 256 - 32768;
   for (let i = 0; i < 262144; i += 8191) if (!(f[i] > -12000 && f[i] < 9000)) return null; // lixo: não confia
   return f;
+}
+export const MT_FINE5_Z = 14; // o filho mais fundo que o modo 5 m pede
+export async function mtFine(z, x, y, res = 1) {
+  if (z < MT_MIN_Z || z > MT_MAX_Z || !(await mtUsable())) return null;
+  if (res === 2 && z + 1 <= MT_FINE5_Z) {
+    const kids = await Promise.all([0, 1, 2, 3].map((q) => fine512(z + 1, 2 * x + (q & 1), 2 * y + (q >> 1))));
+    if (kids.every(Boolean)) {
+      const f = new Float32Array(1048576);
+      for (let q = 0; q < 4; q++) {
+        const o = (q >> 1) * 512 * 1024 + (q & 1) * 512, c = kids[q];
+        for (let j = 0; j < 512; j++) f.set(c.subarray(j * 512, j * 512 + 512), o + j * 1024);
+      }
+      return f;
+    }
+  }
+  return fine512(z, x, y);
 }

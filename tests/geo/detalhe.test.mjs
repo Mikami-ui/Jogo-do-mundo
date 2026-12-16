@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Scene } from 'three';
 import { Terrain } from '../../src/terrain.js';
 import { Frame, tileMinX, tileMaxY, tileSize } from '../../src/geo.js';
-import { fineResidual, fineAt, fineBlend, fineWeight, peakControl, PEAK_MIN } from '../../src/relief.js';
+import { fineResidual, fineAt, fineBlend, fineWeight, fineSide, peakControl, PEAK_MIN } from '../../src/relief.js';
 
 // base suave (rampa) e fino = base + uma crista estreita que a base não tem
 const raw = Float32Array.from({ length: 65536 }, (_, k) => 1000 + (k & 255) * 2 + (k >> 8));
@@ -149,4 +149,76 @@ test('pico do OSM: agora a partir de 100 m (Pão de Açúcar, 396 m), com as mes
   const low = cone.map((v) => v * 0.25);
   assert.equal(peakControl(low, 128, 128, 17.6, 81, 95), null, 'abaixo de 100 m');
   assert.equal(peakControl(new Float32Array(65536).fill(300), 128, 128, 17.6, 300, 380), null, 'sem cume no DEM');
+});
+
+// ---- modo 5 m (prévia): resíduo 1024×1024 vindo dos quatro tiles z14 ----
+const fine5 = Float32Array.from({ length: 1048576 }, (_, k) => {
+  const i = k & 1023, j = k >> 10;
+  return bil(raw, 256, (i + 0.5) / 4 - 0.5, (j + 0.5) / 4 - 0.5) + (Math.abs(i - 600) < 2 ? 9 : 0) + (j === 333 ? -4 : 0);
+});
+
+test('5 m: resíduo 1024 devolve o lidar em cada pixel fino, com o mesmo alinhamento do de 10 m', () => {
+  const R = fineResidual(fine5, raw);
+  assert.equal(R.length, 1048576); assert.equal(fineSide(R), 1024); assert.equal(fineSide(fineResidual(fine, raw)), 512);
+  for (const [i, j] of [[600, 50], [601, 900], [10, 333], [100, 100], [1023, 1023], [0, 0], [599, 333]]) {
+    const x = (i + 0.5) / 4 - 0.5, y = (j + 0.5) / 4 - 0.5;
+    assert.ok(Math.abs(bil(raw, 256, x, y) + fineAt(R, x, y) - fine5[j * 1024 + i]) < 0.06, i + ',' + j);
+  }
+  // um 5 m que é só o 10 m repetido dá o mesmo relevo do 10 m em qualquer ponto
+  const rep = Float32Array.from({ length: 1048576 }, (_, k) => fine[((k >> 10) >> 1) * 512 + ((k & 1023) >> 1)]);
+  const R10 = fineResidual(fine, raw), R5 = fineResidual(rep, raw);
+  for (const [x, y] of [[149.75, 24.75], [150.25, 100.25], [40, 70]]) assert.ok(Math.abs(fineAt(R10, x, y) - fineAt(R5, x, y)) < 0.06, x + ',' + y);
+});
+
+test('5 m: a malha z18 fica com um quarto do passo (~5 m); z17 continua na metade; trocar o modo descarta o detalhe', () => {
+  const { t, e, f, x, y } = setup();
+  e.fine = { st: 'ok', R: fineResidual(fine5, raw), used: 0 };
+  t.fineSet.add(e);
+  const Tile = t.roots[0].constructor;
+  const n18 = new Tile(t, 18, x * 32 + 19, y * 32 + 7, null); n18.tex = { state: 'fail' };
+  n18.build(e.data, n18.elevTile());
+  assert.equal(n18.fineOn, true); assert.equal(n18.gridStep, 1);
+  for (const [u, v] of [[0, 0], [0.5, 0.25], [1, 1], [0.40625, 0.84375]]) {
+    const mx = n18.minX + u * n18.size, my = n18.maxY - v * n18.size;
+    assert.ok(Math.abs(n18.heightUV(u, v) - t.heightAt(f.mercToLocalX(mx), f.mercToLocalZ(my)).h) < 0.05, u + ',' + v);
+  }
+  const n17 = new Tile(t, 17, x * 16 + 9, y * 16 + 3, null); n17.tex = { state: 'fail' };
+  n17.build(e.data, n17.elevTile());
+  assert.equal(n17.gridStep, 1);
+  // com o detalhe de 10 m, o z18 fica na metade (como antes)
+  e.fine = { st: 'ok', R: fineResidual(fine, raw), used: 0 };
+  const m18 = new Tile(t, 18, x * 32 + 19, y * 32 + 7, null); m18.tex = { state: 'fail' };
+  m18.build(e.data, m18.elevTile());
+  assert.equal(m18.gridStep, 2);
+  // padrão 10 m; trocar para 5 m tira o detalhe guardado e marca as malhas para refazer
+  assert.equal(t.fineRes, 1);
+  t.oceanDirty.clear();
+  t.setFineRes(2);
+  assert.equal(t.fineRes, 2); assert.equal(e.fine, null); assert.equal(t.fineSet.size, 0);
+  assert.ok(t.oceanDirty.has(t.elev.key(e.z, e.x, e.y)));
+  t.setFineRes(7); assert.equal(t.fineRes, 1); // valor estranho: volta ao padrão
+});
+
+test('resíduo por faixas de linhas (repartido entre quadros) é idêntico ao de uma vez, em 10 m e 5 m', () => {
+  for (const F of [fine, fine5]) {
+    const n = Math.round(Math.sqrt(F.length)), whole = fineResidual(F, raw), R = new Int16Array(n * n);
+    for (let j = 0; j < n; j += 128) fineResidual(F, raw, R, j, j + 128);
+    assert.deepEqual(R, whole);
+  }
+});
+
+test('trocar o modo com a malha já montada: ela pede o detalhe novo uma vez; sem troca, nada muda', () => {
+  const { t, e, x, y } = setup();
+  const Tile = t.roots[0].constructor;
+  const n18 = new Tile(t, 18, x * 32 + 19, y * 32 + 7, null); n18.tex = { state: 'fail' };
+  n18.build(e.data, n18.elevTile());
+  assert.equal(n18.fineGen, t.fineGen); // nasceu na geração atual: o select não pede nada a mais
+  t.setFineRes(2);
+  assert.notEqual(n18.fineGen, t.fineGen); assert.equal(e.fine, null);
+  t.fineAgain(n18, 1);
+  assert.equal(e.fine.st, 'idle'); // na fila do agendador; enquanto não sair da fila, pede de novo no próximo quadro
+  e.fine.st = 'loading'; t.fineAgain(n18, 1);
+  assert.equal(n18.fineGen, t.fineGen); // começou: não pede mais
+  const far = new Tile(t, 15, x * 4 + 2, y * 4 + 1, null); far.fineGen = -1; t.fineAgain(far, 1);
+  assert.equal(far.fineGen, t.fineGen); // longe (z < 16): não usa detalhe
 });

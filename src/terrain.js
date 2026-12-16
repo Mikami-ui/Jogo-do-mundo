@@ -1,7 +1,7 @@
 // Terreno em quadtree: elevação real (Mapterhorn: Copernicus GLO-30 e fontes nacionais — mapterhorn.js; reserva: Terrain Tiles / Terrarium)
 // + imagens de satélite,
 // projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
-import { summitSample, peakControl, withPeaks, fineResidual, fineAt, fineWeight, fineBlend } from './relief.js';
+import { summitSample, peakControl, withPeaks, fineResidual, fineAt, fineWeight, fineBlend, fineSide } from './relief.js';
 import { climateAt } from './climate.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
@@ -13,7 +13,7 @@ import { mtLoad, mtWaterPatch, mtFixWater, mtFine } from './mapterhorn.js';
 const N = 32;                 // segmentos por tile
 const ELEV_MAX_Z = 13;
 // Detalhe fino (lidar, ver relief.js): o tile z13 de 512 px do Mapterhorn sobre a base z13 de 256 px. Só onde ele existe,
-// só nas malhas de perto (z16+) e no máximo FINE_KEEP tiles guardados (512 KB cada)
+// só nas malhas de perto (z16+) e no máximo FINE_KEEP tiles guardados (512 KB cada no modo 10 m, 2 MB no de 5 m)
 const FINE_MESH_Z = 16, FINE_KEEP = 8;
 const TREE_Z = 16;
 export const IMAGERY = {
@@ -781,6 +781,7 @@ class Node {
     this.imgZ = Math.min(z, tm.imgMaxZ);
     this.tex = null; this.treeSet = null; this.treePg = null; this.oldSet = null; this.oldPg = null; this.tJob = null; this.treesDone = false; this.heights = null;
     this.btex = null; this.bz = 0; this.waitT = 0; // foto emprestada de um ancestral enquanto a própria não chega
+    this.fineGen = tm.fineGen; // malha montada nesta geração do modo de detalhe (10 m ⇄ 5 m)
   }
   get ez() { return Math.min(Math.max(this.z - 2, 0), ELEV_MAX_Z); }
   elevTile() { const ez = this.ez, s = 2 ** (this.z - ez); return { z: ez, x: Math.floor(this.wx / s), y: Math.floor(this.y / s), s }; }
@@ -947,7 +948,8 @@ class Node {
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 2));
     geo.setAttribute('aDry', new THREE.BufferAttribute(dry, 1));
-    this.gridStep = this.fineOn && step0 > 1 ? step0 / 2 : step0;
+    // detalhe de 10 m: a metade do passo; de 5 m (resíduo 1024): um quarto onde dá (z18–19), senão a metade
+    this.gridStep = this.fineOn && step0 > 1 ? step0 / (step0 >= 4 && fineSide(FR) === 1024 ? 4 : 2) : step0;
     geo.setIndex(tm.indices[this.gridStep]);
     const own = this.tex.state === 'ok', te = own ? this.tex : this.btex;
     const iz = own ? this.imgZ : this.btex ? this.bz : this.imgZ, is = 2 ** (this.z - iz);
@@ -1052,6 +1054,7 @@ export class Terrain {
     this.roots = [];
     // mar falso: polígonos de oceano do mapa de ruas por tile vetorial, tiles de altitude a refazer e malhas a refazer
     this.oceans = new Map(); this.landQ = new Map(); this.flats = new Map(); this.seamDirty = []; this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map(); this.fineSet = new Set(); this.holes = new Map();
+    this.fineRes = 1; this.fineGen = 0; this.fineStats = { tiles: 0, t5: 0, ms: 0 };
     this.elev.after = (e) => { this.oceanFix(e); };
     this.reset();
   }
@@ -1407,13 +1410,22 @@ export class Terrain {
     if (F.st !== 'idle') return F;
     // só sobre a base do próprio Mapterhorn (o resíduo é contra ela); a baía de Sydney tem a água corrigida: fica sem
     if (e.z !== ELEV_MAX_Z || e.src !== 'mapterhorn' || mtWaterPatch(e.z, e.x, e.y)) { F.st = 'none'; return F; }
+    const res = this.fineRes;
     this.elev.sched.want('f' + this.elev.key(e.z, e.x, e.y), prio + 0.25, async () => {
-      if (F.st !== 'idle' || e.fine !== F) return;
+      if (F.st !== 'idle' || e.fine !== F || res !== this.fineRes) return;
       F.st = 'loading';
       try {
-        const fine = await mtFine(e.z, e.x, e.y), raw = fine && new Float32Array(65536);
+        const t0 = performance.now(), fine = await mtFine(e.z, e.x, e.y, res), raw = fine && new Float32Array(65536);
+        if (e.fine !== F) return; // trocou de modo (10 m ⇄ 5 m) no meio
         if (!fine || !(await mtLoad(e.z, e.x, e.y, raw))) { F.st = 'none'; return; } // sem fonte fina ali (Brasil, Andes…)
-        F.R = fineResidual(fine, raw); F.st = 'ok'; F.used = performance.now();
+        // por faixas de 128 linhas, cedendo a vez entre elas (o quadro não espera o tile inteiro)
+        const n = Math.round(Math.sqrt(fine.length)), R = new Int16Array(n * n);
+        for (let j = 0; j < n; j += 128) {
+          fineResidual(fine, raw, R, j, j + 128);
+          if (j + 128 < n) { await new Promise((r) => setTimeout(r, 0)); if (e.fine !== F) return; }
+        }
+        F.R = R; F.st = 'ok'; F.used = performance.now();
+        const st = this.fineStats; st.tiles++; st.ms += F.used - t0; if (fineSide(F.R) === 1024) st.t5++;
         for (const o of this.fineSet) if (this.elev.map.get(this.elev.key(o.z, o.x, o.y)) !== o || o.fine?.st !== 'ok') this.fineSet.delete(o);
         this.fineSet.add(e);
         if (this.fineSet.size > FINE_KEEP) { // sai o usado há mais tempo (fica longe do jogador): as malhas de lá voltam à base
@@ -1425,6 +1437,25 @@ export class Terrain {
     });
     return F;
   }
+  // modo do detalhe fino: 1 = 10 m (padrão), 2 = 5 m (prévia). Trocar descarta o detalhe guardado: as malhas voltam à
+  // base e o detalhe novo chega aos poucos, como numa viagem
+  setFineRes(r) {
+    r = r === 2 ? 2 : 1;
+    if (r === this.fineRes) return;
+    this.fineRes = r; this.fineGen++;
+    for (const e of this.elev.map.values()) if (e.fine) { const ok = e.fine.st === 'ok'; e.fine = null; if (ok) this.fineDirty(e); }
+    this.fineSet.clear();
+    this.fineStats = { tiles: 0, t5: 0, ms: 0 };
+  }
+  // malha já montada antes da troca de modo: pede o detalhe novo uma vez (quem nasce depois pede ao montar)
+  fineAgain(n, prio) {
+    if (n.z < FINE_MESH_Z) { n.fineGen = this.fineGen; return; }
+    const et = n.elevTile(), e = et.z === ELEV_MAX_Z ? this.elev.map.get(this.elev.key(et.z, et.x, et.y)) : null;
+    if (!e || e.state !== 'ok') { n.fineGen = this.fineGen; return; }
+    if (this.fineWant(e, prio).st !== 'idle') n.fineGen = this.fineGen;
+  }
+  // memória do detalhe guardado (bytes) e quantos tiles estão em 5 m
+  fineMem() { let b = 0, t5 = 0; for (const e of this.fineSet) if (e.fine?.R) { b += e.fine.R.byteLength; if (fineSide(e.fine.R) === 1024) t5++; } return { b, n: this.fineSet.size, t5 }; }
   fineOf(e) { const F = e && e.fine; if (!F || F.st !== 'ok') return null; F.used = performance.now(); return F.R; }
   // peso do detalhe por pixel da base: 0 onde o jogo mexeu no relevo (mar, praia, lago, cidade, ruas, cortes) e na beira
   // do tile (o resíduo de cada lado da divisa é outro: sumindo nela, o chão fica contínuo)
@@ -1619,6 +1650,7 @@ export class Terrain {
     const prio = this.prio(n, vis);
     if (!n.ready) { n.request(prio); return; }
     if (n.btex || n.texWait) n.upgradeTex(prio);
+    if (n.fineGen !== this.fineGen) this.fineAgain(n, prio);
     const want = n.z < this.maxZ && d < n._s * this.splitF && (vis || d < n._s * 0.9) && n.z < 20;
     if (want) {
       const ch = n.ensureChildren();

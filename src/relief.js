@@ -64,20 +64,29 @@ function bil(d, n, x, y) {
   const tx = x - i, ty = y - j, o = j * n + i;
   return (d[o] * (1 - tx) + d[o + 1] * tx) * (1 - ty) + (d[o + n] * (1 - tx) + d[o + n + 1] * tx) * ty;
 }
-// fine: 512×512 (m); raw: a base 256×256 do mesmo tile, como veio da fonte (antes das correções do jogo)
-export function fineResidual(fine, raw) {
-  const R = new Int16Array(262144);
-  for (let j = 0, k = 0; j < 512; j++) {
-    const v = (j + 0.5) / 2 - 0.5;
-    for (let i = 0; i < 512; i++, k++) {
-      const r = Math.round((fine[k] - bil(raw, 256, (i + 0.5) / 2 - 0.5, v)) * FINE_DM);
+// fine: n×n (m), n = 512 (10 m, Mapterhorn z13) ou 1024 (5 m, os quatro z14); raw: a base 256×256 do mesmo tile, como
+// veio da fonte (antes das correções do jogo). O pixel fino k cobre o centro (k + 0,5)/s − 0,5 da base (s = n/256)
+// Pode ser feito por faixas de linhas [j0, j1) num R já criado (o jogo reparte entre quadros: no celular o de 5 m
+// inteiro de uma vez travava a tela por um instante)
+export function fineResidual(fine, raw, R = null, j0 = 0, j1 = Infinity) {
+  const n = Math.round(Math.sqrt(fine.length)), s = n / 256;
+  R = R || new Int16Array(n * n); j1 = Math.min(j1, n);
+  for (let j = j0, k = j0 * n; j < j1; j++) {
+    const v = (j + 0.5) / s - 0.5;
+    for (let i = 0; i < n; i++, k++) {
+      const r = Math.round((fine[k] - bil(raw, 256, (i + 0.5) / s - 0.5, v)) * FINE_DM);
       R[k] = r > 32767 ? 32767 : r < -32767 ? -32767 : r;
     }
   }
   return R;
 }
+// lado do resíduo: 512 (10 m) ou 1024 (5 m)
+export const fineSide = (R) => (R.length === 1048576 ? 1024 : 512);
 // resíduo (m) no ponto (x, y) em pixels da base, com o −0,5 de sampleBilinear (centro do pixel 0 = 0)
-export const fineAt = (R, x, y) => bil(R, 512, 2 * x + 0.5, 2 * y + 0.5) / FINE_DM;
+export const fineAt = (R, x, y) => {
+  const n = fineSide(R), s = n / 256;
+  return bil(R, n, s * (x + 0.5) - 0.5, s * (y + 0.5) - 0.5) / FINE_DM;
+};
 // peso do detalhe (0–1) no mesmo ponto: W é 256×256 com 0 onde a base foi mexida
 export const fineWeight = (W, x, y) => bil(W, 256, x, y);
 // altura final: hb = base (bilinear), hp = base com o cone de pico do OSM. Com o detalhe inteiro (w = 1) vale o lidar

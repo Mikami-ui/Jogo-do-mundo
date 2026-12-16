@@ -1,0 +1,190 @@
+{
+ "gornergrat": {
+  "mode": "5m",
+  "btn": "5 m",
+  "tLoad": 222.653,
+  "bytes": {
+   "mapa/ruas": 2060850,
+   "outros": 3911291,
+   "foto (esri)": 12551775,
+   "mapterhorn z12": 146837,
+   "mapterhorn z0": 122373,
+   "mapterhorn z1": 124537,
+   "mapterhorn z3": 174949,
+   "mapterhorn z4": 187443,
+   "mapterhorn z2": 201348,
+   "mapterhorn z6": 576689,
+   "mapterhorn z5": 205934,
+   "mapterhorn z7": 272238,
+   "mapterhorn z8": 509266,
+   "mapterhorn z10": 566507,
+   "mapterhorn z9": 953892,
+   "mapterhorn z11": 579984,
+   "mapterhorn z14": 2543608
+  },
+  "reqs": {
+   "mapa/ruas": 20,
+   "outros": 85,
+   "foto (esri)": 702,
+   "mapterhorn z12": 2,
+   "mapterhorn z0": 1,
+   "mapterhorn z1": 1,
+   "mapterhorn z3": 1,
+   "mapterhorn z4": 1,
+   "mapterhorn z2": 1,
+   "mapterhorn z6": 3,
+   "mapterhorn z5": 1,
+   "mapterhorn z7": 1,
+   "mapterhorn z8": 3,
+   "mapterhorn z10": 5,
+   "mapterhorn z9": 5,
+   "mapterhorn z11": 4,
+   "mapterhorn z14": 16
+  },
+  "bMove": 1036534,
+  "heapMB": 16.3,
+  "info": {
+   "tris": 337408,
+   "n18": 31,
+   "n18s1": 31,
+   "fine": {
+    "b": 8388608,
+    "n": 4,
+    "t5": 4
+   },
+   "fstats": {
+    "tiles": 4,
+    "t5": 4,
+    "ms": 42834.299999999814
+   },
+   "q": "media",
+   "dpr": 1.5,
+   "gl": {
+    "geometries": 340,
+    "textures": 274
+   }
+  },
+  "lt": {
+   "n": 187,
+   "totalMs": 226244,
+   "maxMs": 1939
+  },
+  "cpu": {
+   "ms": 6.9,
+   "tris": 550502,
+   "calls": 266
+  },
+  "still": {
+   "n": 30,
+   "fps": 0.7,
+   "med": 1373.1,
+   "p95": 1572.3,
+   "max": 1575,
+   "longos": 30
+  },
+  "move": {
+   "n": 40,
+   "fps": 0.6,
+   "med": 1655,
+   "p95": 1832,
+   "max": 1911,
+   "longos": 40
+  },
+  "ground": 3111.899071414374,
+  "errs": []
+ },
+ "yosemite": {
+  "mode": "5m",
+  "btn": "5 m",
+  "tLoad": 260.684,
+  "bytes": {
+   "mapa/ruas": 735067,
+   "outros": 3857804,
+   "foto (esri)": 12814334,
+   "mapterhorn z12": 519571,
+   "mapterhorn z0": 122371,
+   "mapterhorn z1": 100811,
+   "mapterhorn z2": 105218,
+   "mapterhorn z3": 302157,
+   "mapterhorn z5": 506702,
+   "mapterhorn z7": 238697,
+   "mapterhorn z8": 832464,
+   "mapterhorn z4": 263165,
+   "mapterhorn z6": 465364,
+   "mapterhorn z9": 803530,
+   "mapterhorn z11": 332287,
+   "mapterhorn z10": 502844,
+   "mapterhorn z14": 3510558
+  },
+  "reqs": {
+   "mapa/ruas": 19,
+   "outros": 81,
+   "foto (esri)": 709,
+   "mapterhorn z12": 8,
+   "mapterhorn z0": 1,
+   "mapterhorn z1": 1,
+   "mapterhorn z2": 1,
+   "mapterhorn z3": 2,
+   "mapterhorn z5": 4,
+   "mapterhorn z7": 1,
+   "mapterhorn z8": 4,
+   "mapterhorn z4": 2,
+   "mapterhorn z6": 2,
+   "mapterhorn z9": 5,
+   "mapterhorn z11": 4,
+   "mapterhorn z10": 3,
+   "mapterhorn z14": 24
+  },
+  "bMove": 3159716,
+  "heapMB": 28.9,
+  "info": {
+   "tris": 252416,
+   "n18": 17,
+   "n18s1": 17,
+   "fine": {
+    "b": 8388608,
+    "n": 4,
+    "t5": 4
+   },
+   "fstats": {
+    "tiles": 4,
+    "t5": 4,
+    "ms": 84744.79999999981
+   },
+   "q": "media",
+   "dpr": 1.5,
+   "gl": {
+    "geometries": 312,
+    "textures": 228
+   }
+  },
+  "lt": {
+   "n": 168,
+   "totalMs": 265102,
+   "maxMs": 2813
+  },
+  "cpu": {
+   "ms": 17.7,
+   "tris": 635805,
+   "calls": 231
+  },
+  "still": {
+   "n": 30,
+   "fps": 0.4,
+   "med": 2371.5,
+   "p95": 3244.3,
+   "max": 3365,
+   "longos": 30
+  },
+  "move": {
+   "n": 40,
+   "fps": 0.4,
+   "med": 2641.1,
+   "p95": 4602.7,
+   "max": 4746,
+   "longos": 40
+  },
+  "ground": 1370.6693944648187,
+  "errs": []
+ }
+}
