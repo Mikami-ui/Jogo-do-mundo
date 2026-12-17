@@ -1,6 +1,13 @@
 {
   "name": "atlas",
   "private": true,
-  "scripts": { "build": "./build.sh" },
-  "devDependencies": { "esbuild": "^0.24.0", "three": "0.170.0" }
+  "scripts": {
+    "build": "./build.sh"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "fzstd": "^0.1.1",
+    "hyparquet": "^1.35.2",
+    "three": "0.170.0"
+  }
 }

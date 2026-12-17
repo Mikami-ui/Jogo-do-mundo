@@ -16,9 +16,22 @@ const ELEV_MAX_Z = 13;
 // só nas malhas de perto (z16+) e no máximo FINE_KEEP tiles guardados (512 KB cada no modo 10 m, 2 MB no de 5 m)
 const FINE_MESH_Z = 16, FINE_KEEP = 8;
 const TREE_Z = 16;
+// Onde não tem foto, a Esri devolve sempre o mesmo quadro cinza "Map data not yet available", em qualquer zoom:
+// 2521 bytes (soma FNV-1a 92d9118f). Antes só era descartado nos zooms 18–19 (pelo tamanho mínimo, `placeholder`) e,
+// nos outros, virava o chão: a Groenlândia inteira, a Antártida e o mar aberto (tests/geo/auditoria/IMAGENS.md)
+export const ESRI_BLANK = { size: 2521, sum: 0x92d9118f };
+const ESRI_URL = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 export const IMAGERY = {
-  esri: { name: 'Esri World Imagery', maxZ: 19, placeholder: 3600, url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, credit: 'Imagens © Esri, Maxar, Earthstar Geographics' },
+  esri: { name: 'Esri World Imagery', maxZ: 19, placeholder: 3600, blank: ESRI_BLANK, url: ESRI_URL, credit: 'Imagens © Esri, Maxar, Earthstar Geographics' },
   s2: { name: 'Sentinel-2 cloudless (EOX)', maxZ: 15, url: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`, credit: 'Sentinel-2 cloudless 2020 © EOX IT Services (dados Copernicus)' },
+  // a Esri e, onde ela não tem foto de perto (cidades da Groenlândia, Península Antártica, ilhas no meio do mar), o
+  // Sentinel-2 de 2025 no mesmo tile (10 m: até o zoom 15, acima disso o pedaço usa o 15). Onde nem ele tem, o servidor
+  // manda um quadro de uma cor só: PNG de 116 bytes (gelo do interior, Antártida funda, oceano) ou, no oceano no zoom 15,
+  // JPEG azul liso de 671 bytes. Falta, e vale a Esri de longe (foto de verdade do Sentinel-2 tem mais: mar com navio, 979).
+  // O globo do menu continua com a Esri (`globe`).
+  misto: { name: 'Esri + Sentinel-2 2025', maxZ: 19, placeholder: 3600, blank: ESRI_BLANK, url: ESRI_URL, globe: 'esri',
+    fill: { maxZ: 15, minBytes: 700, url: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/${z}/${y}/${x}.jpg` },
+    credit: 'Imagens © Esri, Maxar, Earthstar Geographics · Sentinel-2 cloudless 2025 © EOX IT Services (dados Copernicus)' },
 };
 const ELEV_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 
@@ -64,11 +77,29 @@ function getPixels(bmp) {
   c.drawImage(bmp, 0, 0, 256, 256);
   return c.getImageData(0, 0, 256, 256).data;
 }
-async function fetchBitmap(url, minBytes = 0) {
+// é o quadro "sem dados"? (tamanho exato e soma dos bytes: tile de verdade com 2521 bytes passa)
+export function isBlankTile(bytes, blank) {
+  if (!blank || bytes.length !== blank.size) return false;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) { h ^= bytes[i]; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h === blank.sum;
+}
+const semFoto = () => Object.assign(fail('sem dados', true), { semFoto: true });
+async function fetchBitmap(url, minBytes = 0, blank = null) {
   const { bytes, type } = await fetchBytes(url);
-  if (bytes.length < minBytes) throw fail('sem dados', true); // tile "Map data not yet available"
+  if (bytes.length < minBytes || isBlankTile(bytes, blank)) throw semFoto(); // tile "Map data not yet available"
   try { return await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }
   catch (er) { throw fail('imagem inválida', true); }
+}
+// foto de um tile pela fonte escolhida. Sem foto ali: erro permanente (o pedaço passa a usar um zoom menor)
+export async function loadPhoto(src, z, x, y) {
+  const I = IMAGERY[src];
+  try { return await fetchBitmap(I.url(z, x, y), z >= 18 ? I.placeholder || 0 : 0, I.blank); }
+  catch (err) {
+    if (!I.fill || !err.semFoto) throw err;
+    if (z > I.fill.maxZ) throw err; // o pedaço desce até o zoom do complemento
+    return fetchBitmap(I.fill.url(z, x, y), I.fill.minBytes);
+  }
 }
 
 // ---------------- índice compartilhado (grade + saias) ----------------
@@ -101,7 +132,7 @@ const VERT = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 ${ATMO_GLSL}
 uniform vec2 uTileRel; uniform float uTileSize; uniform vec3 uMerc; uniform vec2 uCamLL; uniform vec2 uNoiseOff; uniform vec2 uDetOff; uniform mat4 uShadowMatrix;
-attribute vec2 aOcn; varying vec2 vOcn; attribute float aDry; varying float vDry;
+attribute vec3 aOcn; varying vec3 vOcn; attribute float aDry; varying float vDry;
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 void main(){
@@ -159,6 +190,36 @@ void main(){
   #include <logdepthbuf_vertex>
 }`;
 
+// Água pela cor da foto: mar e lagoas rasas que o relevo marca 1–4 m acima de zero são azul-escuros na foto.
+// A sombra de prédio também é azul-escura (só o céu azul a ilumina) e virava lagoa no meio da cidade (Pentágono,
+// Crystal City). A sombra é quase preta ou com o azul estourado sobre o verde (ruído do JPEG no escuro) e, na média de
+// ~32 m em volta (mipmap da foto), se mistura com telhados e asfalto claros e deixa de ser azul; o mar e a lagoa
+// continuam azuis. Cores lineares (a foto é sRGB). Medido em fotos reais da Esri: tests/geo/auditoria/imagens/agua-foto.py
+// Nos centros de arranha-céus (Tóquio, Osaka, Miami, Jacarta) a sombra é tão larga que a área de ~32 m inteira fica
+// azul-escura: aí olha também a média de ~128 m (lgUp níveis de mip acima), que já pega telhado e rua e deixa de ser
+// azul; o mar, a baía e a lagoa continuam azuis nessa escala. Varredura de 91 lugares: agua-mundo.py
+export const AGUA_FOTO = { pxBR: 2.2, pxBG: 0.85, pxBGmax: 2.0, pxLum: [0.006, 0.22], areaM: 32, arBR: 1.6, arBG: 0.8, arBGmax: 2.0, arLum: [0.006, 0.22], lgUp: 2, lgBR: 1.3 };
+const LUM = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+// p = cor do pixel, a = cor média da área em volta, a2 = média da área maior (mesma regra do shader, para os testes)
+export function fotoAgua(p, a, a2, W = AGUA_FOTO) {
+  const l = LUM(p), la = LUM(a);
+  return p[2] > p[0] * W.pxBR && p[2] > p[1] * W.pxBG && p[2] < p[1] * W.pxBGmax && l > W.pxLum[0] && l < W.pxLum[1]
+    && a[2] > a[0] * W.arBR && a[2] > a[1] * W.arBG && a[2] < a[1] * W.arBGmax && la > W.arLum[0] && la < W.arLum[1]
+    && a2[2] > a2[0] * W.lgBR;
+}
+const SRGB_LIN = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+const gf = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v)); // número como float do GLSL
+const W_ = AGUA_FOTO;
+const FOTO_AGUA_GLSL = /* glsl */`
+bool fotoAguaPx(vec3 p, float l) {
+  return p.b > p.r * ${gf(W_.pxBR)} && p.b > p.g * ${gf(W_.pxBG)} && p.b < p.g * ${gf(W_.pxBGmax)} && l > ${gf(W_.pxLum[0])} && l < ${gf(W_.pxLum[1])};
+}
+bool fotoAguaArea(vec3 a) {
+  float la = dot(a, vec3(0.2126, 0.7152, 0.0722));
+  return a.b > a.r * ${gf(W_.arBR)} && a.b > a.g * ${gf(W_.arBG)} && a.b < a.g * ${gf(W_.arBGmax)} && la > ${gf(W_.arLum[0])} && la < ${gf(W_.arLum[1])};
+}
+bool fotoAguaLonge(vec3 a) { return a.b > a.r * ${gf(W_.lgBR)}; }`;
+
 const FRAG = /* glsl */`
 #include <common>
 #include <packing>
@@ -166,11 +227,12 @@ const FRAG = /* glsl */`
 ${ATMO_GLSL}
 uniform float uCloudLod; uniform sampler2D uParent; uniform vec2 uParentOffset; uniform float uParentMix;
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
+uniform float uTileSize; // lado do tile em metros
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
 uniform float uFlat; uniform vec2 uFlatD; uniform float uArid; uniform vec3 uBiome; // tundra, taiga, campo seco
 uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen; uniform vec3 uSeaCol; uniform vec3 uFreshCol;
 varying float vDry; // 1 = terra seca abaixo do nível do mar (DEPRESSOES)
-varying vec2 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou)
+varying vec3 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou); z = cidade (prédio perto)
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 // Etapa 2 — chão de perto com cores lisas por tipo. O tipo sai da cor da foto de satélite (suavizada):
@@ -188,6 +250,7 @@ float lightDots(vec2 p, float cs) {
   return mix(d, 1.0, smoothstep(0.35, 1.2, pix));
 } // força das luzes das cidades vistas do alto
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+${FOTO_AGUA_GLSL}
 const vec3 C_FOREST = vec3(0.204, 0.318, 0.165), C_GRASS = vec3(0.4, 0.565, 0.247), C_STRAW = vec3(0.6, 0.557, 0.384);
 const vec3 C_SAND = vec3(0.831, 0.776, 0.639), C_SOIL = vec3(0.604, 0.478, 0.361), C_ASPH = vec3(0.416, 0.424, 0.435);
 const vec3 C_CONC = vec3(0.659, 0.655, 0.635), C_WHITE = vec3(0.827, 0.808, 0.765), C_SNOW = vec3(0.929, 0.941, 0.953);
@@ -297,8 +360,13 @@ void main(){
   // (decide pela foto original, não pela cor lisa)
   // faixa de areia na beira-mar: clara e amarelada na foto → é chão, não água
   if (water && uHasTex > 0.5 && raw.r > raw.b * 1.12 && rlum > 0.16) water = false;
-  // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água
-  else if (!water && uHasTex > 0.5 && vH < 12.0 && raw.b > raw.r * 2.2 && raw.b > raw.g * 0.85 && rlum < 0.22) water = true;
+  // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água. Só se a área de ~32 m
+  // em volta também for azul-escura e a de ~128 m ainda azul: sombra de prédio não é lagoa (AGUA_FOTO)
+  else if (!water && uHasTex > 0.5 && vH < 12.0 && vOcn.z < 0.5 && fotoAguaPx(raw, rlum)) { // e não no meio da cidade (vOcn.z)
+    float lvA = log2(${gf(W_.areaM)} * uUvX.z * 256.0 / uTileSize);
+    water = fotoAguaArea(mix(textureLod(uTex, tuv, clamp(lvA, 0.0, 8.0)).rgb, coarse, blend))
+      && fotoAguaLonge(mix(textureLod(uTex, tuv, clamp(lvA + ${gf(W_.lgUp)}, 0.0, 8.0)).rgb, coarse, blend));
+  }
   // onde o mapa de ruas diz o que é, ele manda: água turva da baía (verde-marrom na foto) continua sendo mar
   // (a cor da foto confundia com areia ou asfalto e, molhada de chuva, ficava preta) e a areia da praia é chão.
   // Cobertura contínua nos pixels mistos do mapa. Sem mapa conserva a
@@ -721,7 +789,7 @@ class TexCache {
         if (e.state !== 'idle') return;
         e.state = 'loading';
         try {
-          const bmp = await fetchBitmap(IMAGERY[src].url(z, x, y), z >= 18 ? IMAGERY[src].placeholder || 0 : 0);
+          const bmp = await loadPhoto(src, z, x, y);
           if (e.needPixels) e.pixels = new Uint8ClampedArray(getPixels(bmp));
           const t = new THREE.Texture(bmp);
           t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
@@ -800,6 +868,9 @@ class Node {
     if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) {
       tm.texs.release(this.tex); this.imgZ--; this.tex = null; return;
     }
+    // nenhum dos zooms tentados tem foto (Groenlândia, Antártida, mar aberto): a foto de um pedaço maior já carregada,
+    // em vez de montar sem foto nenhuma (quadrado escuro no mar, cor de reserva em terra)
+    if (this.tex.state === 'fail' && !this.btex) this.borrowTex();
     if (ee.state === 'ok' && this.z >= FINE_MESH_Z && et.z === ELEV_MAX_Z) tm.fineWant(ee, prio); // chega depois: refaz a malha
     if (ee.state === 'ok' && (this.tex.state === 'ok' || this.tex.state === 'fail')) this.build(ee.data, et);
     else if (ee.state === 'ok') {
@@ -831,6 +902,26 @@ class Node {
       if (!this.tex) { this.tex = e; tm.texs.acquire(e); }
     }
     if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) { tm.texs.release(this.tex); this.imgZ--; this.tex = null; return; }
+    if (this.tex.state === 'fail') {
+      // a própria não existe em zoom nenhum: usa a do ancestral mais próximo que já tem foto e troca quando um mais
+      // próximo ainda ganhar a dele (o primeiro a chegar costuma ser um bem maior, mais borrado e de outra cor: no mar
+      // aberto ficava um quadrado escuro em volta do jogador)
+      if (!this.mesh) return;
+      let best = null, bz = this.btex ? this.bz : -1;
+      for (let p = this.parent; p && p.z > bz; p = p.parent) { // um nó de zoom z só tem foto de zoom ≤ z
+        const own = p.tex && p.tex.state === 'ok', e = own ? p.tex : p.btex, z = own ? p.imgZ : p.bz;
+        if (e && e.tex && z > bz) { best = e; bz = z; }
+      }
+      if (best) {
+        this.tm.texs.acquire(best); this.tm.texs.release(this.btex); this.btex = best; this.bz = bz;
+        const u = this.mesh.material.uniforms, is = 2 ** (this.z - bz), ss = 1 / is;
+        u.uTex.value = best.tex; u.uHasTex.value = 1;
+        u.uUvX.value.set((this.wx - Math.floor(this.wx / is) * is) * ss, (this.y - Math.floor(this.y / is) * is) * ss, ss, ss);
+      }
+      // continua olhando até estar com a foto do zoom em que os ancestrais param de ter foto própria
+      this.texWait = !this.btex || this.bz < this.imgZ - 1;
+      return;
+    }
     if (this.tex.state !== 'ok' || !this.mesh) return;
     const it = this.imgTile(), ss = 1 / it.s, u = this.mesh.material.uniforms;
     this.photoStart = null;
@@ -864,7 +955,7 @@ class Node {
     const source = tm.elev.map.get(tm.elev.key(et.z, et.x, et.y));
     const peaks = source?.peaks;
     const preserve = this.z >= 12 && sub === 2 * N;
-    const SM = source?.sea; // mapa de mar do tile (mapa de ruas): 1 = mar
+    const SM = source?.sea, UM = source?.urb; // mapa de mar do tile (mapa de ruas): 1 = mar; cidade (prédio perto): 1
     const FR = this.z >= FINE_MESH_Z ? tm.fineOf(source) : null, FW = FR ? tm.fineWeights(source) : null;
     this.fineOn = !!FR;
     // z17–19 pulam vértices para ficar com o espaçamento do z16 (~19 m, o da base). Com o detalhe fino, a metade (~10 m)
@@ -915,22 +1006,24 @@ class Node {
       nor[k * 3] = -dx * il; nor[k * 3 + 1] = il; nor[k * 3 + 2] = -dz * il;
     }
     const base = (N + 1) * (N + 1);
-    const ocn = new Float32Array(VERTS * 2);
-    if (SM) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const ocn = new Float32Array(VERTS * 3); // x = mar (ou lago, rio), y = areia (negativo: lago ou rio), z = cidade
+    if (SM || UM) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const k = j * (N + 1) + i, fx = clamp(ox + (i / N) * sub - 0.5, 0, 255), fy = clamp(oy + (j / N) * sub - 0.5, 0, 255);
       const i0 = Math.min(Math.floor(fx), 254), j0 = Math.min(Math.floor(fy), 254), tx = fx - i0, ty = fy - j0, o = j0 * 256 + i0;
-      const w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], q = [SM[o], SM[o + 1], SM[o + 256], SM[o + 257]];
-      for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 2] += w[a]; else if (q[a] === 2) ocn[k * 2 + 1] += w[a]; else if (q[a] === 3) { ocn[k * 2] += w[a]; ocn[k * 2 + 1] -= w[a]; } }
+      const w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty];
+      if (SM) { const q = [SM[o], SM[o + 1], SM[o + 256], SM[o + 257]];
+        for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 3] += w[a]; else if (q[a] === 2) ocn[k * 3 + 1] += w[a]; else if (q[a] === 3) { ocn[k * 3] += w[a]; ocn[k * 3 + 1] -= w[a]; } } }
+      if (UM) ocn[k * 3 + 2] = w[0] * UM[o] + w[1] * UM[o + 1] + w[2] * UM[o + 256] + w[3] * UM[o + 257];
     }
     // a pintura de mar, lago, rio e praia no chão segue a grade grossa de antes: com o dobro de vértices, um rio estreito
     // (1–2 pixels do mapa) virava uma fila de losangos pintados de água no leito (Zermatt)
-    if (SM && HC) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    if ((SM || UM) && HC) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       if (i % step0 === 0 && j % step0 === 0) continue;
       const I = Math.min(i - (i % step0), N - step0), J = Math.min(j - (j % step0), N - step0), tx = (i - I) / step0, ty = (j - J) / step0;
       const a = J * (N + 1) + I, row = (N + 1) * step0, k = j * (N + 1) + i;
-      for (let ch = 0; ch < 2; ch++) {
-        const b = ocn[(a + step0) * 2 + ch], c = ocn[(a + row) * 2 + ch];
-        ocn[k * 2 + ch] = tx + ty <= 1 ? ocn[a * 2 + ch] * (1 - tx - ty) + b * tx + c * ty : ocn[(a + row + step0) * 2 + ch] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
+      for (let ch = 0; ch < 3; ch++) {
+        const b = ocn[(a + step0) * 3 + ch], c = ocn[(a + row) * 3 + ch];
+        ocn[k * 3 + ch] = tx + ty <= 1 ? ocn[a * 3 + ch] * (1 - tx - ty) + b * tx + c * ty : ocn[(a + row + step0) * 3 + ch] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
       }
     }
     const skirt = Math.max(this.size * tm.frame.k * 0.02, 5, mx - mn); // a borda desce o desnível inteiro do pedaço: fecha as frestas nos paredões
@@ -939,14 +1032,14 @@ class Node {
       for (let k = 0; k <= N; k++) {
         const [i, j] = e(k), src = j * (N + 1) + i, dst = base + s * (N + 1) + k;
         pos[dst * 3] = i / N; pos[dst * 3 + 1] = H[src] - skirt; pos[dst * 3 + 2] = j / N;
-        ocn[dst * 2] = ocn[src * 2]; ocn[dst * 2 + 1] = ocn[src * 2 + 1]; dry[dst] = dry[src];
+        ocn[dst * 3] = ocn[src * 3]; ocn[dst * 3 + 1] = ocn[src * 3 + 1]; ocn[dst * 3 + 2] = ocn[src * 3 + 2]; dry[dst] = dry[src];
         nor[dst * 3] = nor[src * 3]; nor[dst * 3 + 1] = nor[src * 3 + 1]; nor[dst * 3 + 2] = nor[src * 3 + 2];
       }
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 2));
+    geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 3));
     geo.setAttribute('aDry', new THREE.BufferAttribute(dry, 1));
     // detalhe de 10 m: a metade do passo; de 5 m (resíduo 1024): um quarto onde dá (z18–19), senão a metade
     this.gridStep = this.fineOn && step0 > 1 ? step0 / (step0 >= 4 && fineSide(FR) === 1024 ? 4 : 2) : step0;
@@ -957,7 +1050,8 @@ class Node {
     const ss = 1 / it.s;
     const has = !!(te && te.state === 'ok' && te.tex);
     if (own && this.btex) { tm.texs.release(this.btex); this.btex = null; }
-    this.texWait = !own && this.tex.state !== 'fail'; // montado sem a própria foto: continua pedindo (upgradeTex)
+    // montado sem a própria foto: continua pedindo (upgradeTex). Sem foto em zoom nenhum: espera a de um ancestral, ou uma melhor
+    this.texWait = !own && (this.tex.state !== 'fail' || !has || iz < this.imgZ - 1);
     const climate = this.z >= 10 ? climateAt(myToLat(this.maxY - this.size / 2), wrapLon(mxToLon(this.minX + this.size / 2))) : {};
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,
@@ -1149,14 +1243,14 @@ export class Terrain {
   // poder refazer quando chega um polígono melhor. Marca as malhas que precisam ser refeitas.
   oceanFix(e) { this.oceanFixCore(e); this.seamFix(e); }
   oceanFixCore(e) {
-    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !this.flats.size && !e.oIdx && !e.sea)) return;
+    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !this.flats.size && !e.oIdx && !e.sea && !e.urb)) return;
     const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT, px = tsT / 256;
     const list = [], wlist = [];
     for (const P of this.oceans.values()) if (P.mx0 < mx0 + tsT && mx0 < P.mx0 + P.ts && P.my1 - P.ts < my0 && my0 - tsT < P.my1) list.push(P);
     for (const W of this.waters.values()) if (W.x0 <= mx0 + tsT && W.x1 >= mx0 && W.y0 <= my0 && W.y1 >= my0 - tsT) wlist.push(W);
     const flist = [];
     if (e.z === ELEV_MAX_Z) for (const F of this.flats.values()) if (F.ex === e.x && F.ey === e.y) flist.push(F);
-    if (!list.length && !wlist.length && !flist.length && !e.oIdx && !e.sea) return;
+    if (!list.length && !wlist.length && !flist.length && !e.oIdx && !e.sea && !e.urb) return;
     list.sort((a, b) => a.z - b.z); // visão geral primeiro; o detalhe sobrescreve
     const m = OM; m.fill(0);
     for (const P of list) oceanMask(P, mx0, my0, px, m);
@@ -1165,12 +1259,18 @@ export class Terrain {
     const d = e.data, old = OO; old.set(d);
     if (e.oIdx) for (let q = e.oIdx.length - 1; q >= 0; q--) d[e.oIdx[q]] = e.oVal[q]; // volta ao original (de trás para frente: o primeiro valor guardado de cada pixel é o original)
     const idx = [], val = [];
+    let U = null; // cidade: prédio do mapa a até ~2–3 pixels (ver flatten e e.urb abaixo)
     if (flist.length) { // cidades (ver flatten): antes do mar, sobre o relevo original
       const M = FM; M.fill(0); let i0 = 256, i1 = -1, j0 = 256, j1 = -1;
       FT.fill(0);
       for (const F of flist) if (F.mask) for (let j = 0; j < F.span; j++) for (let i = 0; i < F.span; i++) if (F.mask[j * F.span + i]) {
         const ii = F.ox + i, jj = F.oy + j; M[jj * 256 + ii] = 1;
         if (ii < i0) i0 = ii; if (ii > i1) i1 = ii; if (jj < j0) j0 = jj; if (jj > j1) j1 = jj;
+      }
+      if (i1 >= 0) { // a máscara da cidade com um pixel a mais de folga (~15–19 m)
+        U = new Uint8Array(65536);
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (M[j * 256 + i])
+          for (let jj = Math.max(0, j - 1); jj <= Math.min(255, j + 1); jj++) U.fill(1, jj * 256 + Math.max(0, i - 1), jj * 256 + Math.min(255, i + 1) + 1);
       }
       if (i1 >= 0) {
         // peso = fração da máscara no quadrado 5×5 em volta: 1 no meio da cidade, caindo a 0 dois pixels fora dela. Sem isso a
@@ -1288,8 +1388,12 @@ export class Terrain {
     const prevS = e.sea; let S = null;
     for (let k = 0; k < 65536; k++) { const mk = m[k]; if (mk === 2 || mk === 4 || mk === 8) { if (!S) S = new Uint8Array(65536); S[k] = mk === 4 ? 2 : mk === 8 ? 3 : 1; } }
     e.sea = S;
+    // cidade pelo mapa (1 = prédio a até ~40–60 m): ali a cor da foto não diz que é água. A sombra larga dos arranha-céus é
+    // azul-escura como o mar mesmo na média de 128 m (Tóquio, Shiodome); a água que só a foto vê fica longe de prédio
+    // (Baía de Manila). Medido em tests/geo/auditoria/imagens/agua-mundo.py
+    const prevU = e.urb; e.urb = U;
     let bx0 = 256, by0 = 256, bx1 = -1, by1 = -1;
-    for (let k = 0; k < 65536; k++) if (d[k] !== old[k] || (S ? S[k] : 0) !== (prevS ? prevS[k] : 0)) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }
+    for (let k = 0; k < 65536; k++) if (d[k] !== old[k] || (S ? S[k] : 0) !== (prevS ? prevS[k] : 0) || (U ? U[k] : 0) !== (prevU ? prevU[k] : 0)) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }
     if (bx1 < 0) return;
     const key = this.elev.key(e.z, e.x, e.y), bb = this.oceanDirty.get(key);
     if (bb) { bb[0] = Math.min(bb[0], bx0); bb[1] = Math.min(bb[1], by0); bb[2] = Math.max(bb[2], bx1); bb[3] = Math.max(bb[3], by1); }
@@ -1593,6 +1697,36 @@ export class Terrain {
     const py = Math.min(255, Math.floor((n.y - it.y * it.s) * ss + ((n.maxY - my) / n.size) * ss));
     const o = (py * 256 + px) * 4, p = n.tex.pixels;
     return [p[o], p[o + 1], p[o + 2]];
+  }
+  // cidade pelo mapa aqui (prédio a até ~40–60 m: e.urb, ver oceanFixCore)? Igual ao canal z do chão desenhado
+  urbAt(x, z) {
+    const f = this.frame, mx = ((f.localToMx(x) + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX, my = f.localToMy(z);
+    const ts = tileSize(ELEV_MAX_Z), tx = Math.floor((mx + MERC_MAX) / ts), ty = Math.floor((MERC_MAX - my) / ts), e = this.elev.get(ELEV_MAX_Z, tx, ty);
+    if (!e?.urb) return false;
+    const i = clamp(Math.floor(((mx + MERC_MAX) / ts - tx) * 256), 0, 255), j = clamp(Math.floor(((MERC_MAX - my) / ts - ty) * 256), 0, 255);
+    return e.urb[j * 256 + i] === 1;
+  }
+  // a foto diz que aqui é água (AGUA_FOTO: o pixel e as médias de ~32 m e ~128 m em volta, como o shader; nunca no meio da
+  // cidade pelo mapa)? null = foto não carregou
+  photoWaterAt(x, z) {
+    const c = this.colorAt(x, z); if (!c) return null;
+    if (this.urbAt(x, z)) return false;
+    const n = this._colNode, p = n.tex.pixels, it = n.imgTile();
+    const mpp = (n.size * it.s * this.frame.k) / 256, lv = Math.log2(AGUA_FOTO.areaM / mpp);
+    const B = 2 ** Math.max(0, Math.min(8, Math.round(lv))), B2 = 2 ** Math.max(0, Math.min(8, Math.round(lv + AGUA_FOTO.lgUp)));
+    const ss = 256 / it.s, f = this.frame;
+    const px = Math.min(255, Math.floor((n.wx - it.x * it.s) * ss + ((f.localToMx(x) - n.minX) / n.size) * ss));
+    const py = Math.min(255, Math.floor((n.y - it.y * it.s) * ss + ((n.maxY - f.localToMy(z)) / n.size) * ss));
+    // média de um bloco alinhado como o mipmap (a de 128 m pode ter 256 × 256 px: guardada por foto e bloco)
+    const media = (S) => {
+      const x0 = px - (px % S), y0 = py - (py % S), key = S * 65536 + y0 * 256 + x0;
+      if (n._lgPix !== p) { n._lgPix = p; n._lg = new Map(); }
+      let a = n._lg.get(key); if (a) return a;
+      a = [0, 0, 0];
+      for (let j = y0; j < y0 + S; j++) for (let i = x0; i < x0 + S; i++) { const o = (j * 256 + i) * 4; a[0] += SRGB_LIN[p[o]]; a[1] += SRGB_LIN[p[o + 1]]; a[2] += SRGB_LIN[p[o + 2]]; }
+      a = a.map((v) => v / (S * S)); n._lg.set(key, a); return a;
+    };
+    return fotoAgua([SRGB_LIN[c[0]], SRGB_LIN[c[1]], SRGB_LIN[c[2]]], media(B), media(B2));
   }
   update(camera, C, camAlt, maxDist) {
     const f = ++this.frameNo;

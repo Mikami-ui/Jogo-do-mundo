@@ -8,9 +8,10 @@ import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { decodeMVT, toPolygons } from './mvt.js';
 import { fetchBytes } from './net.js';
+import { GBA, gbaPiso, gbaQuer } from './gba.js';
 import { PMTiles, FetchSource } from './vendor/pmtiles.js';
 import { makeMaterials, propGeometries, lin } from './scenery.js';
-import { tileSize, tileMinX, tileMaxY, MERC_MAX, RE, mulberry, clamp, mxToLon, myToLat } from './geo.js';
+import { tileSize, tileMinX, tileMaxY, MERC_MAX, RE, mulberry, clamp, mxToLon, myToLat, wrapLon } from './geo.js';
 import { climateAt } from './climate.js';
 
 const s2l = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -22,6 +23,48 @@ const OV_CATALOG = 'https://stac.overturemaps.org/catalog.json';
 const OV_KEYS = ['height', 'num_floors', 'min_height', 'is_underground', 'has_parts', 'roof_color', 'facade_color', 'class', '@geometry_source'];
 const hex2lin = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return null; const n = parseInt(m[1], 16); return [s2l((n >> 16) / 255), s2l(((n >> 8) & 255) / 255), s2l((n & 255) / 255)]; };
 const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+// Overture: prédio com partes (has_parts) é desenhado só pelas partes. No Pentágono as únicas partes no mapa são as
+// cumeeiras (23–25 m): o corpo do prédio sumia e sobravam lajes finas voando, com árvores da foto no lugar dos telhados.
+// Para cada contorno com partes: se nenhuma parte dentro dele chega ao chão, devolve a base da parte mais baixa (o contorno
+// entra do chão até ali). Contorno sem parte dentro (nesta célula) ou com parte no chão: fica como antes (só as partes).
+// Quarteirão com prédio que passa da borda dele (o Pentágono tem 470 m; o quarteirão, ~380 m): a caixa de todos os
+// contornos (coordenadas da célula), ou null se tudo cabe no quadrado do quarteirão. A malha é montada pela distância até
+// essa caixa: de longe apareciam só as cumeeiras dos quarteirões vizinhos, sem o corpo do prédio.
+export function chunkReach(ch, half) {
+  let x0 = ch.cx - half, x1 = ch.cx + half, z0 = ch.cz - half, z1 = ch.cz + half;
+  for (const r of ch.recs) for (const p of r.rings[0]) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
+  return x0 < ch.cx - half || x1 > ch.cx + half || z0 < ch.cz - half || z1 > ch.cz + half ? [x0, z0, x1, z1] : null;
+}
+// distância da origem (câmera) até a caixa [x0, z0, x1, z1] deslocada por (ox, oz) e escalada por s
+export const boxDist = (b, ox, oz, s) => Math.hypot(Math.max(ox + b[0] * s, 0, -(ox + b[2] * s)), Math.max(oz + b[1] * s, 0, -(oz + b[3] * s)));
+export function partFloors(B, P) {
+  const res = new Map(); if (!B || !P) return res;
+  const pts = [];
+  for (const ft of P.features) {
+    if (ft.props.is_underground) continue;
+    for (const poly of toPolygons(ft.geom)) {
+      let x = 0, z = 0; for (const q of poly.outer) { x += q[0]; z += q[1]; }
+      pts.push(x / poly.outer.length / P.extent, z / poly.outer.length / P.extent, +ft.props.min_height || 0);
+    }
+  }
+  if (!pts.length) return res;
+  for (const ft of B.features) {
+    if (!ft.props.has_parts || ft.props.is_underground) continue;
+    let low = Infinity;
+    for (const poly of toPolygons(ft.geom)) {
+      const R = poly.outer.map((q) => [q[0] / B.extent, q[1] / B.extent]), H = poly.holes.map((h) => h.map((q) => [q[0] / B.extent, q[1] / B.extent]));
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const q of R) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < z0) z0 = q[1]; if (q[1] > z1) z1 = q[1]; }
+      for (let i = 0; i < pts.length; i += 3) {
+        const x = pts[i], z = pts[i + 1];
+        if (x < x0 || x > x1 || z < z0 || z > z1 || !inRing(R, x, z) || H.some((h) => inRing(h, x, z))) continue;
+        if (pts[i + 2] < low) low = pts[i + 2];
+      }
+    }
+    if (low !== Infinity && low > 1) res.set(ft, low);
+  }
+  return res;
+}
 const TILEJSON = 'https://tiles.openfreemap.org/planet';
 // Etapa 2 — cores estilizadas, poucas e fixas (as mais comuns em fachadas e telhados):
 // casas em 5 cores suaves; telhado de cerâmica (terracota) ou cinza; prédios cinza, os altos em parte de vidro.
@@ -127,6 +170,7 @@ export class World {
     this.wideRoads=typeof location!=='undefined' && new URLSearchParams(location.search).get('vias')==='amplas';
     this.cells = new Map(); this.inflight = 0; this.inflightO = 0; this.template = null; this.failed = false; this.on = true; this.labelsOn = true;
     this.radius = 1; this.snowRoof = false; this.night = { value: 0 }; this.pm = null; this.bDist = 900; this.pDist = 300;
+    this.gba = new GBA(); this.gbaBusy = false; this.gbaStats = { celulas: 0, predios: 0 }; // alturas por satélite (gba.js)
     this.group = new THREE.Group(); scene.add(this.group);
     this.time = { value: 0 };
     this.props = propGeometries();
@@ -317,14 +361,18 @@ export class World {
     // Os vetores podem incluir a fachada de um edifício cujo centro
     // pertence ao vizinho. Só o bloco dono constrói a malha e o colisor.
     const border = { recs: [] };
+    const floors = c.layers.ov ? partFloors(c.layers.ov.building, c.layers.ov.building_part) : null;
     const addB = (L, ov) => {
       if (!L) return;
       const s = sizeL / L.extent;
       for (const ft of L.features) {
         const pr = ft.props;
-        if (pr.hide_3d || pr.is_underground || (ov && pr.has_parts && L.name === 'building')) continue;
-        const h = ov ? +pr.height || (pr.num_floors > 0 ? pr.num_floors * 3.1 + 1 : 0) : +pr.render_height || 0;
+        // contorno com partes: só o corpo abaixo das partes, quando nenhuma delas chega ao chão (partFloors)
+        const low = ov && pr.has_parts && L.name === 'building' ? floors.get(ft) || 0 : 0;
+        if (pr.hide_3d || pr.is_underground || (ov && pr.has_parts && L.name === 'building' && !low)) continue;
+        let h = ov ? +pr.height || (pr.num_floors > 0 ? pr.num_floors * 3.1 + 1 : 0) : +pr.render_height || 0;
         const minH = ov ? +pr.min_height || 0 : +pr.render_min_height || 0;
+        if (low) { h = Math.min(h || low, low); if (minH >= h) continue; }
         for (const poly of toPolygons(ft.geom)) {
           const rings = [poly.outer, ...poly.holes].map((r) => r.map((p) => [p[0] * s, p[1] * s]));
           const outer = rings[0];
@@ -348,6 +396,7 @@ export class World {
       }
     };
     if (c.layers.ov) { addB(c.layers.ov.building, true); addB(c.layers.ov.building_part, true); } else addB(c.layers.building, false);
+    for (const ch of c.chunks) ch.bb = chunkReach(ch, sizeL / CG / 2);
     const surroundings=border.recs.length ? [...c.chunks,border] : c.chunks;
     const buildRecGrid = () => { c.recGrid = new Map();
     for (const ch of surroundings) for (const r of ch.recs) {
@@ -1084,6 +1133,7 @@ export class World {
         const c = this.wantCell(DZ, x, y, true);
         if (c && c.state === 'data' && budget > 0 && this.build(c)) budget--; // uma célula por quadro; as que esperam o relevo não travam as outras
       }
+      this.gbaStep(want);
     }
     // mar falso do relevo: polígonos de oceano do zoom 12 (só a camada de água) até ~3 km, se a região tem mar
     if (camAlt < 15000 && this.coastal(mx, my)) {
@@ -1162,6 +1212,43 @@ export class World {
     }
     return top==null ? null : {level:top,linear:true};
   }
+  // Alturas do GlobalBuildingAtlas (gba.js) para os prédios que o mapa não mede: uma célula por vez, a mais perto do
+  // jogador primeiro, e só quando a célula tem prédio grande sem altura (onde o mapa já mede quase tudo — São Paulo,
+  // Manhattan — quase nada é baixado). Na qualidade baixa fica desligado (dados do celular: 1–4 MB na primeira célula
+  // de uma região, ~0,5 MB nas vizinhas). Quarteirão já montado é refeito no lugar (ch.redo).
+  gbaStep(want) {
+    if (!this.gba || this.gbaBusy || this.quality === 'baixa') return;
+    const now = performance.now();
+    for (const [x, y] of want) {
+      const c = this.cells.get(DZ + '/' + x + '/' + y);
+      if (!c || c.state !== 'built' || !c.chunks || c.gba || now < (c.gbaRetry || 0)) continue;
+      let n = 0; for (const ch of c.chunks) for (const r of ch.recs) if (gbaQuer(r)) n++;
+      if (n < 10) { c.gba = 'nada'; continue; }
+      this.gbaCell(c); return;
+    }
+  }
+  async gbaCell(c) {
+    this.gbaBusy = true; c.gba = 'lendo';
+    try {
+      const ts = tileSize(DZ), k = c.k, a = mxToLon(c.amx), w = mxToLon(c.amx + ts) - a, lon0 = wrapLon(a + w / 2) - w / 2;
+      const idx = await this.gba.caixa(lon0, myToLat(c.amy - ts), lon0 + w, myToLat(c.amy));
+      if (c.dead) return;
+      if (!idx) { c.gba = 'nada'; return; } // grupos demais para uma célula
+      const d = lon0 - a; // célula numa volta do mundo a mais (x fora de 0..2^14): longitude da volta do índice
+      let n = 0;
+      for (const ch of c.chunks) {
+        let mud = false;
+        for (const r of ch.recs) {
+          if (!gbaQuer(r)) continue;
+          const p = gbaPiso(idx.match(mxToLon(c.amx + r.cx / k) + d, myToLat(c.amy - r.cz / k)));
+          if (p > 0 && p !== r.hg) { r.hg = p; mud = true; n++; }
+        }
+        if (mud && ch.mesh) ch.redo = true;
+      }
+      c.gba = 'ok'; this.gbaStats.celulas++; this.gbaStats.predios += n;
+    } catch (e) { c.gba = null; c.gbaRetry = performance.now() + 20000; } // rede caiu: tenta de novo depois
+    finally { this.gbaBusy = false; }
+  }
   // cria/descarta as malhas 3D dos quarteirões conforme a distância
   updateChunks(C) {
     const f = this.frame; let best = null, bd = Infinity, tb = 1;
@@ -1180,9 +1267,11 @@ export class World {
           if (ch.tset) ch.tset.on = on;
         }
         if (!ch.recs.length) continue;
-        if (!ch.mesh && !ch.empty && d < this.bDist && d < bd) { bd = d; best = [c, ch, d < 90]; }
-        else if (ch.mesh && !ch.fine && d < 60 && d < bd) { bd = d; best = [c, ch, true]; } // chegou perto: refaz com os detalhes finos
-        else if (ch.mesh && d > this.bDist * 1.5 + 150) { for (const m of [ch.mesh, ch.roof]) if (m) { this.group.remove(m); m.geometry.dispose(); c.meshes.splice(c.meshes.indexOf(m), 1); } this.physics?.removeGroup(ch.pg); ch.mesh = ch.roof = null; ch.fp = null; ch.pg = null; }
+        const dB = ch.bb ? boxDist(ch.bb, ox, oz, s) : d; // prédio maior que o quarteirão: até a borda do prédio (chunkReach)
+        if (!ch.mesh && !ch.empty && dB < this.bDist && dB < bd) { bd = dB; best = [c, ch, dB < 90]; }
+        else if (ch.mesh && !ch.fine && dB < 60 && dB < bd) { bd = dB; best = [c, ch, true]; } // chegou perto: refaz com os detalhes finos
+        else if (ch.mesh && ch.redo && dB < bd) { bd = dB; best = [c, ch, ch.fine]; } // ganhou altura do GBA: refaz igual, com a altura nova
+        else if (ch.mesh && dB > this.bDist * 1.5 + 150) { for (const m of [ch.mesh, ch.roof]) if (m) { this.group.remove(m); m.geometry.dispose(); c.meshes.splice(c.meshes.indexOf(m), 1); } this.physics?.removeGroup(ch.pg); ch.mesh = ch.roof = null; ch.fp = null; ch.pg = null; }
       }
     }
     if (best) {
@@ -1248,7 +1337,8 @@ export class World {
     }
     if (this.roadDist(c, lx, lz) < SW + 0.8 + gap) return false;
     const a = c.recGrid && c.recGrid.get(Math.floor(lx / 32) * 4096 + Math.floor(lz / 32));
-    if (a) for (const r of a) { const R = r.rings[0]; if (inRing(R, lx, lz) || inRing(R, lx + 1.2, lz) || inRing(R, lx - 1.2, lz) || inRing(R, lx, lz + 1.2) || inRing(R, lx, lz - 1.2)) return false; }
+    // dentro do prédio (ou a 1,2 m da parede) não; no pátio interno (furo do contorno: Pentágono, quadras com miolo) pode
+    if (a) for (const r of a) { const R = r.rings[0], solid = (x, z) => inRing(R, x, z) && !r.rings.some((h, i) => i > 0 && inRing(h, x, z)); if (solid(lx, lz) || solid(lx + 1.2, lz) || solid(lx - 1.2, lz) || solid(lx, lz + 1.2) || solid(lx, lz - 1.2)) return false; }
     return true;
   }
   // distância até a borda da rua mais próxima (negativa = em cima da pista); Infinity se não há rua por perto
@@ -1296,6 +1386,7 @@ export class World {
     return road || walk || ex || null;
   }
   buildChunk(c, ch, fine = true) {
+    ch.redo = false;
     const f = this.frame, T = this.terrain;
     const ax = f.mercToLocalX(c.amx), az = f.mercToLocalZ(c.amy), sc = f.k / c.k;
     const probe = T.heightAt(ax + ch.cx * sc, az + ch.cz * sc);
@@ -1363,9 +1454,10 @@ export class World {
         items.push({ t: 'p', ring: outer, x0, x1, z0, z1, y0: base, y1: top, tag: null, id: `ruin:${c.x}/${c.y}:${Math.round(r.cx * 2)}:${Math.round(r.cz * 2)}` });
         return;
       }
-      // altura: a real quando existe; senão estimada pelo tamanho da construção
+      // altura: a real quando existe; senão estimada pelo tamanho da construção, e no mínimo a do GBA (prédio alto que o
+      // mapa não mede: gba.js, r.hg)
       let h = r.h;
-      if (!(h > 0)) h = r.area < 45 ? 2.8 + rnd() * 0.6 : r.area < 170 ? 3.3 + rnd() * 1.2 : r.area < 500 ? 4.5 + rnd() * 3 : 6 + rnd() * 5;
+      if (!(h > 0)) { h = r.area < 45 ? 2.8 + rnd() * 0.6 : r.area < 170 ? 3.3 + rnd() * 1.2 : r.area < 500 ? 4.5 + rnd() * 3 : 6 + rnd() * 5; if (r.hg > h) h = r.hg; }
       const base = gmin - 1.5 + r.minH, top = Math.min(gmax, gmin + 4) + h;
       const sh = 0.94 + rnd() * 0.12; // variação pequena de tom entre construções da mesma cor
       // prédio = alto (4+ andares), grande (galpão, loja) ou parte de prédio; o resto é casa
