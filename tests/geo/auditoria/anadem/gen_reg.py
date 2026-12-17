@@ -11,6 +11,34 @@ from gedi import rd, cache, ANC
 REG = [('Manaus', -3.20, -60.00), ('Belem', -1.35, -48.40), ('Ariquemes', -9.75, -63.25), ('Paragominas', -3.25, -47.25),
        ('Sinop', -11.75, -55.25), ('Mamiraua', -2.75, -64.75), ('Pantanal-Pocone', -16.75, -56.75),
        ('Pantanal-Nhecolandia', -19.25, -56.25), ('SulBahia', -15.25, -39.25), ('Iguacu', -25.50, -54.30), ('SerraMar-PR', -25.25, -48.75)]
+# 2ª leva (validadas com o GEDI em candidatas.py / gedi-leva2-*.json)
+REG.append(('PortoVelho', -8.75, -63.85))
+REG.append(('RioBranco', -9.95, -67.80))
+REG.append(('Macapa', 0.05, -51.15))
+REG.append(('Santarem', -2.55, -54.90))
+REG.append(('FlonaTapajos', -3.20, -55.00))
+REG.append(('Anavilhanas', -2.55, -60.85))
+REG.append(('PresFigueiredo', -2.05, -60.00))
+REG.append(('Tefe', -3.35, -64.70))
+REG.append(('Parintins', -2.65, -56.70))
+REG.append(('Altamira', -3.25, -52.20))
+REG.append(('Maraba', -5.35, -49.10))
+REG.append(('Carajas', -6.05, -50.15))
+REG.append(('Itaituba', -4.25, -56.00))
+REG.append(('SaoGabriel', -0.15, -67.05))
+REG.append(('CruzeiroSul', -7.60, -72.70))
+REG.append(('Humaita', -7.50, -63.05))
+REG.append(('AltaFloresta', -9.90, -56.10))
+REG.append(('Corumba', -19.00, -57.60))
+REG.append(('Caceres', -16.10, -57.65))
+REG.append(('PortoJofre', -17.35, -56.80))
+REG.append(('Bonito', -21.15, -56.50))
+REG.append(('Joinville', -26.30, -48.85))
+REG.append(('PortoSeguro', -16.45, -39.10))
+REG.append(('Ilheus', -14.65, -39.10))
+REG.append(('Sooretama', -19.05, -40.05))
+REG.append(('Vitoria', -20.30, -40.35))
+REG.append(('Iguape', -24.85, -47.75))
 TAPER = 2000.0; ZMAX, ZMIN = 12, 8
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out2')
 only = sys.argv[1:]
@@ -39,7 +67,7 @@ def wc_weight(LA, LO, cls):
                 if lib.wc_url(a, o) == u: g0 = math.floor(a / 3) * 3; h0 = math.floor(o / 3) * 3; m |= (LA >= g0) & (LA < g0 + 3) & (LO >= h0) & (LO < h0 + 3)
         out[m] = lib.sample_grid(f, wt, LA[m], LO[m])
     return np.clip(out, 0, 1)
-man_p = os.path.join(OUT, 'manifest.json')
+man_p = os.environ.get('MAN') or os.path.join(OUT, 'manifest.json')
 manifest = json.load(open(man_p)) if os.path.exists(man_p) else {'fonte': ANC, 'rampa_m': TAPER, 'regioes': {}, 'tiles': {}}
 deltas_p = os.path.join(OUT, 'deltas'); os.makedirs(deltas_p, exist_ok=True)
 for nome, la, lo in REG:

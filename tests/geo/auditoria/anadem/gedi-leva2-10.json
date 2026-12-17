@@ -1,0 +1,2159 @@
+{
+ "PortoVelho": {
+  "bioma": "Amazônia",
+  "celulas": 1829,
+  "planas": 1492,
+  "campo_n": 70,
+  "residuo_campo": -0.29,
+  "off_anadem": 0.1,
+  "mata_pct": 59,
+  "mata": {
+   "atual": {
+    "n": 471,
+    "vies": 11.88,
+    "nmad": 4.69,
+    "erro_tip": 17.7
+   },
+   "anadem": {
+    "n": 471,
+    "vies": -2.22,
+    "nmad": 4.29,
+    "erro_tip": 4.95
+   },
+   "misto": {
+    "n": 471,
+    "vies": -1.99,
+    "nmad": 4.31,
+    "erro_tip": 4.89
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 70,
+    "vies": -0.29,
+    "nmad": 2.01,
+    "erro_tip": 2.11
+   },
+   "anadem": {
+    "n": 70,
+    "vies": -0.33,
+    "nmad": 2.06,
+    "erro_tip": 1.99
+   },
+   "misto": {
+    "n": 70,
+    "vies": -0.37,
+    "nmad": 2.04,
+    "erro_tip": 1.92
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1492,
+    "vies": 5.41,
+    "nmad": 7.73,
+    "erro_tip": 9.9
+   },
+   "anadem": {
+    "n": 1492,
+    "vies": -1.28,
+    "nmad": 4.03,
+    "erro_tip": 4.33
+   },
+   "misto": {
+    "n": 1492,
+    "vies": -1.15,
+    "nmad": 4.04,
+    "erro_tip": 4.29
+   }
+  }
+ },
+ "Santarem": {
+  "bioma": "Amazônia",
+  "celulas": 1737,
+  "planas": 1238,
+  "campo_n": 30,
+  "residuo_campo": 1.57,
+  "off_anadem": 0.27,
+  "mata_pct": 37,
+  "mata": {
+   "atual": {
+    "n": 144,
+    "vies": 10.34,
+    "nmad": 6.72,
+    "erro_tip": 15.33
+   },
+   "anadem": {
+    "n": 144,
+    "vies": -3.66,
+    "nmad": 5.82,
+    "erro_tip": 6.81
+   },
+   "misto": {
+    "n": 144,
+    "vies": -3.5,
+    "nmad": 5.79,
+    "erro_tip": 6.72
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 30,
+    "vies": 1.57,
+    "nmad": 2.29,
+    "erro_tip": 2.75
+   },
+   "anadem": {
+    "n": 30,
+    "vies": 1.41,
+    "nmad": 2.49,
+    "erro_tip": 2.88
+   },
+   "misto": {
+    "n": 30,
+    "vies": 1.25,
+    "nmad": 2.5,
+    "erro_tip": 2.98
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1238,
+    "vies": -3.77,
+    "nmad": 3.05,
+    "erro_tip": 7.37
+   },
+   "anadem": {
+    "n": 1238,
+    "vies": -4.28,
+    "nmad": 2.32,
+    "erro_tip": 6.65
+   },
+   "misto": {
+    "n": 1238,
+    "vies": -4.44,
+    "nmad": 2.37,
+    "erro_tip": 6.92
+   }
+  }
+ },
+ "PresFigueiredo": {
+  "bioma": "Amazônia",
+  "celulas": 1044,
+  "planas": 228,
+  "campo_n": 0,
+  "residuo_campo": NaN,
+  "off_anadem": 2.45,
+  "mata_pct": 97,
+  "mata": {
+   "atual": {
+    "n": 212,
+    "vies": 11.09,
+    "nmad": 11.45,
+    "erro_tip": 17.63
+   },
+   "anadem": {
+    "n": 212,
+    "vies": -0.22,
+    "nmad": 11.45,
+    "erro_tip": 11.59
+   },
+   "misto": {
+    "n": 212,
+    "vies": -0.17,
+    "nmad": 11.56,
+    "erro_tip": 11.56
+   }
+  },
+  "campo": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "tudo": {
+   "atual": {
+    "n": 228,
+    "vies": 11.18,
+    "nmad": 11.57,
+    "erro_tip": 17.75
+   },
+   "anadem": {
+    "n": 228,
+    "vies": 0.42,
+    "nmad": 11.63,
+    "erro_tip": 11.7
+   },
+   "misto": {
+    "n": 228,
+    "vies": 0.55,
+    "nmad": 11.45,
+    "erro_tip": 11.77
+   }
+  }
+ },
+ "Altamira": {
+  "bioma": "Amazônia",
+  "celulas": 2121,
+  "planas": 710,
+  "campo_n": 74,
+  "residuo_campo": 1.14,
+  "off_anadem": 1.12,
+  "mata_pct": 48,
+  "mata": {
+   "atual": {
+    "n": 65,
+    "vies": 8.5,
+    "nmad": 6.31,
+    "erro_tip": 13.53
+   },
+   "anadem": {
+    "n": 65,
+    "vies": -3.62,
+    "nmad": 7.38,
+    "erro_tip": 7.44
+   },
+   "misto": {
+    "n": 65,
+    "vies": -3.74,
+    "nmad": 7.26,
+    "erro_tip": 7.88
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 74,
+    "vies": 1.14,
+    "nmad": 8.73,
+    "erro_tip": 8.89
+   },
+   "anadem": {
+    "n": 74,
+    "vies": 0.91,
+    "nmad": 7.66,
+    "erro_tip": 7.73
+   },
+   "misto": {
+    "n": 74,
+    "vies": 1.05,
+    "nmad": 8.46,
+    "erro_tip": 8.73
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 710,
+    "vies": -0.44,
+    "nmad": 7.62,
+    "erro_tip": 7.73
+   },
+   "anadem": {
+    "n": 710,
+    "vies": -3.24,
+    "nmad": 6.13,
+    "erro_tip": 7.35
+   },
+   "misto": {
+    "n": 710,
+    "vies": -3.33,
+    "nmad": 6.4,
+    "erro_tip": 7.6
+   }
+  }
+ },
+ "Itaituba": {
+  "bioma": "Amazônia",
+  "celulas": 1748,
+  "planas": 428,
+  "campo_n": 48,
+  "residuo_campo": 1.56,
+  "off_anadem": 0.73,
+  "mata_pct": 69,
+  "mata": {
+   "atual": {
+    "n": 124,
+    "vies": 7.48,
+    "nmad": 6.78,
+    "erro_tip": 12.6
+   },
+   "anadem": {
+    "n": 124,
+    "vies": -1.81,
+    "nmad": 5.54,
+    "erro_tip": 5.42
+   },
+   "misto": {
+    "n": 124,
+    "vies": -1.77,
+    "nmad": 5.56,
+    "erro_tip": 5.53
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 48,
+    "vies": 1.56,
+    "nmad": 5.05,
+    "erro_tip": 4.82
+   },
+   "anadem": {
+    "n": 48,
+    "vies": 1.14,
+    "nmad": 5.74,
+    "erro_tip": 5.37
+   },
+   "misto": {
+    "n": 48,
+    "vies": 1.03,
+    "nmad": 5.52,
+    "erro_tip": 4.57
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 428,
+    "vies": 2.64,
+    "nmad": 6.55,
+    "erro_tip": 7.68
+   },
+   "anadem": {
+    "n": 428,
+    "vies": -1.21,
+    "nmad": 4.87,
+    "erro_tip": 5.03
+   },
+   "misto": {
+    "n": 428,
+    "vies": -1.45,
+    "nmad": 4.87,
+    "erro_tip": 5.13
+   }
+  }
+ },
+ "Humaita": {
+  "bioma": "Amazônia",
+  "celulas": 1453,
+  "planas": 1346,
+  "campo_n": 33,
+  "residuo_campo": -0.25,
+  "off_anadem": 0.1,
+  "mata_pct": 82,
+  "mata": {
+   "atual": {
+    "n": 1070,
+    "vies": 14.01,
+    "nmad": 4.45,
+    "erro_tip": 20.77
+   },
+   "anadem": {
+    "n": 1070,
+    "vies": -0.55,
+    "nmad": 3.8,
+    "erro_tip": 3.68
+   },
+   "misto": {
+    "n": 1070,
+    "vies": -0.53,
+    "nmad": 3.78,
+    "erro_tip": 3.69
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 33,
+    "vies": -0.25,
+    "nmad": 0.69,
+    "erro_tip": 0.64
+   },
+   "anadem": {
+    "n": 33,
+    "vies": -0.28,
+    "nmad": 0.73,
+    "erro_tip": 0.74
+   },
+   "misto": {
+    "n": 33,
+    "vies": -0.39,
+    "nmad": 0.7,
+    "erro_tip": 0.69
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1346,
+    "vies": 12.58,
+    "nmad": 6.2,
+    "erro_tip": 18.67
+   },
+   "anadem": {
+    "n": 1346,
+    "vies": -0.57,
+    "nmad": 3.44,
+    "erro_tip": 3.47
+   },
+   "misto": {
+    "n": 1346,
+    "vies": -0.5,
+    "nmad": 3.53,
+    "erro_tip": 3.5
+   }
+  }
+ },
+ "Corumba": {
+  "bioma": "Pantanal",
+  "celulas": 2073,
+  "planas": 1712,
+  "campo_n": 2,
+  "residuo_campo": NaN,
+  "off_anadem": 0.28,
+  "mata_pct": 35,
+  "mata": {
+   "atual": {
+    "n": 107,
+    "vies": 6.01,
+    "nmad": 7.88,
+    "erro_tip": 12.35
+   },
+   "anadem": {
+    "n": 107,
+    "vies": 2.67,
+    "nmad": 7.4,
+    "erro_tip": 9.37
+   },
+   "misto": {
+    "n": 107,
+    "vies": 2.67,
+    "nmad": 7.36,
+    "erro_tip": 9.39
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 2,
+    "vies": -1.51,
+    "nmad": 6.01,
+    "erro_tip": 6.01
+   },
+   "anadem": {
+    "n": 2,
+    "vies": -2.19,
+    "nmad": 5.97,
+    "erro_tip": 5.97
+   },
+   "misto": {
+    "n": 2,
+    "vies": -1.92,
+    "nmad": 6.19,
+    "erro_tip": 6.19
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1712,
+    "vies": 0.33,
+    "nmad": 0.96,
+    "erro_tip": 1.02
+   },
+   "anadem": {
+    "n": 1712,
+    "vies": 0.09,
+    "nmad": 0.88,
+    "erro_tip": 0.93
+   },
+   "misto": {
+    "n": 1712,
+    "vies": 0.21,
+    "nmad": 0.85,
+    "erro_tip": 0.88
+   }
+  }
+ },
+ "Miranda": {
+  "bioma": "Pantanal",
+  "celulas": 2023,
+  "planas": 1944,
+  "campo_n": 15,
+  "residuo_campo": 0.71,
+  "off_anadem": 0.12,
+  "mata_pct": 19,
+  "mata": {
+   "atual": {
+    "n": 16,
+    "vies": 1.03,
+    "nmad": 5.18,
+    "erro_tip": 5.24
+   },
+   "anadem": {
+    "n": 16,
+    "vies": -1.17,
+    "nmad": 2.67,
+    "erro_tip": 4.41
+   },
+   "misto": {
+    "n": 16,
+    "vies": -1.05,
+    "nmad": 2.71,
+    "erro_tip": 4.27
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 15,
+    "vies": 0.71,
+    "nmad": 2.98,
+    "erro_tip": 4.04
+   },
+   "anadem": {
+    "n": 15,
+    "vies": 0.85,
+    "nmad": 2.99,
+    "erro_tip": 2.89
+   },
+   "misto": {
+    "n": 15,
+    "vies": 0.72,
+    "nmad": 2.06,
+    "erro_tip": 3.02
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1944,
+    "vies": 0.31,
+    "nmad": 1.06,
+    "erro_tip": 1.04
+   },
+   "anadem": {
+    "n": 1944,
+    "vies": -0.58,
+    "nmad": 0.8,
+    "erro_tip": 1.16
+   },
+   "misto": {
+    "n": 1944,
+    "vies": -0.19,
+    "nmad": 0.88,
+    "erro_tip": 0.96
+   }
+  }
+ },
+ "Joinville": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1568,
+  "planas": 658,
+  "campo_n": 18,
+  "residuo_campo": -0.7,
+  "off_anadem": 0.42,
+  "mata_pct": 67,
+  "mata": {
+   "atual": {
+    "n": 198,
+    "vies": 7.45,
+    "nmad": 4.11,
+    "erro_tip": 11.23
+   },
+   "anadem": {
+    "n": 198,
+    "vies": 3.22,
+    "nmad": 3.51,
+    "erro_tip": 5.84
+   },
+   "misto": {
+    "n": 198,
+    "vies": 3.33,
+    "nmad": 3.44,
+    "erro_tip": 5.85
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 18,
+    "vies": -0.7,
+    "nmad": 1.74,
+    "erro_tip": 1.15
+   },
+   "anadem": {
+    "n": 18,
+    "vies": -1.33,
+    "nmad": 1.85,
+    "erro_tip": 1.96
+   },
+   "misto": {
+    "n": 18,
+    "vies": -0.73,
+    "nmad": 1.65,
+    "erro_tip": 1.24
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 658,
+    "vies": 2.38,
+    "nmad": 4.0,
+    "erro_tip": 5.34
+   },
+   "anadem": {
+    "n": 658,
+    "vies": 0.63,
+    "nmad": 2.74,
+    "erro_tip": 2.95
+   },
+   "misto": {
+    "n": 658,
+    "vies": 0.76,
+    "nmad": 2.66,
+    "erro_tip": 3.0
+   }
+  }
+ },
+ "Ilheus": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1321,
+  "planas": 274,
+  "campo_n": 1,
+  "residuo_campo": NaN,
+  "off_anadem": 3.29,
+  "mata_pct": 54,
+  "mata": {
+   "atual": {
+    "n": 107,
+    "vies": 7.89,
+    "nmad": 6.37,
+    "erro_tip": 12.91
+   },
+   "anadem": {
+    "n": 107,
+    "vies": 3.43,
+    "nmad": 5.2,
+    "erro_tip": 7.22
+   },
+   "misto": {
+    "n": 107,
+    "vies": 3.34,
+    "nmad": 5.32,
+    "erro_tip": 7.05
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 1,
+    "vies": -3.64,
+    "nmad": 0.0,
+    "erro_tip": 5.39
+   },
+   "anadem": {
+    "n": 1,
+    "vies": -7.55,
+    "nmad": 0.0,
+    "erro_tip": 11.19
+   },
+   "misto": {
+    "n": 1,
+    "vies": -4.35,
+    "nmad": 0.0,
+    "erro_tip": 6.45
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 274,
+    "vies": 1.68,
+    "nmad": 3.95,
+    "erro_tip": 5.26
+   },
+   "anadem": {
+    "n": 274,
+    "vies": 0.88,
+    "nmad": 2.96,
+    "erro_tip": 3.63
+   },
+   "misto": {
+    "n": 274,
+    "vies": 0.65,
+    "nmad": 2.77,
+    "erro_tip": 3.15
+   }
+  }
+ },
+ "Iguape": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1257,
+  "planas": 821,
+  "campo_n": 2,
+  "residuo_campo": NaN,
+  "off_anadem": 1.26,
+  "mata_pct": 48,
+  "mata": {
+   "atual": {
+    "n": 359,
+    "vies": 7.17,
+    "nmad": 4.15,
+    "erro_tip": 10.89
+   },
+   "anadem": {
+    "n": 359,
+    "vies": 0.28,
+    "nmad": 2.93,
+    "erro_tip": 2.99
+   },
+   "misto": {
+    "n": 359,
+    "vies": 0.32,
+    "nmad": 2.89,
+    "erro_tip": 2.97
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 2,
+    "vies": -0.33,
+    "nmad": 1.86,
+    "erro_tip": 1.86
+   },
+   "anadem": {
+    "n": 2,
+    "vies": -0.96,
+    "nmad": 2.45,
+    "erro_tip": 2.45
+   },
+   "misto": {
+    "n": 2,
+    "vies": -0.65,
+    "nmad": 2.33,
+    "erro_tip": 2.33
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 821,
+    "vies": 3.13,
+    "nmad": 4.61,
+    "erro_tip": 5.68
+   },
+   "anadem": {
+    "n": 821,
+    "vies": 0.22,
+    "nmad": 2.43,
+    "erro_tip": 2.39
+   },
+   "misto": {
+    "n": 821,
+    "vies": 0.18,
+    "nmad": 2.4,
+    "erro_tip": 2.38
+   }
+  }
+ },
+ "RioBranco": {
+  "bioma": "Amazônia",
+  "celulas": 1894,
+  "planas": 1736,
+  "campo_n": 93,
+  "residuo_campo": 1.36,
+  "off_anadem": 0.51,
+  "mata_pct": 50,
+  "mata": {
+   "atual": {
+    "n": 308,
+    "vies": 10.91,
+    "nmad": 6.54,
+    "erro_tip": 16.22
+   },
+   "anadem": {
+    "n": 308,
+    "vies": -0.72,
+    "nmad": 5.12,
+    "erro_tip": 5.08
+   },
+   "misto": {
+    "n": 308,
+    "vies": -0.68,
+    "nmad": 5.05,
+    "erro_tip": 5.17
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 93,
+    "vies": 1.36,
+    "nmad": 6.66,
+    "erro_tip": 6.72
+   },
+   "anadem": {
+    "n": 93,
+    "vies": 1.36,
+    "nmad": 6.32,
+    "erro_tip": 6.74
+   },
+   "misto": {
+    "n": 93,
+    "vies": 1.23,
+    "nmad": 6.58,
+    "erro_tip": 6.55
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1736,
+    "vies": 3.84,
+    "nmad": 5.99,
+    "erro_tip": 7.27
+   },
+   "anadem": {
+    "n": 1736,
+    "vies": 0.18,
+    "nmad": 5.0,
+    "erro_tip": 4.93
+   },
+   "misto": {
+    "n": 1736,
+    "vies": 0.4,
+    "nmad": 4.97,
+    "erro_tip": 4.95
+   }
+  }
+ },
+ "FlonaTapajos": {
+  "bioma": "Amazônia",
+  "celulas": 1860,
+  "planas": 732,
+  "campo_n": 28,
+  "residuo_campo": 0.13,
+  "off_anadem": 1.19,
+  "mata_pct": 74,
+  "mata": {
+   "atual": {
+    "n": 377,
+    "vies": 18.19,
+    "nmad": 7.05,
+    "erro_tip": 27.18
+   },
+   "anadem": {
+    "n": 377,
+    "vies": 2.19,
+    "nmad": 6.7,
+    "erro_tip": 7.35
+   },
+   "misto": {
+    "n": 377,
+    "vies": 2.27,
+    "nmad": 6.64,
+    "erro_tip": 7.55
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 28,
+    "vies": 0.13,
+    "nmad": 6.52,
+    "erro_tip": 6.52
+   },
+   "anadem": {
+    "n": 28,
+    "vies": -1.57,
+    "nmad": 6.85,
+    "erro_tip": 6.27
+   },
+   "misto": {
+    "n": 28,
+    "vies": -1.07,
+    "nmad": 5.76,
+    "erro_tip": 6.65
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 732,
+    "vies": 7.6,
+    "nmad": 15.92,
+    "erro_tip": 15.19
+   },
+   "anadem": {
+    "n": 732,
+    "vies": -1.49,
+    "nmad": 5.04,
+    "erro_tip": 5.17
+   },
+   "misto": {
+    "n": 732,
+    "vies": -1.69,
+    "nmad": 5.28,
+    "erro_tip": 6.27
+   }
+  }
+ },
+ "Tefe": {
+  "bioma": "Amazônia",
+  "celulas": 1620,
+  "planas": 1561,
+  "campo_n": 0,
+  "residuo_campo": NaN,
+  "off_anadem": 0.87,
+  "mata_pct": 79,
+  "mata": {
+   "atual": {
+    "n": 1151,
+    "vies": 8.61,
+    "nmad": 5.78,
+    "erro_tip": 12.87
+   },
+   "anadem": {
+    "n": 1151,
+    "vies": -3.03,
+    "nmad": 4.18,
+    "erro_tip": 5.11
+   },
+   "misto": {
+    "n": 1151,
+    "vies": -3.03,
+    "nmad": 4.17,
+    "erro_tip": 5.08
+   }
+  },
+  "campo": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "tudo": {
+   "atual": {
+    "n": 1561,
+    "vies": 6.41,
+    "nmad": 7.64,
+    "erro_tip": 10.37
+   },
+   "anadem": {
+    "n": 1561,
+    "vies": -3.35,
+    "nmad": 3.67,
+    "erro_tip": 5.49
+   },
+   "misto": {
+    "n": 1561,
+    "vies": -3.48,
+    "nmad": 3.97,
+    "erro_tip": 5.73
+   }
+  }
+ },
+ "Maraba": {
+  "bioma": "Amazônia",
+  "celulas": 2098,
+  "planas": 1749,
+  "campo_n": 180,
+  "residuo_campo": 0.33,
+  "off_anadem": 0.37,
+  "mata_pct": 46,
+  "mata": {
+   "atual": {
+    "n": 298,
+    "vies": 7.81,
+    "nmad": 5.93,
+    "erro_tip": 11.81
+   },
+   "anadem": {
+    "n": 298,
+    "vies": -1.11,
+    "nmad": 4.98,
+    "erro_tip": 4.5
+   },
+   "misto": {
+    "n": 298,
+    "vies": -1.03,
+    "nmad": 4.96,
+    "erro_tip": 4.48
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 180,
+    "vies": 0.33,
+    "nmad": 4.04,
+    "erro_tip": 3.98
+   },
+   "anadem": {
+    "n": 180,
+    "vies": 0.12,
+    "nmad": 4.14,
+    "erro_tip": 4.02
+   },
+   "misto": {
+    "n": 180,
+    "vies": 0.18,
+    "nmad": 4.17,
+    "erro_tip": 3.96
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1749,
+    "vies": 1.58,
+    "nmad": 5.0,
+    "erro_tip": 5.23
+   },
+   "anadem": {
+    "n": 1749,
+    "vies": -0.7,
+    "nmad": 3.97,
+    "erro_tip": 4.07
+   },
+   "misto": {
+    "n": 1749,
+    "vies": -0.59,
+    "nmad": 3.96,
+    "erro_tip": 4.07
+   }
+  }
+ },
+ "SaoGabriel": {
+  "bioma": "Amazônia",
+  "celulas": 1574,
+  "planas": 1236,
+  "campo_n": 0,
+  "residuo_campo": NaN,
+  "off_anadem": 4.49,
+  "mata_pct": 95,
+  "mata": {
+   "atual": {
+    "n": 1154,
+    "vies": 12.05,
+    "nmad": 5.4,
+    "erro_tip": 17.92
+   },
+   "anadem": {
+    "n": 1154,
+    "vies": 1.72,
+    "nmad": 5.36,
+    "erro_tip": 5.52
+   },
+   "misto": {
+    "n": 1154,
+    "vies": 1.72,
+    "nmad": 5.34,
+    "erro_tip": 5.52
+   }
+  },
+  "campo": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "tudo": {
+   "atual": {
+    "n": 1236,
+    "vies": 11.65,
+    "nmad": 5.77,
+    "erro_tip": 17.34
+   },
+   "anadem": {
+    "n": 1236,
+    "vies": 1.88,
+    "nmad": 5.42,
+    "erro_tip": 5.73
+   },
+   "misto": {
+    "n": 1236,
+    "vies": 1.62,
+    "nmad": 5.24,
+    "erro_tip": 5.45
+   }
+  }
+ },
+ "AltaFloresta": {
+  "bioma": "Amazônia",
+  "celulas": 1976,
+  "planas": 1685,
+  "campo_n": 253,
+  "residuo_campo": 1.74,
+  "off_anadem": 0.04,
+  "mata_pct": 40,
+  "mata": {
+   "atual": {
+    "n": 213,
+    "vies": 7.75,
+    "nmad": 6.47,
+    "erro_tip": 11.98
+   },
+   "anadem": {
+    "n": 213,
+    "vies": -2.34,
+    "nmad": 8.2,
+    "erro_tip": 8.67
+   },
+   "misto": {
+    "n": 213,
+    "vies": -2.33,
+    "nmad": 8.22,
+    "erro_tip": 8.61
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 253,
+    "vies": 1.74,
+    "nmad": 6.41,
+    "erro_tip": 6.51
+   },
+   "anadem": {
+    "n": 253,
+    "vies": 1.41,
+    "nmad": 6.41,
+    "erro_tip": 6.53
+   },
+   "misto": {
+    "n": 253,
+    "vies": 1.57,
+    "nmad": 6.42,
+    "erro_tip": 6.47
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1685,
+    "vies": 2.17,
+    "nmad": 7.28,
+    "erro_tip": 7.77
+   },
+   "anadem": {
+    "n": 1685,
+    "vies": -0.7,
+    "nmad": 7.14,
+    "erro_tip": 7.19
+   },
+   "misto": {
+    "n": 1685,
+    "vies": -0.63,
+    "nmad": 7.17,
+    "erro_tip": 7.11
+   }
+  }
+ },
+ "Caceres": {
+  "bioma": "Pantanal",
+  "celulas": 1880,
+  "planas": 1200,
+  "campo_n": 156,
+  "residuo_campo": 0.17,
+  "off_anadem": 0.13,
+  "mata_pct": 52,
+  "mata": {
+   "atual": {
+    "n": 156,
+    "vies": 4.8,
+    "nmad": 3.05,
+    "erro_tip": 7.45
+   },
+   "anadem": {
+    "n": 156,
+    "vies": 0.85,
+    "nmad": 1.95,
+    "erro_tip": 2.45
+   },
+   "misto": {
+    "n": 156,
+    "vies": 0.89,
+    "nmad": 1.99,
+    "erro_tip": 2.53
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 156,
+    "vies": 0.17,
+    "nmad": 1.35,
+    "erro_tip": 1.51
+   },
+   "anadem": {
+    "n": 156,
+    "vies": 0.07,
+    "nmad": 1.41,
+    "erro_tip": 1.47
+   },
+   "misto": {
+    "n": 156,
+    "vies": 0.12,
+    "nmad": 1.36,
+    "erro_tip": 1.36
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1200,
+    "vies": 1.46,
+    "nmad": 2.49,
+    "erro_tip": 3.37
+   },
+   "anadem": {
+    "n": 1200,
+    "vies": 0.26,
+    "nmad": 1.74,
+    "erro_tip": 1.77
+   },
+   "misto": {
+    "n": 1200,
+    "vies": 0.4,
+    "nmad": 1.74,
+    "erro_tip": 1.86
+   }
+  }
+ },
+ "Bonito": {
+  "bioma": "Cerrado/Mata Atlântica",
+  "celulas": 2045,
+  "planas": 984,
+  "campo_n": 319,
+  "residuo_campo": 2.33,
+  "off_anadem": 0.16,
+  "mata_pct": 46,
+  "mata": {
+   "atual": {
+    "n": 58,
+    "vies": 7.03,
+    "nmad": 10.97,
+    "erro_tip": 15.08
+   },
+   "anadem": {
+    "n": 58,
+    "vies": 2.84,
+    "nmad": 9.03,
+    "erro_tip": 10.13
+   },
+   "misto": {
+    "n": 58,
+    "vies": 2.94,
+    "nmad": 9.01,
+    "erro_tip": 10.16
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 319,
+    "vies": 2.33,
+    "nmad": 5.7,
+    "erro_tip": 5.97
+   },
+   "anadem": {
+    "n": 319,
+    "vies": 2.24,
+    "nmad": 5.61,
+    "erro_tip": 5.99
+   },
+   "misto": {
+    "n": 319,
+    "vies": 2.25,
+    "nmad": 5.63,
+    "erro_tip": 5.85
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 984,
+    "vies": 2.69,
+    "nmad": 7.58,
+    "erro_tip": 8.11
+   },
+   "anadem": {
+    "n": 984,
+    "vies": 1.91,
+    "nmad": 7.54,
+    "erro_tip": 7.69
+   },
+   "misto": {
+    "n": 984,
+    "vies": 1.99,
+    "nmad": 7.41,
+    "erro_tip": 7.68
+   }
+  }
+ },
+ "Blumenau": {
+  "bioma": "Mata Atlântica",
+  "celulas": 2097,
+  "planas": 79,
+  "campo_n": 16,
+  "residuo_campo": -1.12,
+  "off_anadem": 0.87,
+  "mata_pct": 81,
+  "mata": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "campo": {
+   "atual": {
+    "n": 16,
+    "vies": -1.12,
+    "nmad": 4.59,
+    "erro_tip": 5.12
+   },
+   "anadem": {
+    "n": 16,
+    "vies": -1.09,
+    "nmad": 4.1,
+    "erro_tip": 3.96
+   },
+   "misto": {
+    "n": 16,
+    "vies": -1.29,
+    "nmad": 4.72,
+    "erro_tip": 4.46
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 79,
+    "vies": -0.12,
+    "nmad": 4.97,
+    "erro_tip": 5.04
+   },
+   "anadem": {
+    "n": 79,
+    "vies": -0.94,
+    "nmad": 4.83,
+    "erro_tip": 4.73
+   },
+   "misto": {
+    "n": 79,
+    "vies": -0.92,
+    "nmad": 5.36,
+    "erro_tip": 4.93
+   }
+  }
+ },
+ "Sooretama": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1909,
+  "planas": 1250,
+  "campo_n": 68,
+  "residuo_campo": 0.3,
+  "off_anadem": 0.69,
+  "mata_pct": 53,
+  "mata": {
+   "atual": {
+    "n": 266,
+    "vies": 13.18,
+    "nmad": 6.1,
+    "erro_tip": 19.55
+   },
+   "anadem": {
+    "n": 266,
+    "vies": 5.54,
+    "nmad": 5.11,
+    "erro_tip": 8.33
+   },
+   "misto": {
+    "n": 266,
+    "vies": 5.63,
+    "nmad": 4.98,
+    "erro_tip": 8.44
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 68,
+    "vies": 0.3,
+    "nmad": 0.92,
+    "erro_tip": 0.98
+   },
+   "anadem": {
+    "n": 68,
+    "vies": 0.53,
+    "nmad": 1.12,
+    "erro_tip": 1.13
+   },
+   "misto": {
+    "n": 68,
+    "vies": 0.29,
+    "nmad": 0.88,
+    "erro_tip": 0.94
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1250,
+    "vies": 3.52,
+    "nmad": 4.72,
+    "erro_tip": 5.4
+   },
+   "anadem": {
+    "n": 1250,
+    "vies": 1.12,
+    "nmad": 2.98,
+    "erro_tip": 3.14
+   },
+   "misto": {
+    "n": 1250,
+    "vies": 1.15,
+    "nmad": 2.97,
+    "erro_tip": 3.15
+   }
+  }
+ },
+ "Ubatuba": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1400,
+  "planas": 171,
+  "campo_n": 0,
+  "residuo_campo": NaN,
+  "off_anadem": 1.41,
+  "mata_pct": 46,
+  "mata": {
+   "atual": {
+    "n": 12,
+    "vies": 4.57,
+    "nmad": 5.84,
+    "erro_tip": 12.62
+   },
+   "anadem": {
+    "n": 12,
+    "vies": -0.58,
+    "nmad": 4.6,
+    "erro_tip": 3.74
+   },
+   "misto": {
+    "n": 12,
+    "vies": -0.57,
+    "nmad": 4.58,
+    "erro_tip": 3.74
+   }
+  },
+  "campo": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "tudo": {
+   "atual": {
+    "n": 171,
+    "vies": -0.25,
+    "nmad": 0.68,
+    "erro_tip": 0.87
+   },
+   "anadem": {
+    "n": 171,
+    "vies": -0.32,
+    "nmad": 0.57,
+    "erro_tip": 0.83
+   },
+   "misto": {
+    "n": 171,
+    "vies": -0.32,
+    "nmad": 0.57,
+    "erro_tip": 0.81
+   }
+  }
+ },
+ "Macapa": {
+  "bioma": "Amazônia",
+  "celulas": 1556,
+  "planas": 1444,
+  "campo_n": 99,
+  "residuo_campo": 2.28,
+  "off_anadem": 0.08,
+  "mata_pct": 45,
+  "mata": {
+   "atual": {
+    "n": 373,
+    "vies": 10.09,
+    "nmad": 4.16,
+    "erro_tip": 14.97
+   },
+   "anadem": {
+    "n": 373,
+    "vies": -2.62,
+    "nmad": 2.52,
+    "erro_tip": 4.44
+   },
+   "misto": {
+    "n": 373,
+    "vies": -2.52,
+    "nmad": 2.57,
+    "erro_tip": 4.41
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 99,
+    "vies": 2.28,
+    "nmad": 4.75,
+    "erro_tip": 6.28
+   },
+   "anadem": {
+    "n": 99,
+    "vies": 1.94,
+    "nmad": 5.23,
+    "erro_tip": 6.39
+   },
+   "misto": {
+    "n": 99,
+    "vies": 1.87,
+    "nmad": 5.16,
+    "erro_tip": 6.32
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1444,
+    "vies": 3.83,
+    "nmad": 5.95,
+    "erro_tip": 6.58
+   },
+   "anadem": {
+    "n": 1444,
+    "vies": -1.1,
+    "nmad": 3.24,
+    "erro_tip": 3.65
+   },
+   "misto": {
+    "n": 1444,
+    "vies": -1.01,
+    "nmad": 3.23,
+    "erro_tip": 3.62
+   }
+  }
+ },
+ "Anavilhanas": {
+  "bioma": "Amazônia",
+  "celulas": 963,
+  "planas": 770,
+  "campo_n": 0,
+  "residuo_campo": NaN,
+  "off_anadem": 0.68,
+  "mata_pct": 74,
+  "mata": {
+   "atual": {
+    "n": 546,
+    "vies": 11.33,
+    "nmad": 6.9,
+    "erro_tip": 16.94
+   },
+   "anadem": {
+    "n": 546,
+    "vies": -4.44,
+    "nmad": 6.5,
+    "erro_tip": 8.04
+   },
+   "misto": {
+    "n": 546,
+    "vies": -4.44,
+    "nmad": 6.5,
+    "erro_tip": 8.04
+   }
+  },
+  "campo": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "tudo": {
+   "atual": {
+    "n": 770,
+    "vies": 6.8,
+    "nmad": 11.27,
+    "erro_tip": 13.95
+   },
+   "anadem": {
+    "n": 770,
+    "vies": -6.43,
+    "nmad": 6.31,
+    "erro_tip": 10.29
+   },
+   "misto": {
+    "n": 770,
+    "vies": -6.43,
+    "nmad": 6.5,
+    "erro_tip": 10.38
+   }
+  }
+ },
+ "Parintins": {
+  "bioma": "Amazônia",
+  "celulas": 2109,
+  "planas": 1748,
+  "campo_n": 4,
+  "residuo_campo": NaN,
+  "off_anadem": 1.12,
+  "mata_pct": 49,
+  "mata": {
+   "atual": {
+    "n": 405,
+    "vies": 11.82,
+    "nmad": 8.15,
+    "erro_tip": 17.6
+   },
+   "anadem": {
+    "n": 405,
+    "vies": -1.11,
+    "nmad": 5.6,
+    "erro_tip": 5.83
+   },
+   "misto": {
+    "n": 405,
+    "vies": -1.04,
+    "nmad": 5.54,
+    "erro_tip": 5.46
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 4,
+    "vies": 0.81,
+    "nmad": 2.47,
+    "erro_tip": 3.57
+   },
+   "anadem": {
+    "n": 4,
+    "vies": -0.66,
+    "nmad": 1.6,
+    "erro_tip": 2.16
+   },
+   "misto": {
+    "n": 4,
+    "vies": 0.08,
+    "nmad": 2.17,
+    "erro_tip": 2.29
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1748,
+    "vies": 0.15,
+    "nmad": 3.92,
+    "erro_tip": 3.82
+   },
+   "anadem": {
+    "n": 1748,
+    "vies": -1.08,
+    "nmad": 2.55,
+    "erro_tip": 2.72
+   },
+   "misto": {
+    "n": 1748,
+    "vies": -1.52,
+    "nmad": 2.69,
+    "erro_tip": 3.15
+   }
+  }
+ },
+ "Carajas": {
+  "bioma": "Amazônia",
+  "celulas": 1553,
+  "planas": 137,
+  "campo_n": 18,
+  "residuo_campo": -0.16,
+  "off_anadem": 0.58,
+  "mata_pct": 80,
+  "mata": {
+   "atual": {
+    "n": 53,
+    "vies": 11.46,
+    "nmad": 6.3,
+    "erro_tip": 17.23
+   },
+   "anadem": {
+    "n": 53,
+    "vies": 2.85,
+    "nmad": 7.96,
+    "erro_tip": 7.98
+   },
+   "misto": {
+    "n": 53,
+    "vies": 2.83,
+    "nmad": 7.99,
+    "erro_tip": 8.05
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 18,
+    "vies": -0.16,
+    "nmad": 2.87,
+    "erro_tip": 2.77
+   },
+   "anadem": {
+    "n": 18,
+    "vies": -0.12,
+    "nmad": 2.43,
+    "erro_tip": 2.43
+   },
+   "misto": {
+    "n": 18,
+    "vies": -0.22,
+    "nmad": 2.74,
+    "erro_tip": 2.74
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 137,
+    "vies": 3.02,
+    "nmad": 7.33,
+    "erro_tip": 9.28
+   },
+   "anadem": {
+    "n": 137,
+    "vies": -0.35,
+    "nmad": 6.25,
+    "erro_tip": 5.96
+   },
+   "misto": {
+    "n": 137,
+    "vies": -0.33,
+    "nmad": 6.39,
+    "erro_tip": 6.13
+   }
+  }
+ },
+ "CruzeiroSul": {
+  "bioma": "Amazônia",
+  "celulas": 1195,
+  "planas": 954,
+  "campo_n": 45,
+  "residuo_campo": 0.18,
+  "off_anadem": 2.99,
+  "mata_pct": 80,
+  "mata": {
+   "atual": {
+    "n": 531,
+    "vies": 11.56,
+    "nmad": 4.69,
+    "erro_tip": 17.14
+   },
+   "anadem": {
+    "n": 531,
+    "vies": -0.31,
+    "nmad": 4.72,
+    "erro_tip": 4.53
+   },
+   "misto": {
+    "n": 531,
+    "vies": -0.18,
+    "nmad": 4.63,
+    "erro_tip": 4.53
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 45,
+    "vies": 0.18,
+    "nmad": 3.09,
+    "erro_tip": 3.04
+   },
+   "anadem": {
+    "n": 45,
+    "vies": -0.35,
+    "nmad": 3.4,
+    "erro_tip": 3.82
+   },
+   "misto": {
+    "n": 45,
+    "vies": -0.56,
+    "nmad": 3.19,
+    "erro_tip": 3.44
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 954,
+    "vies": 8.66,
+    "nmad": 6.71,
+    "erro_tip": 13.08
+   },
+   "anadem": {
+    "n": 954,
+    "vies": 0.02,
+    "nmad": 4.69,
+    "erro_tip": 4.69
+   },
+   "misto": {
+    "n": 954,
+    "vies": -0.0,
+    "nmad": 4.69,
+    "erro_tip": 4.69
+   }
+  }
+ },
+ "Soure-Marajo": {
+  "bioma": "Amazônia",
+  "celulas": 1124,
+  "planas": 1117,
+  "campo_n": 335,
+  "residuo_campo": -0.31,
+  "off_anadem": 0.18,
+  "mata_pct": 15,
+  "mata": {
+   "atual": {
+    "n": 77,
+    "vies": 4.52,
+    "nmad": 3.47,
+    "erro_tip": 6.76
+   },
+   "anadem": {
+    "n": 77,
+    "vies": -6.23,
+    "nmad": 3.56,
+    "erro_tip": 9.24
+   },
+   "misto": {
+    "n": 77,
+    "vies": -5.88,
+    "nmad": 3.86,
+    "erro_tip": 8.71
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 335,
+    "vies": -0.31,
+    "nmad": 0.52,
+    "erro_tip": 0.61
+   },
+   "anadem": {
+    "n": 335,
+    "vies": -0.38,
+    "nmad": 0.52,
+    "erro_tip": 0.7
+   },
+   "misto": {
+    "n": 335,
+    "vies": -0.4,
+    "nmad": 0.51,
+    "erro_tip": 0.65
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1117,
+    "vies": 0.14,
+    "nmad": 1.36,
+    "erro_tip": 1.32
+   },
+   "anadem": {
+    "n": 1117,
+    "vies": -0.65,
+    "nmad": 0.99,
+    "erro_tip": 1.14
+   },
+   "misto": {
+    "n": 1117,
+    "vies": -0.47,
+    "nmad": 0.87,
+    "erro_tip": 1.05
+   }
+  }
+ },
+ "PortoJofre": {
+  "bioma": "Pantanal",
+  "celulas": 2134,
+  "planas": 2134,
+  "campo_n": 0,
+  "residuo_campo": NaN,
+  "off_anadem": 0.22,
+  "mata_pct": 63,
+  "mata": {
+   "atual": {
+    "n": 832,
+    "vies": 5.93,
+    "nmad": 2.28,
+    "erro_tip": 8.8
+   },
+   "anadem": {
+    "n": 832,
+    "vies": 1.3,
+    "nmad": 1.57,
+    "erro_tip": 2.14
+   },
+   "misto": {
+    "n": 832,
+    "vies": 1.43,
+    "nmad": 1.53,
+    "erro_tip": 2.26
+   }
+  },
+  "campo": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "tudo": {
+   "atual": {
+    "n": 2134,
+    "vies": 3.24,
+    "nmad": 3.32,
+    "erro_tip": 4.81
+   },
+   "anadem": {
+    "n": 2134,
+    "vies": 0.25,
+    "nmad": 1.34,
+    "erro_tip": 1.25
+   },
+   "misto": {
+    "n": 2134,
+    "vies": 0.49,
+    "nmad": 1.25,
+    "erro_tip": 1.18
+   }
+  }
+ },
+ "Curitiba": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1796,
+  "planas": 433,
+  "campo_n": 28,
+  "residuo_campo": -5.47,
+  "off_anadem": 0.53,
+  "mata_pct": 52,
+  "mata": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "campo": {
+   "atual": {
+    "n": 28,
+    "vies": -5.47,
+    "nmad": 8.64,
+    "erro_tip": 10.79
+   },
+   "anadem": {
+    "n": 28,
+    "vies": -6.32,
+    "nmad": 8.43,
+    "erro_tip": 10.36
+   },
+   "misto": {
+    "n": 28,
+    "vies": -6.41,
+    "nmad": 8.52,
+    "erro_tip": 10.41
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 433,
+    "vies": 0.61,
+    "nmad": 7.19,
+    "erro_tip": 7.27
+   },
+   "anadem": {
+    "n": 433,
+    "vies": -0.53,
+    "nmad": 7.33,
+    "erro_tip": 7.17
+   },
+   "misto": {
+    "n": 433,
+    "vies": -0.39,
+    "nmad": 7.15,
+    "erro_tip": 7.16
+   }
+  }
+ },
+ "PortoSeguro": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1378,
+  "planas": 603,
+  "campo_n": 38,
+  "residuo_campo": 3.02,
+  "off_anadem": 1.06,
+  "mata_pct": 42,
+  "mata": {
+   "atual": {
+    "n": 177,
+    "vies": 11.77,
+    "nmad": 7.71,
+    "erro_tip": 17.44
+   },
+   "anadem": {
+    "n": 177,
+    "vies": 4.02,
+    "nmad": 5.35,
+    "erro_tip": 6.99
+   },
+   "misto": {
+    "n": 177,
+    "vies": 4.12,
+    "nmad": 5.29,
+    "erro_tip": 6.99
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 38,
+    "vies": 3.02,
+    "nmad": 3.77,
+    "erro_tip": 4.47
+   },
+   "anadem": {
+    "n": 38,
+    "vies": 1.85,
+    "nmad": 3.14,
+    "erro_tip": 4.76
+   },
+   "misto": {
+    "n": 38,
+    "vies": 2.1,
+    "nmad": 3.0,
+    "erro_tip": 3.93
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 603,
+    "vies": 3.93,
+    "nmad": 5.8,
+    "erro_tip": 6.13
+   },
+   "anadem": {
+    "n": 603,
+    "vies": 0.96,
+    "nmad": 3.03,
+    "erro_tip": 3.46
+   },
+   "misto": {
+    "n": 603,
+    "vies": 1.08,
+    "nmad": 3.1,
+    "erro_tip": 3.42
+   }
+  }
+ },
+ "Vitoria": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1430,
+  "planas": 391,
+  "campo_n": 15,
+  "residuo_campo": 0.55,
+  "off_anadem": 0.68,
+  "mata_pct": 37,
+  "mata": {
+   "atual": {
+    "n": 22,
+    "vies": 10.67,
+    "nmad": 3.58,
+    "erro_tip": 15.82
+   },
+   "anadem": {
+    "n": 22,
+    "vies": 5.84,
+    "nmad": 3.05,
+    "erro_tip": 8.66
+   },
+   "misto": {
+    "n": 22,
+    "vies": 5.9,
+    "nmad": 3.08,
+    "erro_tip": 8.75
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 15,
+    "vies": 0.55,
+    "nmad": 6.93,
+    "erro_tip": 6.12
+   },
+   "anadem": {
+    "n": 15,
+    "vies": 0.31,
+    "nmad": 6.1,
+    "erro_tip": 5.64
+   },
+   "misto": {
+    "n": 15,
+    "vies": 0.49,
+    "nmad": 6.69,
+    "erro_tip": 5.96
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 391,
+    "vies": 1.92,
+    "nmad": 3.75,
+    "erro_tip": 4.99
+   },
+   "anadem": {
+    "n": 391,
+    "vies": 1.52,
+    "nmad": 3.32,
+    "erro_tip": 3.72
+   },
+   "misto": {
+    "n": 391,
+    "vies": 1.58,
+    "nmad": 3.4,
+    "erro_tip": 4.26
+   }
+  }
+ },
+ "IlhaGrande": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1086,
+  "planas": 271,
+  "campo_n": 2,
+  "residuo_campo": NaN,
+  "off_anadem": 2.56,
+  "mata_pct": 32,
+  "mata": {
+   "atual": {
+    "n": 3,
+    "vies": 3.81,
+    "nmad": 1.7,
+    "erro_tip": 5.65
+   },
+   "anadem": {
+    "n": 3,
+    "vies": 2.36,
+    "nmad": 0.56,
+    "erro_tip": 4.05
+   },
+   "misto": {
+    "n": 3,
+    "vies": 2.37,
+    "nmad": 0.57,
+    "erro_tip": 4.08
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 2,
+    "vies": -10.93,
+    "nmad": 17.42,
+    "erro_tip": 17.42
+   },
+   "anadem": {
+    "n": 2,
+    "vies": -9.98,
+    "nmad": 18.73,
+    "erro_tip": 18.73
+   },
+   "misto": {
+    "n": 2,
+    "vies": -11.17,
+    "nmad": 17.75,
+    "erro_tip": 17.75
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 271,
+    "vies": 0.22,
+    "nmad": 0.89,
+    "erro_tip": 1.11
+   },
+   "anadem": {
+    "n": 271,
+    "vies": 0.15,
+    "nmad": 0.92,
+    "erro_tip": 1.09
+   },
+   "misto": {
+    "n": 271,
+    "vies": 0.15,
+    "nmad": 0.88,
+    "erro_tip": 1.06
+   }
+  }
+ }
+}

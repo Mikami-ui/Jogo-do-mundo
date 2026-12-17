@@ -4,9 +4,12 @@
 **só nas prévias** e **só onde a melhora foi comprovada** contra uma referência independente:
 
 * São Paulo, com o laser da Prefeitura (seções 1, 4 e 5);
-* 11 regiões de 0,5° × 0,5° (cerca de 55 × 55 km), com o laser de satélite GEDI da NASA (seção 6): Manaus, Belém,
-  Ariquemes, Paragominas, Sinop, Mamirauá, Pantanal (Poconé e Nhecolândia), Sul da Bahia, Foz do Iguaçu e Serra do Mar
-  do Paraná.
+* 38 regiões de 0,5° × 0,5° (cerca de 55 × 55 km cada), com o laser de satélite GEDI da NASA:
+  * primeira leva (seção 6): Manaus, Belém, Ariquemes, Paragominas, Sinop, Mamirauá, Pantanal (Poconé e Nhecolândia),
+    Sul da Bahia, Foz do Iguaçu e Serra do Mar do Paraná;
+  * segunda leva (seção 7): Porto Velho, Rio Branco, Macapá, Santarém, Flona Tapajós, Anavilhanas, Presidente
+    Figueiredo, Tefé, Parintins, Altamira, Marabá, Carajás, Itaituba, São Gabriel da Cachoeira, Cruzeiro do Sul, Humaitá,
+    Alta Floresta, Corumbá, Cáceres, Porto Jofre, Bonito, Joinville, Porto Seguro, Ilhéus, Sooretama, Vitória e Iguape.
 
 Ele é usado **só onde é mata** (relevo "misto"), com rampa de 2 km até o relevo atual na borda da região. Fora da lista
 de tiles da prévia, e se um tile dela falhar, o jogo carrega o Mapterhorn como sempre.
@@ -229,3 +232,112 @@ foi refeita em −3,37; −60,00, dentro da mesma caixa.
 * Cobertura: só as caixas de 0,5° validadas (e São Paulo). Cobrir biomas inteiros pediria uma máscara de mata hospedada
   (o WorldCover e o snirh não liberam leitura direta pelo navegador) e gerar tiles por região; o ANADEM sozinho, sem a
   máscara, piora o campo (testado em São Paulo: Jaraguá campo 5,0 → 7,0 m).
+
+## 7. Segunda leva: capitais e lugares conhecidos (33 candidatos)
+
+Mesmo método e mesma regra da seção 6, decididos antes de gerar os tiles. Os candidatos são capitais e lugares
+conhecidos dos biomas onde a primeira leva foi aprovada (Amazônia, Pantanal e Mata Atlântica): lista em
+[`anadem/candidatas.py`](anadem/candidatas.py), validação com [`anadem/val_novas.py`](anadem/val_novas.py), resultados
+em `anadem/gedi-leva2-10.json` (desvio < 10 m dentro da célula) e `anadem/gedi-leva2-30.json` (< 30 m, usado só onde
+o filtro de 10 m deixa menos de 40 células de mata, como nas serras da seção 6).
+
+Esclarecimento da regra do campo: ela só vale com 10 células de campo ou mais. Com menos que isso a comparação não
+mede nada (na seção 6 já era assim: Serra do Mar PR tinha 1 célula de campo). Nesses casos vale o teste de "todas".
+
+Caixas sem nenhum tile em comum com as da seção 6, com São Paulo ou entre si (conferido com a rampa de 2 km). Ubatuba
+dividiria um tile de longe com São Paulo, mas foi reprovada de qualquer jeito.
+
+| Lugar | Bioma | Filtro | Mata: células | Mata | Campo | Todas | Decisão |
+|---|---|---|---|---|---|---|---|
+| Porto Velho (RO) | Amazônia | < 10 m | 471 | +11,9 / 17,7 → −2,0 / 4,9 | −0,3 / 2,1 → −0,4 / 1,9 (70 cél.) | +5,4 / 9,9 → −1,1 / 4,3 | **aprovada** (−72 %) |
+| Rio Branco (AC) | Amazônia | < 10 m | 308 | +10,9 / 16,2 → −0,7 / 5,2 | +1,4 / 6,7 → +1,2 / 6,5 (93 cél.) | +3,8 / 7,3 → +0,4 / 5,0 | **aprovada** (−68 %) |
+| Macapá (AP) | Amazônia | < 10 m | 373 | +10,1 / 15,0 → −2,5 / 4,4 | +2,3 / 6,3 → +1,9 / 6,3 (99 cél.) | +3,8 / 6,6 → −1,0 / 3,6 | **aprovada** (−71 %) |
+| Santarém e Alter do Chão (PA) | Amazônia | < 10 m | 144 | +10,3 / 15,3 → −3,5 / 6,7 | +1,6 / 2,8 → +1,2 / 3,0 (30 cél.) | −3,8 / 7,4 → −4,4 / 6,9 | **aprovada** (−56 %) |
+| Floresta Nacional do Tapajós (PA) | Amazônia | < 10 m | 377 | +18,2 / 27,2 → +2,3 / 7,5 | +0,1 / 6,5 → −1,1 / 6,7 (28 cél.) | +7,6 / 15,2 → −1,7 / 6,3 | **aprovada** (−72 %) |
+| Anavilhanas e Novo Airão (AM) | Amazônia | < 10 m | 546 | +11,3 / 16,9 → −4,4 / 8,0 | — | +6,8 / 13,9 → −6,4 / 10,4 | **aprovada** (−53 %) |
+| Presidente Figueiredo (AM) | Amazônia | < 10 m | 212 | +11,1 / 17,6 → −0,2 / 11,6 | — | +11,2 / 17,8 → +0,6 / 11,8 | **aprovada** (−34 %) |
+| Tefé (AM) | Amazônia | < 10 m | 1151 | +8,6 / 12,9 → −3,0 / 5,1 | — | +6,4 / 10,4 → −3,5 / 5,7 | **aprovada** (−61 %) |
+| Parintins (AM) | Amazônia | < 10 m | 405 | +11,8 / 17,6 → −1,0 / 5,5 | +0,8 / 3,6 → +0,1 / 2,3 (4 cél.) | +0,1 / 3,8 → −1,5 / 3,1 | **aprovada** (−69 %) |
+| Altamira (PA) | Amazônia | < 10 m | 65 | +8,5 / 13,5 → −3,7 / 7,9 | +1,1 / 8,9 → +1,1 / 8,7 (74 cél.) | −0,4 / 7,7 → −3,3 / 7,6 | **aprovada** (−42 %) |
+| Marabá (PA) | Amazônia | < 10 m | 298 | +7,8 / 11,8 → −1,0 / 4,5 | +0,3 / 4,0 → +0,2 / 4,0 (180 cél.) | +1,6 / 5,2 → −0,6 / 4,1 | **aprovada** (−62 %) |
+| Carajás (PA) | Amazônia | < 10 m | 53 | +11,5 / 17,2 → +2,8 / 8,1 | −0,2 / 2,8 → −0,2 / 2,7 (18 cél.) | +3,0 / 9,3 → −0,3 / 6,1 | **aprovada** (−53 %) |
+| Itaituba (PA) | Amazônia | < 10 m | 124 | +7,5 / 12,6 → −1,8 / 5,5 | +1,6 / 4,8 → +1,0 / 4,6 (48 cél.) | +2,6 / 7,7 → −1,4 / 5,1 | **aprovada** (−56 %) |
+| São Gabriel da Cachoeira (AM) | Amazônia | < 10 m | 1154 | +12,1 / 17,9 → +1,7 / 5,5 | — | +11,7 / 17,3 → +1,6 / 5,5 | **aprovada** (−69 %) |
+| Cruzeiro do Sul (AC) | Amazônia | < 10 m | 531 | +11,6 / 17,1 → −0,2 / 4,5 | +0,2 / 3,0 → −0,6 / 3,4 (45 cél.) | +8,7 / 13,1 → −0,0 / 4,7 | **aprovada** (−74 %) |
+| Humaitá (AM) | Amazônia | < 10 m | 1070 | +14,0 / 20,8 → −0,5 / 3,7 | −0,2 / 0,6 → −0,4 / 0,7 (33 cél.) | +12,6 / 18,7 → −0,5 / 3,5 | **aprovada** (−82 %) |
+| Alta Floresta (MT) | Amazônia | < 10 m | 213 | +7,8 / 12,0 → −2,3 / 8,6 | +1,7 / 6,5 → +1,6 / 6,5 (253 cél.) | +2,2 / 7,8 → −0,6 / 7,1 | **aprovada** (−28 %) |
+| Soure, Marajó (PA) | Amazônia | < 10 m | 77 | +4,5 / 6,8 → −5,9 / 8,7 | −0,3 / 0,6 → −0,4 / 0,7 (335 cél.) | +0,1 / 1,3 → −0,5 / 1,1 | não: **piora** (mangue e várzea) |
+| Corumbá (MS) | Pantanal | < 10 m | 107 | +6,0 / 12,3 → +2,7 / 9,4 | −1,5 / 6,0 → −1,9 / 6,2 (2 cél.) | +0,3 / 1,0 → +0,2 / 0,9 | **aprovada** (−24 %) |
+| Cáceres (MT) | Pantanal | < 10 m | 156 | +4,8 / 7,5 → +0,9 / 2,5 | +0,2 / 1,5 → +0,1 / 1,4 (156 cél.) | +1,5 / 3,4 → +0,4 / 1,9 | **aprovada** (−66 %) |
+| Porto Jofre, Transpantaneira (MT) | Pantanal | < 10 m | 832 | +5,9 / 8,8 → +1,4 / 2,3 | — | +3,2 / 4,8 → +0,5 / 1,2 | **aprovada** (−74 %) |
+| Miranda (MS) | Pantanal | < 10 m | 16 | +1,0 / 5,2 → −1,1 / 4,3 | +0,7 / 4,0 → +0,7 / 3,0 (15 cél.) | +0,3 / 1,0 → −0,2 / 1,0 | não: poucas células de mata |
+| Bonito (MS) | Cerrado/Mata Atlântica | < 10 m | 58 | +7,0 / 15,1 → +2,9 / 10,2 | +2,3 / 6,0 → +2,2 / 5,8 (319 cél.) | +2,7 / 8,1 → +2,0 / 7,7 | **aprovada** (−33 %) |
+| Curitiba (PR) | Mata Atlântica | < 10 m | 0 | — | −5,5 / 10,8 → −6,4 / 10,4 (28 cél.) | +0,6 / 7,3 → −0,4 / 7,2 | não: sem mata plana; com < 30 m não melhora |
+| Joinville (SC) | Mata Atlântica | < 10 m | 198 | +7,5 / 11,2 → +3,3 / 5,8 | −0,7 / 1,1 → −0,7 / 1,2 (18 cél.) | +2,4 / 5,3 → +0,8 / 3,0 | **aprovada** (−48 %) |
+| Blumenau (SC) | Mata Atlântica | < 10 m | 0 | — | −1,1 / 5,1 → −1,3 / 4,5 (16 cél.) | −0,1 / 5,0 → −0,9 / 4,9 | não: poucas (desvio < 10 m); ganho de 13 % com < 30 m |
+| Porto Seguro (BA) | Mata Atlântica | < 10 m | 177 | +11,8 / 17,4 → +4,1 / 7,0 | +3,0 / 4,5 → +2,1 / 3,9 (38 cél.) | +3,9 / 6,1 → +1,1 / 3,4 | **aprovada** (−60 %) |
+| Ilhéus (BA) | Mata Atlântica | < 10 m | 107 | +7,9 / 12,9 → +3,3 / 7,0 | −3,6 / 5,4 → −4,3 / 6,5 (1 cél.) | +1,7 / 5,3 → +0,7 / 3,1 | **aprovada** (−45 %) |
+| Sooretama e Linhares (ES) | Mata Atlântica | < 10 m | 266 | +13,2 / 19,6 → +5,6 / 8,4 | +0,3 / 1,0 → +0,3 / 0,9 (68 cél.) | +3,5 / 5,4 → +1,1 / 3,1 | **aprovada** (−57 %) |
+| Vitória (ES) | Mata Atlântica | < 30 m | 59 | +10,0 / 14,9 → +5,4 / 8,9 | +2,4 / 9,8 → +1,9 / 9,8 (63 cél.) | +2,9 / 8,4 → +1,9 / 7,6 | **aprovada** (−40 %) |
+| Iguape e Cananéia (SP) | Mata Atlântica | < 10 m | 359 | +7,2 / 10,9 → +0,3 / 3,0 | −0,3 / 1,9 → −0,7 / 2,3 (2 cél.) | +3,1 / 5,7 → +0,2 / 2,4 | **aprovada** (−73 %) |
+| Ubatuba (SP) | Mata Atlântica | < 10 m | 12 | +4,6 / 12,6 → −0,6 / 3,7 | — | −0,2 / 0,9 → −0,3 / 0,8 | não: poucas; com < 30 m piora |
+| Ilha Grande e Paraty (RJ) | Mata Atlântica | < 10 m | 3 | +3,8 / 5,7 → +2,4 / 4,1 | −10,9 / 17,4 → −11,2 / 17,8 (2 cél.) | +0,2 / 1,1 → +0,1 / 1,1 | não: poucas células de mata |
+
+
+**27 aprovadas, 6 reprovadas.** Nos lugares aprovados o padrão da seção 6 se repete: o relevo atual fica de 5 a 18 m acima do
+chão do GEDI na mata, e o misto corta o erro típico de 24 % a 82 % (mediana de 60 %). Ressalvas:
+
+* **Soure (Marajó)**: a mata da ilha (várzea e beira de mangue) piora com o ANADEM: reprovada. É o primeiro lugar de
+  Amazônia que piora; por isso a cobertura continua lugar por lugar, sem estender para o bioma inteiro.
+* **Corumbá e Bonito**: aprovados pelo filtro de 10 m (−24 % e −33 %), mas com o de 30 m o ganho cai para 12–13 %
+  (os morros do Urucum e da Bodoquena). O ganho é real no plano e pequeno no morro.
+* **Anavilhanas**: o misto passa do ponto na mata alagada (viés −4,4 m), mas o erro ainda cai pela metade.
+* **Curitiba, Blumenau, Ubatuba, Ilha Grande**: relevo acidentado ou pouca mata plana; como Tijuca e Florianópolis, sem
+  ganho comprovado.
+
+### Tiles da segunda leva
+
+* Mesmo gerador ([`anadem/gen_reg.py`](anadem/gen_reg.py)), com as 27 caixas aprovadas acrescentadas; rodou em 3 frentes
+  com listas de tiles separadas, juntadas depois ([`anadem/longe_parcial.py`](anadem/longe_parcial.py) refaz os zooms
+  de longe de uma região só; foi usado em Sooretama, que terminou depois da junção).
+* Ajuste do ANADEM medido no campo de cada região: de 0 a 3,1 m. Em Tefé, São Gabriel da Cachoeira, Anavilhanas e
+  Porto Jofre quase não há campo aberto (menos de 2000 pontos), e o gerador usa ajuste 0.
+
+| Conjunto | Tiles | Tamanho (degrau de 0,5 m) |
+|---|---|---|
+| Primeira leva (11 regiões) | 880 | 67 MB |
+| Segunda leva (27 regiões) | 2037 | 160 MB |
+| São Paulo | 98 | 10 MB |
+| **Prévia `/teste-anadem-brasil/`** | **3015** | **238 MB** |
+
+O site inteiro fica com 357 MB, abaixo do limite de 1 GB do GitHub Pages. Quem joga continua baixando só os tiles do
+lugar onde está, do mesmo tamanho dos de sempre.
+
+### Validação do que foi publicado
+
+O gerador e a validação medem o ajuste do ANADEM cada um com a sua amostra de campo, e os dois valores diferem um
+pouco: mediana de 0,07 m, até 0,9 m em Ilhéus e Tefé, e 4,5 m em São Gabriel (lá a validação achou um pouco de
+campo e o gerador, abaixo do mínimo, usou 0). Para não
+haver dúvida, a validação foi refeita nas 38 caixas publicadas **com o ajuste que o gerador usou**
+([`anadem/val_publicado.py`](anadem/val_publicado.py), `anadem/gedi-publicado-*.json`). Todas continuam aprovadas pela
+mesma regra (Nhecolândia, como antes, pelas 2134 células de "todas"). As que mais mudaram: Tefé −61 % → −53 %,
+São Gabriel −69 % → −67 %, Anavilhanas −53 % → −48 % (o misto passa um pouco do ponto, viés −4 a −5 m na mata
+alagada), Porto Jofre −74 % → −76 %.
+
+
+### Dentro do jogo (segunda leva)
+
+Mesma sonda da seção 6 ([`anadem/probes-leva2.json`](anadem/probes-leva2.json); pontos escolhidos com
+[`anadem/pick_probe.py`](anadem/pick_probe.py): o lugar com mais células do GEDI na mata corrigida, longe da borda),
+com os tiles publicados. Belém entrou de novo para conferir que a primeira leva não mudou.
+
+| Lugar | Células com chão | Relevo atual (viés / erro típico) | ANADEM misto | Fonte que carregou |
+|---|---|---|---|---|
+| Porto Velho (mata) | 21 de 21 | +13,9 / 20,7 m | **+0,2 / 5,0 m** | só anadem-misto × só mapterhorn |
+| Cáceres (Pantanal, mata e campo) | 20 de 20 | +4,1 / 6,1 m | **+1,3 / 2,2 m** | idem |
+| Iguape (Mata Atlântica) | 21 de 21 | +7,1 / 10,5 m | **−0,6 / 2,1 m** | idem |
+| Belém (repetido) | 20 de 20 | +6,7 / 10,0 m | **+3,1 / 4,6 m** (igual à seção 6) | idem |
+
+Nenhum erro na página. Em Iguape o chão sob o jogador desce de 11 m para 3 m (planície costeira; o GEDI confirma o
+chão a poucos metros acima do nível do mar).
+

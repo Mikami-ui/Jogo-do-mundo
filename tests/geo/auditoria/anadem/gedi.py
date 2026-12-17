@@ -57,6 +57,8 @@ def main():
         # calibração ANADEM × atual no campo (como o gerador fará em cada região: sem laser)
         op = (O > 0.95) & np.isfinite(A)
         off = -float(np.median(A[op] - M[op])) if op.sum() > 1000 else 0.0
+        fixo = json.loads(os.environ.get('OFF_FIXO', '{}'))
+        if nome in fixo: off = float(fixo[nome])  # o ajuste que o gerador usou de fato (valida o que foi publicado)
         X = np.where(np.isfinite(A), M + W * (A + off - M), M)
         Aa = np.where(np.isfinite(A), A + off, M)
         # médias por célula do GEDI

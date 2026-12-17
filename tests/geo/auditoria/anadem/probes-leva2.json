@@ -1,0 +1,3 @@
+[{"f":"portovelho","n":"Porto Velho (mata)","lat":-8.61,"lon":-63.92,"cells":"cells-PortoVelho.json","up":60,"hd":0,"pitch":-0.25},
+ {"f":"caceres","n":"Cáceres (Pantanal)","lat":-16.223,"lon":-57.797,"cells":"cells-Caceres.json","up":60,"hd":0,"pitch":-0.25},
+ {"f":"iguape","n":"Iguape (Mata Atlântica)","lat":-24.756,"lon":-47.688,"cells":"cells-Iguape.json","up":60,"hd":0,"pitch":-0.25}]
