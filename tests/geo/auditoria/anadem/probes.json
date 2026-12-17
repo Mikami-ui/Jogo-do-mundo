@@ -1,0 +1,3 @@
+[{"f":"belem","n":"Belém (mata)","lat":-1.40,"lon":-48.35,"cells":"cells-Belem-cidade.json","up":60,"hd":0,"pitch":-0.25},
+ {"f":"manaus","n":"Manaus (mata ao sul do rio)","lat":-3.37,"lon":-60.00,"cells":"cells-Manaus-cidade.json","up":60,"hd":0,"pitch":-0.25},
+ {"f":"pocone","n":"Pantanal (Poconé)","lat":-16.70,"lon":-56.70,"cells":"cells-Pantanal-Pocone.json","up":60,"hd":0,"pitch":-0.25}]

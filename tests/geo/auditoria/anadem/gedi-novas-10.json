@@ -1,0 +1,278 @@
+{
+ "Paragominas": {
+  "bioma": "Amazônia",
+  "celulas": 1998,
+  "planas": 1236,
+  "campo_n": 321,
+  "residuo_campo": 1.32,
+  "off_anadem": 0.27,
+  "mata_pct": 53,
+  "mata": {
+   "atual": {
+    "n": 373,
+    "vies": 10.1,
+    "nmad": 6.46,
+    "erro_tip": 15.41
+   },
+   "anadem": {
+    "n": 373,
+    "vies": -2.73,
+    "nmad": 5.66,
+    "erro_tip": 7.2
+   },
+   "misto": {
+    "n": 373,
+    "vies": -2.68,
+    "nmad": 5.74,
+    "erro_tip": 7.14
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 321,
+    "vies": 1.32,
+    "nmad": 5.43,
+    "erro_tip": 5.07
+   },
+   "anadem": {
+    "n": 321,
+    "vies": 0.8,
+    "nmad": 5.33,
+    "erro_tip": 4.94
+   },
+   "misto": {
+    "n": 321,
+    "vies": 0.97,
+    "nmad": 5.29,
+    "erro_tip": 5.2
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1236,
+    "vies": 3.54,
+    "nmad": 8.08,
+    "erro_tip": 8.32
+   },
+   "anadem": {
+    "n": 1236,
+    "vies": -1.25,
+    "nmad": 5.95,
+    "erro_tip": 6.52
+   },
+   "misto": {
+    "n": 1236,
+    "vies": -0.97,
+    "nmad": 6.05,
+    "erro_tip": 6.34
+   }
+  }
+ },
+ "Manaus-cidade": {
+  "bioma": "Amazônia",
+  "celulas": 971,
+  "planas": 800,
+  "campo_n": 20,
+  "residuo_campo": -1.66,
+  "off_anadem": 1.36,
+  "mata_pct": 55,
+  "mata": {
+   "atual": {
+    "n": 249,
+    "vies": 6.03,
+    "nmad": 4.04,
+    "erro_tip": 9.25
+   },
+   "anadem": {
+    "n": 249,
+    "vies": -2.11,
+    "nmad": 3.1,
+    "erro_tip": 4.68
+   },
+   "misto": {
+    "n": 249,
+    "vies": -1.97,
+    "nmad": 3.03,
+    "erro_tip": 4.42
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 20,
+    "vies": -1.66,
+    "nmad": 1.86,
+    "erro_tip": 3.92
+   },
+   "anadem": {
+    "n": 20,
+    "vies": -2.29,
+    "nmad": 1.72,
+    "erro_tip": 4.65
+   },
+   "misto": {
+    "n": 20,
+    "vies": -2.07,
+    "nmad": 1.74,
+    "erro_tip": 4.38
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 800,
+    "vies": 1.18,
+    "nmad": 6.46,
+    "erro_tip": 7.05
+   },
+   "anadem": {
+    "n": 800,
+    "vies": -3.6,
+    "nmad": 3.57,
+    "erro_tip": 5.89
+   },
+   "misto": {
+    "n": 800,
+    "vies": -3.36,
+    "nmad": 3.9,
+    "erro_tip": 5.58
+   }
+  }
+ },
+ "Belem-cidade": {
+  "bioma": "Amazônia",
+  "celulas": 1452,
+  "planas": 1425,
+  "campo_n": 9,
+  "residuo_campo": NaN,
+  "off_anadem": 1.89,
+  "mata_pct": 58,
+  "mata": {
+   "atual": {
+    "n": 714,
+    "vies": 8.62,
+    "nmad": 4.43,
+    "erro_tip": 12.78
+   },
+   "anadem": {
+    "n": 714,
+    "vies": 1.78,
+    "nmad": 4.35,
+    "erro_tip": 5.01
+   },
+   "misto": {
+    "n": 714,
+    "vies": 1.83,
+    "nmad": 4.28,
+    "erro_tip": 5.07
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 9,
+    "vies": -1.17,
+    "nmad": 3.72,
+    "erro_tip": 4.79
+   },
+   "anadem": {
+    "n": 9,
+    "vies": -1.84,
+    "nmad": 4.91,
+    "erro_tip": 5.5
+   },
+   "misto": {
+    "n": 9,
+    "vies": -1.7,
+    "nmad": 4.27,
+    "erro_tip": 4.25
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1425,
+    "vies": 5.31,
+    "nmad": 6.51,
+    "erro_tip": 8.35
+   },
+   "anadem": {
+    "n": 1425,
+    "vies": 1.18,
+    "nmad": 3.35,
+    "erro_tip": 3.55
+   },
+   "misto": {
+    "n": 1425,
+    "vies": 0.54,
+    "nmad": 3.58,
+    "erro_tip": 3.67
+   }
+  }
+ },
+ "Iguacu-cataratas": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1852,
+  "planas": 675,
+  "campo_n": 139,
+  "residuo_campo": 1.12,
+  "off_anadem": 0.09,
+  "mata_pct": 51,
+  "mata": {
+   "atual": {
+    "n": 125,
+    "vies": 9.71,
+    "nmad": 9.2,
+    "erro_tip": 17.42
+   },
+   "anadem": {
+    "n": 125,
+    "vies": -0.78,
+    "nmad": 8.79,
+    "erro_tip": 9.14
+   },
+   "misto": {
+    "n": 125,
+    "vies": -0.78,
+    "nmad": 8.92,
+    "erro_tip": 9.02
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 139,
+    "vies": 1.12,
+    "nmad": 9.35,
+    "erro_tip": 8.68
+   },
+   "anadem": {
+    "n": 139,
+    "vies": 0.93,
+    "nmad": 8.97,
+    "erro_tip": 8.81
+   },
+   "misto": {
+    "n": 139,
+    "vies": 1.07,
+    "nmad": 9.43,
+    "erro_tip": 8.76
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 675,
+    "vies": 0.38,
+    "nmad": 8.6,
+    "erro_tip": 8.62
+   },
+   "anadem": {
+    "n": 675,
+    "vies": -1.16,
+    "nmad": 7.35,
+    "erro_tip": 7.59
+   },
+   "misto": {
+    "n": 675,
+    "vies": -1.21,
+    "nmad": 7.42,
+    "erro_tip": 7.67
+   }
+  }
+ }
+}

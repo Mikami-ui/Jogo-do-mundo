@@ -1,0 +1,539 @@
+{
+ "SP-controle": {
+  "bioma": "Mata Atlântica",
+  "celulas": 2096,
+  "planas": 1900,
+  "campo_n": 0,
+  "residuo_campo": NaN,
+  "off_anadem": 0.82,
+  "mata_pct": 40,
+  "mata": {
+   "atual": {
+    "n": 227,
+    "vies": 6.27,
+    "nmad": 11.08,
+    "erro_tip": 13.89
+   },
+   "anadem": {
+    "n": 227,
+    "vies": -1.1,
+    "nmad": 11.05,
+    "erro_tip": 11.36
+   },
+   "misto": {
+    "n": 227,
+    "vies": -0.85,
+    "nmad": 10.95,
+    "erro_tip": 11.2
+   }
+  },
+  "campo": {
+   "atual": null,
+   "anadem": null,
+   "misto": null
+  },
+  "tudo": {
+   "atual": {
+    "n": 1900,
+    "vies": 0.55,
+    "nmad": 11.11,
+    "erro_tip": 11.28
+   },
+   "anadem": {
+    "n": 1900,
+    "vies": -0.46,
+    "nmad": 11.01,
+    "erro_tip": 11.17
+   },
+   "misto": {
+    "n": 1900,
+    "vies": -0.96,
+    "nmad": 11.11,
+    "erro_tip": 11.08
+   }
+  }
+ },
+ "SerraMar-PR": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1781,
+  "planas": 690,
+  "campo_n": 1,
+  "residuo_campo": NaN,
+  "off_anadem": 2.68,
+  "mata_pct": 89,
+  "mata": {
+   "atual": {
+    "n": 510,
+    "vies": 6.26,
+    "nmad": 14.01,
+    "erro_tip": 17.69
+   },
+   "anadem": {
+    "n": 510,
+    "vies": 2.62,
+    "nmad": 15.35,
+    "erro_tip": 15.12
+   },
+   "misto": {
+    "n": 510,
+    "vies": 2.49,
+    "nmad": 15.18,
+    "erro_tip": 15.0
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 1,
+    "vies": 2.01,
+    "nmad": 0.0,
+    "erro_tip": 2.98
+   },
+   "anadem": {
+    "n": 1,
+    "vies": 2.72,
+    "nmad": 0.0,
+    "erro_tip": 4.03
+   },
+   "misto": {
+    "n": 1,
+    "vies": 1.69,
+    "nmad": 0.0,
+    "erro_tip": 2.5
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 690,
+    "vies": 4.4,
+    "nmad": 11.56,
+    "erro_tip": 15.37
+   },
+   "anadem": {
+    "n": 690,
+    "vies": 2.73,
+    "nmad": 11.52,
+    "erro_tip": 12.59
+   },
+   "misto": {
+    "n": 690,
+    "vies": 1.94,
+    "nmad": 11.68,
+    "erro_tip": 12.25
+   }
+  }
+ },
+ "SerraOrgaos-RJ": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1932,
+  "planas": 57,
+  "campo_n": 12,
+  "residuo_campo": 3.6,
+  "off_anadem": 0.93,
+  "mata_pct": 70,
+  "mata": {
+   "atual": {
+    "n": 7,
+    "vies": 9.5,
+    "nmad": 33.12,
+    "erro_tip": 36.07
+   },
+   "anadem": {
+    "n": 7,
+    "vies": 1.38,
+    "nmad": 31.43,
+    "erro_tip": 33.47
+   },
+   "misto": {
+    "n": 7,
+    "vies": 1.49,
+    "nmad": 31.48,
+    "erro_tip": 33.69
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 12,
+    "vies": 3.6,
+    "nmad": 11.48,
+    "erro_tip": 13.97
+   },
+   "anadem": {
+    "n": 12,
+    "vies": 4.28,
+    "nmad": 10.57,
+    "erro_tip": 11.95
+   },
+   "misto": {
+    "n": 12,
+    "vies": 3.62,
+    "nmad": 11.36,
+    "erro_tip": 12.36
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 57,
+    "vies": 2.62,
+    "nmad": 16.25,
+    "erro_tip": 17.06
+   },
+   "anadem": {
+    "n": 57,
+    "vies": 1.38,
+    "nmad": 15.17,
+    "erro_tip": 15.86
+   },
+   "misto": {
+    "n": 57,
+    "vies": 1.49,
+    "nmad": 14.81,
+    "erro_tip": 16.51
+   }
+  }
+ },
+ "Rio-Tijuca": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1745,
+  "planas": 1042,
+  "campo_n": 15,
+  "residuo_campo": 0.37,
+  "off_anadem": 0.42,
+  "mata_pct": 46,
+  "mata": {
+   "atual": {
+    "n": 40,
+    "vies": 3.56,
+    "nmad": 14.83,
+    "erro_tip": 14.77
+   },
+   "anadem": {
+    "n": 40,
+    "vies": -0.49,
+    "nmad": 14.89,
+    "erro_tip": 14.16
+   },
+   "misto": {
+    "n": 40,
+    "vies": -0.48,
+    "nmad": 15.12,
+    "erro_tip": 14.41
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 15,
+    "vies": 0.37,
+    "nmad": 1.26,
+    "erro_tip": 1.32
+   },
+   "anadem": {
+    "n": 15,
+    "vies": 0.34,
+    "nmad": 2.14,
+    "erro_tip": 1.63
+   },
+   "misto": {
+    "n": 15,
+    "vies": 0.34,
+    "nmad": 1.8,
+    "erro_tip": 1.29
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1042,
+    "vies": 0.28,
+    "nmad": 5.62,
+    "erro_tip": 5.7
+   },
+   "anadem": {
+    "n": 1042,
+    "vies": 0.34,
+    "nmad": 5.0,
+    "erro_tip": 5.05
+   },
+   "misto": {
+    "n": 1042,
+    "vies": 0.12,
+    "nmad": 5.31,
+    "erro_tip": 5.3
+   }
+  }
+ },
+ "SulBahia": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1827,
+  "planas": 1318,
+  "campo_n": 26,
+  "residuo_campo": -4.15,
+  "off_anadem": 1.41,
+  "mata_pct": 84,
+  "mata": {
+   "atual": {
+    "n": 958,
+    "vies": 11.95,
+    "nmad": 12.28,
+    "erro_tip": 20.29
+   },
+   "anadem": {
+    "n": 958,
+    "vies": 4.18,
+    "nmad": 11.47,
+    "erro_tip": 13.29
+   },
+   "misto": {
+    "n": 958,
+    "vies": 4.36,
+    "nmad": 11.36,
+    "erro_tip": 13.35
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 26,
+    "vies": -4.15,
+    "nmad": 10.96,
+    "erro_tip": 10.98
+   },
+   "anadem": {
+    "n": 26,
+    "vies": -3.66,
+    "nmad": 11.32,
+    "erro_tip": 10.01
+   },
+   "misto": {
+    "n": 26,
+    "vies": -4.07,
+    "nmad": 10.97,
+    "erro_tip": 10.88
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1318,
+    "vies": 9.57,
+    "nmad": 13.29,
+    "erro_tip": 18.28
+   },
+   "anadem": {
+    "n": 1318,
+    "vies": 3.18,
+    "nmad": 11.67,
+    "erro_tip": 12.75
+   },
+   "misto": {
+    "n": 1318,
+    "vies": 3.25,
+    "nmad": 11.65,
+    "erro_tip": 12.92
+   }
+  }
+ },
+ "Mantiqueira": {
+  "bioma": "Mata Atlântica",
+  "celulas": 2019,
+  "planas": 424,
+  "campo_n": 206,
+  "residuo_campo": -2.96,
+  "off_anadem": 0.6,
+  "mata_pct": 48,
+  "mata": {
+   "atual": {
+    "n": 5,
+    "vies": -6.28,
+    "nmad": 14.56,
+    "erro_tip": 10.03
+   },
+   "anadem": {
+    "n": 5,
+    "vies": -9.29,
+    "nmad": 13.52,
+    "erro_tip": 16.75
+   },
+   "misto": {
+    "n": 5,
+    "vies": -9.29,
+    "nmad": 13.68,
+    "erro_tip": 16.61
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 206,
+    "vies": -2.96,
+    "nmad": 17.89,
+    "erro_tip": 18.86
+   },
+   "anadem": {
+    "n": 206,
+    "vies": -3.56,
+    "nmad": 17.18,
+    "erro_tip": 18.7
+   },
+   "misto": {
+    "n": 206,
+    "vies": -3.78,
+    "nmad": 17.15,
+    "erro_tip": 18.72
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 424,
+    "vies": -2.27,
+    "nmad": 20.54,
+    "erro_tip": 20.18
+   },
+   "anadem": {
+    "n": 424,
+    "vies": -2.94,
+    "nmad": 20.41,
+    "erro_tip": 20.37
+   },
+   "misto": {
+    "n": 424,
+    "vies": -2.96,
+    "nmad": 20.33,
+    "erro_tip": 20.1
+   }
+  }
+ },
+ "Florianopolis": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1994,
+  "planas": 566,
+  "campo_n": 19,
+  "residuo_campo": -0.93,
+  "off_anadem": 1.12,
+  "mata_pct": 63,
+  "mata": {
+   "atual": {
+    "n": 40,
+    "vies": 9.51,
+    "nmad": 18.06,
+    "erro_tip": 23.04
+   },
+   "anadem": {
+    "n": 40,
+    "vies": 3.72,
+    "nmad": 19.25,
+    "erro_tip": 21.29
+   },
+   "misto": {
+    "n": 40,
+    "vies": 4.04,
+    "nmad": 19.24,
+    "erro_tip": 21.33
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 19,
+    "vies": -0.93,
+    "nmad": 3.08,
+    "erro_tip": 2.64
+   },
+   "anadem": {
+    "n": 19,
+    "vies": -1.76,
+    "nmad": 4.25,
+    "erro_tip": 2.76
+   },
+   "misto": {
+    "n": 19,
+    "vies": -1.28,
+    "nmad": 2.83,
+    "erro_tip": 2.64
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 566,
+    "vies": -0.21,
+    "nmad": 4.37,
+    "erro_tip": 4.44
+   },
+   "anadem": {
+    "n": 566,
+    "vies": -0.38,
+    "nmad": 4.31,
+    "erro_tip": 4.18
+   },
+   "misto": {
+    "n": 566,
+    "vies": -0.42,
+    "nmad": 4.3,
+    "erro_tip": 4.05
+   }
+  }
+ },
+ "Iguacu": {
+  "bioma": "Mata Atlântica",
+  "celulas": 1837,
+  "planas": 1650,
+  "campo_n": 264,
+  "residuo_campo": -0.7,
+  "off_anadem": 0.09,
+  "mata_pct": 27,
+  "mata": {
+   "atual": {
+    "n": 53,
+    "vies": 12.77,
+    "nmad": 17.52,
+    "erro_tip": 24.63
+   },
+   "anadem": {
+    "n": 53,
+    "vies": 2.71,
+    "nmad": 16.9,
+    "erro_tip": 16.12
+   },
+   "misto": {
+    "n": 53,
+    "vies": 2.73,
+    "nmad": 16.87,
+    "erro_tip": 16.12
+   }
+  },
+  "campo": {
+   "atual": {
+    "n": 264,
+    "vies": -0.7,
+    "nmad": 10.66,
+    "erro_tip": 10.95
+   },
+   "anadem": {
+    "n": 264,
+    "vies": -0.88,
+    "nmad": 10.59,
+    "erro_tip": 10.71
+   },
+   "misto": {
+    "n": 264,
+    "vies": -0.89,
+    "nmad": 10.54,
+    "erro_tip": 10.97
+   }
+  },
+  "tudo": {
+   "atual": {
+    "n": 1650,
+    "vies": 0.07,
+    "nmad": 10.55,
+    "erro_tip": 10.59
+   },
+   "anadem": {
+    "n": 1650,
+    "vies": -0.87,
+    "nmad": 10.3,
+    "erro_tip": 10.42
+   },
+   "misto": {
+    "n": 1650,
+    "vies": -0.84,
+    "nmad": 10.3,
+    "erro_tip": 10.39
+   }
+  }
+ }
+}

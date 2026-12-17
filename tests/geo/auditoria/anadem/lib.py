@@ -14,8 +14,13 @@ ctx = ssl.create_default_context(cafile=os.environ.get('SSL_CERT_FILE'))
 def fetch(u):
     f = os.path.join(CACHE, hashlib.md5(u.encode()).hexdigest())
     if not os.path.exists(f):
-        d = urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'atlas-teste'}), context=ctx, timeout=90).read()
-        open(f, 'wb').write(d)
+        for i in range(6):  # quedas de conexão do servidor: tenta de novo com espera crescente
+            try:
+                d = urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'atlas-teste'}), context=ctx, timeout=90).read(); break
+            except Exception:
+                if i == 5: raise
+                import time; time.sleep(2 * 2 ** i)
+        open(f + '.tmp', 'wb').write(d); os.replace(f + '.tmp', f)
     return open(f, 'rb').read()
 
 _mt = {}
