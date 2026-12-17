@@ -1,0 +1,334 @@
+{
+ "São Paulo, Paulista": {
+  "lat": -23.5613,
+  "lon": -46.656,
+  "m_por_px": 0.547,
+  "tiles_sem_foto": 0,
+  "ruas": 969,
+  "cobertura": 0.172,
+  "escuro": {
+   "leste_m": 5.5,
+   "sul_m": -12.0,
+   "desvio_m": 13.2,
+   "corr_pico": 0.099,
+   "corr_zero": 0.048,
+   "nitidez": 1.7,
+   "na_borda": false
+  }
+ },
+ "Rio, Copacabana": {
+  "lat": -22.9711,
+  "lon": -43.1863,
+  "m_por_px": 0.55,
+  "tiles_sem_foto": 0,
+  "ruas": 347,
+  "cobertura": 0.15,
+  "escuro": {
+   "leste_m": 2.7,
+   "sul_m": 3.3,
+   "desvio_m": 4.3,
+   "corr_pico": 0.273,
+   "corr_zero": 0.265,
+   "nitidez": 2.4,
+   "na_borda": false
+  }
+ },
+ "Brasília, Asa Sul": {
+  "lat": -15.815,
+  "lon": -47.892,
+  "m_por_px": 0.575,
+  "tiles_sem_foto": 0,
+  "ruas": 2541,
+  "cobertura": 0.159,
+  "escuro": {
+   "leste_m": 2.3,
+   "sul_m": -1.1,
+   "desvio_m": 2.6,
+   "corr_pico": 0.132,
+   "corr_zero": 0.124,
+   "nitidez": 2.9,
+   "na_borda": false
+  }
+ },
+ "Belém, centro": {
+  "lat": -1.453,
+  "lon": -48.49,
+  "m_por_px": 0.597,
+  "tiles_sem_foto": 0,
+  "ruas": 737,
+  "cobertura": 0.134,
+  "escuro": {
+   "leste_m": 0.0,
+   "sul_m": -3.6,
+   "desvio_m": 3.6,
+   "corr_pico": 0.197,
+   "corr_zero": 0.176,
+   "nitidez": 3.0,
+   "na_borda": false
+  }
+ },
+ "Manaus, centro": {
+  "lat": -3.1303,
+  "lon": -60.0234,
+  "m_por_px": 0.596,
+  "tiles_sem_foto": 0,
+  "ruas": 736,
+  "cobertura": 0.121,
+  "escuro": {
+   "leste_m": 1.2,
+   "sul_m": 0.0,
+   "desvio_m": 1.2,
+   "corr_pico": 0.181,
+   "corr_zero": 0.178,
+   "nitidez": 3.4,
+   "na_borda": false
+  }
+ },
+ "Porto Alegre, centro": {
+  "lat": -30.03,
+  "lon": -51.22,
+  "m_por_px": 0.517,
+  "tiles_sem_foto": 0,
+  "ruas": 1485,
+  "cobertura": 0.181,
+  "escuro": {
+   "leste_m": 2.6,
+   "sul_m": 11.9,
+   "desvio_m": 12.2,
+   "corr_pico": 0.121,
+   "corr_zero": 0.073,
+   "nitidez": 2.9,
+   "na_borda": false
+  }
+ },
+ "Recife, Boa Viagem": {
+  "lat": -8.118,
+  "lon": -34.9,
+  "m_por_px": 0.591,
+  "tiles_sem_foto": 0,
+  "ruas": 882,
+  "cobertura": 0.158,
+  "escuro": {
+   "leste_m": 0.6,
+   "sul_m": 0.6,
+   "desvio_m": 0.8,
+   "corr_pico": 0.157,
+   "corr_zero": 0.156,
+   "nitidez": 1.6,
+   "na_borda": false
+  }
+ },
+ "Salvador, Barra": {
+  "lat": -13.005,
+  "lon": -38.525,
+  "m_por_px": 0.582,
+  "tiles_sem_foto": 0,
+  "ruas": 738,
+  "cobertura": 0.135,
+  "escuro": {
+   "leste_m": 1.2,
+   "sul_m": 5.8,
+   "desvio_m": 5.9,
+   "corr_pico": 0.149,
+   "corr_zero": 0.124,
+   "nitidez": 3.3,
+   "na_borda": false
+  }
+ },
+ "Curitiba, centro": {
+  "lat": -25.433,
+  "lon": -49.2733,
+  "m_por_px": 0.539,
+  "tiles_sem_foto": 0,
+  "ruas": 1087,
+  "cobertura": 0.141,
+  "escuro": {
+   "leste_m": -7.6,
+   "sul_m": -23.7,
+   "desvio_m": 24.9,
+   "corr_pico": 0.148,
+   "corr_zero": 0.104,
+   "nitidez": 2.7,
+   "na_borda": false
+  }
+ },
+ "Fortaleza, Aldeota": {
+  "lat": -3.735,
+  "lon": -38.5,
+  "m_por_px": 0.596,
+  "tiles_sem_foto": 0,
+  "ruas": 1658,
+  "cobertura": 0.168,
+  "escuro": {
+   "leste_m": 4.2,
+   "sul_m": -7.2,
+   "desvio_m": 8.3,
+   "corr_pico": 0.149,
+   "corr_zero": 0.104,
+   "nitidez": 2.6,
+   "na_borda": false
+  }
+ },
+ "Goiânia, Setor Bueno": {
+  "lat": -16.705,
+  "lon": -49.265,
+  "m_por_px": 0.572,
+  "tiles_sem_foto": 0,
+  "ruas": 847,
+  "cobertura": 0.196,
+  "escuro": {
+   "leste_m": 1.1,
+   "sul_m": 0.6,
+   "desvio_m": 1.3,
+   "corr_pico": 0.284,
+   "corr_zero": 0.281,
+   "nitidez": 3.1,
+   "na_borda": false
+  }
+ },
+ "Cruzeiro do Sul (AC)": {
+  "lat": -7.631,
+  "lon": -72.672,
+  "m_por_px": 0.592,
+  "tiles_sem_foto": 16,
+  "ruas": 310,
+  "cobertura": 0.144,
+  "escuro": null
+ },
+ "Nova York, Midtown": {
+  "lat": 40.758,
+  "lon": -73.9855,
+  "m_por_px": 0.452,
+  "tiles_sem_foto": 0,
+  "ruas": 886,
+  "cobertura": 0.147,
+  "escuro": {
+   "leste_m": 9.5,
+   "sul_m": 8.6,
+   "desvio_m": 12.8,
+   "corr_pico": 0.202,
+   "corr_zero": 0.164,
+   "nitidez": 2.2,
+   "na_borda": false
+  }
+ },
+ "Paris, 7e": {
+  "lat": 48.856,
+  "lon": 2.3,
+  "m_por_px": 0.393,
+  "tiles_sem_foto": 0,
+  "ruas": 698,
+  "cobertura": 0.11,
+  "escuro": {
+   "leste_m": -3.9,
+   "sul_m": 3.1,
+   "desvio_m": 5.0,
+   "corr_pico": 0.122,
+   "corr_zero": 0.108,
+   "nitidez": 2.5,
+   "na_borda": false
+  }
+ },
+ "Tóquio, Shibuya": {
+  "lat": 35.6595,
+  "lon": 139.7005,
+  "m_por_px": 0.485,
+  "tiles_sem_foto": 0,
+  "ruas": 965,
+  "cobertura": 0.196,
+  "escuro": {
+   "leste_m": -6.8,
+   "sul_m": 7.3,
+   "desvio_m": 10.0,
+   "corr_pico": 0.113,
+   "corr_zero": 0.028,
+   "nitidez": 2.1,
+   "na_borda": false
+  }
+ },
+ "Buenos Aires, centro": {
+  "lat": -34.6037,
+  "lon": -58.3816,
+  "m_por_px": 0.492,
+  "tiles_sem_foto": 0,
+  "ruas": 1705,
+  "cobertura": 0.197,
+  "escuro": {
+   "leste_m": 2.9,
+   "sul_m": 29.5,
+   "desvio_m": 29.6,
+   "corr_pico": 0.098,
+   "corr_zero": 0.074,
+   "nitidez": 2.2,
+   "na_borda": true
+  }
+ },
+ "Cidade do México, centro": {
+  "lat": 19.4326,
+  "lon": -99.1332,
+  "m_por_px": 0.563,
+  "tiles_sem_foto": 0,
+  "ruas": 738,
+  "cobertura": 0.103,
+  "escuro": {
+   "leste_m": -2.3,
+   "sul_m": 2.3,
+   "desvio_m": 3.2,
+   "corr_pico": 0.238,
+   "corr_zero": 0.218,
+   "nitidez": 3.1,
+   "na_borda": false
+  }
+ },
+ "Lagos, Ikeja": {
+  "lat": 6.6,
+  "lon": 3.35,
+  "m_por_px": 0.593,
+  "tiles_sem_foto": 0,
+  "ruas": 1484,
+  "cobertura": 0.118,
+  "escuro": {
+   "leste_m": -8.9,
+   "sul_m": -10.1,
+   "desvio_m": 13.4,
+   "corr_pico": 0.111,
+   "corr_zero": -0.1,
+   "nitidez": 2.5,
+   "na_borda": false
+  }
+ },
+ "Mumbai, Dadar": {
+  "lat": 19.018,
+  "lon": 72.844,
+  "m_por_px": 0.565,
+  "tiles_sem_foto": 0,
+  "ruas": 2283,
+  "cobertura": 0.187,
+  "escuro": {
+   "leste_m": -1.7,
+   "sul_m": 4.5,
+   "desvio_m": 4.8,
+   "corr_pico": 0.153,
+   "corr_zero": 0.116,
+   "nitidez": 3.0,
+   "na_borda": false
+  }
+ },
+ "Sydney, CBD": {
+  "lat": -33.87,
+  "lon": 151.207,
+  "m_por_px": 0.496,
+  "tiles_sem_foto": 0,
+  "ruas": 2344,
+  "cobertura": 0.148,
+  "escuro": {
+   "leste_m": 4.5,
+   "sul_m": 4.0,
+   "desvio_m": 6.0,
+   "corr_pico": 0.275,
+   "corr_zero": 0.232,
+   "nitidez": 2.2,
+   "na_borda": false
+  }
+ }
+}

@@ -1,0 +1,185 @@
+# Auditoria das imagens de satélite (17/12/2026)
+
+Esta auditoria verificou o seguinte:
+
+- de quando é a foto e com que nitidez;
+- até que zoom existe foto de verdade;
+- onde o servidor manda o quadro "sem dados";
+- se as ruas do jogo caem em cima das ruas da foto;
+- nuvens e emendas;
+- Esri × Sentinel-2;
+- como fica no jogo.
+
+Nada foi mudado no jogo. As correções propostas estão no fim e esperam aprovação.
+
+Os scripts, dados e figuras estão em `imagens/`:
+
+| Arquivo | O que faz |
+|---|---|
+| `meta.py` → `meta.json` | Data, resolução, precisão e satélite da foto (consulta "identify" do próprio serviço da Esri); até que zoom há foto; resposta do Sentinel-2 |
+| `sem_dados.py` → `sem-dados.json` | Onde a Esri devolve o quadro "Map data not yet available" (zooms 12–18) |
+| `alinhamento.py` → `alinhamento.json`, `figs/alinhamento-*.jpg` | Ruas do jogo × ruas da foto |
+| `contato.py` → `figs/contato-*.jpg` | Esri × Sentinel-2 2020 (o do jogo) × Sentinel-2 2025 |
+| `figs/sem-dados-*.jpg`, `figs/jogo-*.jpg` | Capturas dentro do jogo (celular deitado simulado, qualidade média, como no celular) |
+
+## Resumo
+
+1. **As fotos são boas e recentes nas cidades.** A data mediana é de 1,3 anos atrás, a resolução é de 0,1 a 0,5 m e há foto até o zoom 19. As exceções são:
+   - Belém: 2023;
+   - Grand Canyon: 2021;
+   - Pantanal (Poconé): 2021.
+2. **No interior, a foto vai até o zoom 17.** Isso vale para mata, Pantanal, Caatinga, Chapada, Bonito, Saara e Cruzeiro do Sul (cidade de 90 mil habitantes). O jogo já trata isso: no zoom 18 ele reconhece o quadro "sem dados" e usa o 17.
+3. **Defeito encontrado:** nos zooms 12–17 o jogo aceita o quadro "sem dados" como se fosse foto. Onde a Esri não tem foto, o chão perto do jogador vira a cor cinza-bege desse quadro:
+   - a **Groenlândia inteira** (inclusive Nuuk, Ilulissat e Kangerlussuaq);
+   - a **Antártida**;
+   - o **mar aberto** (a partir de algumas dezenas de km da costa);
+   - ilhotas como São Pedro e São Paulo.
+
+   No mar, o resultado é um mar cinza-azulado e apagado no lugar do azul da foto. A proposta de correção está no fim.
+4. **As ruas do jogo caem em cima das ruas da foto.** Foram conferidas 19 cidades em recortes 1:1 com régua de 10 m. Em todas, o desvio visível é de poucos metros, dentro da largura da rua.
+5. **O Sentinel-2 do jogo é o mosaico de 2020.** O de 2025 existe, tem a mesma licença e é visivelmente mais nítido e com menos névoa (Belém, Manaus, Lagos). De perto, o Sentinel-2 é borrado por natureza (10 m). A Esri continua sendo a escolha certa como padrão.
+6. **Nuvens e emendas da Esri aparecem em poucos lugares.** Exemplos:
+   - nuvens na Chapada dos Veadeiros;
+   - nuvem e emenda na baía de Belém;
+   - emenda de cor no Malawi;
+   - retalhos em Bonito.
+
+   Não dá para corrigir do nosso lado sem trocar de fonte.
+
+## 1. Data, resolução e precisão (Esri, 33 lugares)
+
+A consulta é o `identify` do serviço World Imagery, que diz qual foto aparece em cada ponto no zoom mais alto. Colunas da tabela:
+
+- **Precisão:** erro de posição declarado pela própria Esri (CE90).
+- **Último zoom:** o último zoom em que o tile não é o quadro "sem dados".
+
+| Lugar | Data da foto | Idade (anos) | Resolução (m) | Precisão (m) | Satélite/fonte | Último zoom com foto |
+|---|---|---|---|---|---|---|
+| São Paulo, Av. Paulista | 29/06/2025 | 1.5 | 0.5 | 8.47 | WV02 (Vantor) | 19 |
+| Rio, Copacabana | 25/05/2025 | 1.6 | 0.34 | 8.47 | LG04 (Vantor) | 19 |
+| Brasília, Esplanada | 10/10/2025 | 1.2 | 0.31 | 8.47 | WV03 (Vantor) | 19 |
+| Belém, Ver-o-Peso | 20/07/2023 | 3.4 | 0.5 | 5.0 | WV02 (Vantor) | 19 |
+| Manaus, Teatro Amazonas | 04/03/2026 | 0.8 | 0.34 | 8.47 | LG04 (Vantor) | 19 |
+| Porto Alegre, centro | 05/12/2025 | 1.0 | 0.34 | 8.47 | LG01 (Vantor) | 19 |
+| Recife, Boa Viagem | 04/03/2025 | 1.8 | 0.5 | 8.47 | WV02 (Vantor) | 19 |
+| Salvador, Pelourinho | 09/02/2026 | 0.9 | 0.34 | 8.47 | LG01 (Vantor) | 19 |
+| Curitiba, centro | 03/01/2026 | 1.0 | 0.46 | 8.47 | GE01 (Vantor) | 19 |
+| Fortaleza, Beira-Mar | 19/09/2025 | 1.2 | 0.46 | 8.47 | GE01 (Vantor) | 19 |
+| Cruzeiro do Sul (AC) | 11/07/2025 | 1.4 | 0.34 | 5.0 | LG02 (Vantor) | 17 |
+| Amazônia, Humaitá (mata) | 10/07/2024 | 2.4 | 0.31 | 5.0 | WV03 (Vantor) | 17 |
+| Pantanal, Poconé | 03/04/2021 | 5.7 | 0.5 | 5.0 | WV02 (Vantor) | 17 |
+| Caatinga (BA) | 05/11/2025 | 1.1 | 0.34 | 5.0 | LG01 (Vantor) | 17 |
+| Chapada dos Veadeiros | 04/03/2025 | 1.8 | 0.34 | 5.0 | LG01 (Vantor) | 17 |
+| Fernando de Noronha | 17/12/2025 | 1.0 | 0.31 | 5.0 | WV03 (Vantor) | 18 |
+| Bonito (MS) | 20/01/2026 | 0.9 | 0.34 | 5.0 | LG02 (Vantor) | 17 |
+| Nova York, Times Square | 14/03/2024 | 2.8 | 0.15 | 0.6 | Ortofoto da cidade de Nova York | 19 |
+| Paris, Torre Eiffel | 12/04/2025 | 1.7 | 0.46 | 8.47 | GE01 (Vantor) | 19 |
+| Tóquio, Shibuya | 10/11/2025 | 1.1 | 0.5 | 8.47 | WV02 (Vantor) | 19 |
+| Zermatt (Alpes) | 20/08/2023 | 3.3 | 0.1 | 0.15 | SWISSIMAGE 10 cm (swisstopo) | 19 |
+| Grand Canyon | 13/11/2021 | 5.1 | 0.5 | 8.47 | WV02 (Vantor) | 19 |
+| Saara (Argélia) | 15/01/2026 | 0.9 | 0.34 | 5.0 | LG02 (Vantor) | 17 |
+| Lagos (Nigéria) | 15/05/2025 | 1.6 | 0.34 | 8.47 | LG04 (Vantor) | 19 |
+| Mumbai | 11/11/2025 | 1.1 | 0.5 | 8.47 | WV02 (Vantor) | 19 |
+| Sydney, Ópera | 02/10/2025 | 1.2 | 0.31 | 8.47 | WV03 (Vantor) | 19 |
+| Reykjavík | 04/05/2026 | 0.6 | 0.31 | 8.47 | WV03 (Vantor) | 19 |
+| Everest, acampamento base | 07/11/2025 | 1.1 | 0.34 | 8.47 | LG05 (Vantor) | 19 |
+| Buenos Aires | 20/01/2026 | 0.9 | 0.34 | 8.47 | LG06 (Vantor) | 19 |
+| Cidade do México | 24/02/2025 | 1.8 | 0.5 | 8.47 | WV02 (Vantor) | 19 |
+| Gizé, pirâmides | 17/04/2025 | 1.7 | 0.5 | 8.47 | WV02 (Vantor) | 19 |
+| Malawi (rural) | 14/08/2025 | 1.3 | 0.34 | 5.0 | LG02 (Vantor) | 18 |
+| Nuuk (Groenlândia) | 08/09/2012 | 14.3 | 0.5 | — | WV02 (Vantor) | 13 |
+
+Como ler a tabela:
+
+- **Satélites:** "WV", "LG" e "GE" são WorldView, Legion e GeoEye da Vantor (antiga Maxar).
+- **Fotos aéreas oficiais:** Nova York e a Suíça usam fotos aéreas oficiais, muito mais precisas.
+- **Precisão:** "8,47 m" é a precisão declarada padrão da Esri para mosaicos de satélite. Na prática, o desvio medido contra as ruas é bem menor (seção 3).
+- **Data:** é a da foto de zoom alto. De longe (zooms baixos), a Esri usa mosaicos mais antigos e de outra fonte, como em Nuuk, onde só há a camada de 2012 até o zoom 13.
+
+## 2. Onde não há foto: o quadro "sem dados"
+
+Onde não tem foto, a Esri responde com um tile cinza escrito "Map data not yet available". Ele tem sempre os mesmos 2521 bytes (md5 `f27d9de7f8…`) em qualquer zoom. O jogo descarta esse tile só nos zooms 18–19 (`src/terrain.js`: `fetchBitmap(…, z >= 18 ? placeholder : 0)`, que usa o tamanho mínimo de 3600 bytes). Nos zooms menores, o tamanho não serve, porque tile verdadeiro de água pode ter só 700 bytes (Lagoa dos Patos).
+
+Resultado de `sem_dados.py`:
+
+| Situação | Lugares | Primeiro zoom "sem dados" |
+|---|---|---|
+| Interior, ilhas oceânicas, planaltos | Svalbard, Ellesmere, Tibete, Geórgia do Sul, Kerguelen, Tristão da Cunha, Trindade (BR), Titicaca, Rio Amazonas em Óbidos | 18 (o jogo já trata) |
+| Foto até o 18 | Islândia, Barrow, Yakutsk, K2, Atol das Rocas, Lagoa dos Patos, mar a 5 km de Copacabana | — |
+| **Groenlândia** | gelo central, Nuuk, Ilulissat, Kangerlussuaq | **14** |
+| **Antártida** | Península, McMurdo | **14** |
+| **Polo Sul** | | **12** |
+| **Mar aberto** | 60 km de Cabo Frio, Pacífico | **14** |
+| **Ilhotas** | São Pedro e São Paulo | **14** |
+
+**No jogo:** em Nuuk, com qualidade média (a do celular), o jogo baixou 188 quadros "sem dados" dos zooms 14–17 e os usou como foto. As capturas mostram o efeito:
+
+- `figs/sem-dados-nuuk.jpg`: à esquerda o jogo de hoje, com o chão liso cinza-bege. À direita, o mesmo lugar tratando o quadro como falta: aparece o relevo com a cor da foto de zoom 13. A opção "Chão de perto: Cores lisas" (padrão) não esconde o problema, porque a cor lisa também é tirada da foto.
+- `figs/sem-dados-mcmurdo.jpg`: na Antártida acontece o mesmo; com o quadro tratado, a neve ganha sombreado.
+- `figs/sem-dados-mar.jpg`: no mar aberto, o jogo hoje mostra um mar cinza-azulado apagado. Só bloquear o quadro deixa o mar azul ao longe. Perto do jogador, porém, sobra **um quadrado escuro sem foto nenhuma**. Isso acontece porque o pedaço de chão de zoom 18 desiste depois de descer 4 zooms (tenta 18, 17, 16, 15 e 14). Quando nenhum deles tem foto, ele monta sem foto, em vez de usar a do pedaço maior que já está carregada. Os pedaços de zoom 17 chegam ao 13 e ficam com foto. Por isso só o quadrado mais perto fica escuro.
+
+**Correção proposta (não aplicada).** São duas partes, e as duas são necessárias:
+
+1. Reconhecer o quadro "sem dados" em qualquer zoom pelo conteúdo, não só pelo tamanho. O jogo veria o tamanho exato de 2521 bytes e conferiria os bytes, o que é barato. Depois trataria o quadro como falta permanente, como já faz no zoom 18.
+2. Quando todos os zooms falharem, o pedaço de chão usa a foto de um pedaço maior que já está carregada (`borrowTex`, que já existe no código para outra situação), em vez de ficar sem foto.
+
+Com isso:
+
+- a Groenlândia e a Antártida ficam com a foto de zoom 13 (perto do Polo Sul, com a de zoom menor);
+- o mar aberto fica azul e sem quadrado.
+
+Isso não mexe no minimapa, no globo, nas nuvens nem na água fora desse caso.
+
+## 3. As ruas do jogo caem em cima das ruas da foto?
+
+**Método.** `alinhamento.py` faz o seguinte:
+
+- pega a foto Esri no zoom 18, com uns 600 m de lado e 0,3–0,6 m por pixel;
+- pega as ruas pela **mesma fonte do jogo** (OpenFreeMap, zoom 14, camada `transportation`, sem túneis), com a largura de cada classe;
+- procura o deslocamento, até 30 m, que melhor encaixa as ruas no "escuro" da foto.
+
+Um autoteste confere a conta: a própria máscara deslocada 10 px a leste e 5 px ao sul tem de dar exatamente esse desvio, e deu nas 19 cidades. O Overpass, servidor do OpenStreetMap, estava fora do ar na hora; o OpenFreeMap é o que o jogo usa de qualquer jeito.
+
+**O número automático é só indicativo.** A mediana deu 5 m e o desvio ficou abaixo de 6 m em 10 de 19 cidades. Nas outras, ele erra por motivos conhecidos:
+
+- a sombra de prédio também é escura;
+- prédio alto aparece inclinado na foto;
+- em Lagos as ruas são claras;
+- a grade de quarteirões de Buenos Aires se repete.
+
+Curitiba (25 m), Nova York (13 m) e Buenos Aires (30 m) foram conferidas de perto e estão alinhadas. Por isso **o veredito é visual.** Nas folhas `figs/alinhamento-1..4.jpg`, a linha central das ruas do jogo aparece em vermelho, num recorte 1:1 com régua de 10 m. Nas 19 cidades com foto no zoom 18, a linha cai dentro da rua e o desvio visível é de poucos metros. Nenhuma cidade mostrou ruas do jogo correndo sobre quarteirões.
+
+Cruzeiro do Sul (AC) não tem foto no zoom 18 (4 × 4 tiles "sem dados"), e o jogo usa o 17 ali.
+
+**O que aparece de verdade no jogo** é outra coisa: a **inclinação dos prédios altos** na foto. A foto de satélite é tirada um pouco de lado. Por isso o telhado de um prédio alto aparece deslocado vários metros da base (Paulista, Curitiba, Tóquio, Nova York). O prédio 3D do jogo fica na base certa (o contorno do OpenStreetMap). Com "Chão de perto: Foto", porém, o telhado fotografado aparece no chão ao lado dele. A opção padrão "Cores lisas" evita isso perto do jogador (`figs/jogo-foto-x-cores.jpg`).
+
+## 4. Nuvens, emendas e Sentinel-2 2020 × 2025
+
+As folhas de contato `figs/contato-1..3.jpg` cobrem 12 lugares com uns 7 km de lado no zoom 14. Cada linha mostra Esri, Sentinel-2 2020 (o do jogo) e Sentinel-2 2025.
+
+**Esri:**
+
+- **Nuvens com sombra:** Chapada dos Veadeiros (Alto Paraíso), baía de Belém e uma mancha escura no rio em Cruzeiro do Sul. O jogo já tem um filtro de nuvem no chão, que troca mancha branca e neutra pela foto do zoom anterior quando o entorno é vegetação. Ele não pega nuvem sobre água nem sombra de nuvem.
+- **Emendas entre fotos de datas diferentes:** Malawi (corte vertical de cor), Bonito (retalhos), Humaitá (leve) e a água da baía de Belém.
+- **Estação do ano:** a Caatinga está na seca (marrom e branco), enquanto o Sentinel-2 está mais verde. As duas são reais, de épocas diferentes.
+
+**Sentinel-2:**
+
+- **2025 × 2020:** o 2025 é mais nítido e tem mais contraste. O de 2020 tem névoa clara em Belém, Manaus e, principalmente, Lagos (poeira do harmatão). O 2025 também mostra mudanças reais, como o meandro do rio em Cruzeiro do Sul e a expansão urbana.
+- **Disponibilidade:** os anos de 2017 a 2025 existem no mesmo servidor (`tiles.maps.eox.at`), até o zoom 17. A EOX publica os anos a partir de 2018 com a mesma licença do 2020 (CC BY-NC-SA 4.0, a condição que o jogo já segue); vale conferir na página da EOX antes de trocar.
+- **Trocar 2020 → 2025 seria mudar uma linha.** O cuidado é que o **globo do menu usa a mesma URL** (`src/globe.js` lê `IMAGERY[src].url`). Para não mexer no globo, ele teria de continuar apontando para o 2020.
+- **No jogo** (`figs/jogo-esri-x-s2.jpg`), o Sentinel-2 é muito borrado perto do chão, porque tem 10 m por pixel e vai só até o zoom 15. Ele serve para quem prefere cores sem nuvem de longe. A **Esri continua sendo o padrão certo.**
+
+## 5. Celular e opções que mudam o que se vê
+
+- **Zoom máximo:** o celular (qualidade média) usa a foto até o zoom 18, com 0,6 m por pixel. A qualidade baixa usa até o 17 e só a alta usa o 19. Nas cidades há foto real no 19, mas a diferença do 18 para o 19 só aparece rente ao chão.
+- **Chão de perto:** o padrão "Cores lisas" troca a foto por cores lisas até 1,5 km e volta à foto a partir de 5 km. Com "Foto", a cidade fica mais detalhada, mas aparecem os telhados inclinados da seção 3 e a sombra fotografada dos prédios.
+
+## Recomendações (em ordem)
+
+1. **Corrigir o quadro "sem dados" nos zooms 12–17**, com as duas partes da seção 2. É defeito de verdade e aparece na Groenlândia inteira, na Antártida e no mar aberto. Precisa de teste novo, build e conferência no jogo antes de publicar.
+2. **Opcional:** passar o Sentinel-2 de 2020 para 2025 só no chão, mantendo o globo do menu no 2020.
+3. **Sem ação nossa:**
+   - datas antigas em poucos lugares (Belém 2023, Pantanal e Grand Canyon 2021), porque a Esri atualiza sozinha e o jogo pega a nova automaticamente;
+   - nuvens e emendas pontuais;
+   - inclinação dos prédios na foto.
