@@ -8,9 +8,10 @@ import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { decodeMVT, toPolygons } from './mvt.js';
 import { fetchBytes } from './net.js';
+import { GBA, gbaPiso, gbaQuer } from './gba.js';
 import { PMTiles, FetchSource } from './vendor/pmtiles.js';
 import { makeMaterials, propGeometries, lin } from './scenery.js';
-import { tileSize, tileMinX, tileMaxY, MERC_MAX, RE, mulberry, clamp, mxToLon, myToLat } from './geo.js';
+import { tileSize, tileMinX, tileMaxY, MERC_MAX, RE, mulberry, clamp, mxToLon, myToLat, wrapLon } from './geo.js';
 import { climateAt } from './climate.js';
 
 const s2l = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -169,6 +170,7 @@ export class World {
     this.wideRoads=typeof location!=='undefined' && new URLSearchParams(location.search).get('vias')==='amplas';
     this.cells = new Map(); this.inflight = 0; this.inflightO = 0; this.template = null; this.failed = false; this.on = true; this.labelsOn = true;
     this.radius = 1; this.snowRoof = false; this.night = { value: 0 }; this.pm = null; this.bDist = 900; this.pDist = 300;
+    this.gba = new GBA(); this.gbaBusy = false; this.gbaStats = { celulas: 0, predios: 0 }; // alturas por satélite (gba.js)
     this.group = new THREE.Group(); scene.add(this.group);
     this.time = { value: 0 };
     this.props = propGeometries();
@@ -1131,6 +1133,7 @@ export class World {
         const c = this.wantCell(DZ, x, y, true);
         if (c && c.state === 'data' && budget > 0 && this.build(c)) budget--; // uma célula por quadro; as que esperam o relevo não travam as outras
       }
+      this.gbaStep(want);
     }
     // mar falso do relevo: polígonos de oceano do zoom 12 (só a camada de água) até ~3 km, se a região tem mar
     if (camAlt < 15000 && this.coastal(mx, my)) {
@@ -1209,6 +1212,43 @@ export class World {
     }
     return top==null ? null : {level:top,linear:true};
   }
+  // Alturas do GlobalBuildingAtlas (gba.js) para os prédios que o mapa não mede: uma célula por vez, a mais perto do
+  // jogador primeiro, e só quando a célula tem prédio grande sem altura (onde o mapa já mede quase tudo — São Paulo,
+  // Manhattan — quase nada é baixado). Na qualidade baixa fica desligado (dados do celular: 1–4 MB na primeira célula
+  // de uma região, ~0,5 MB nas vizinhas). Quarteirão já montado é refeito no lugar (ch.redo).
+  gbaStep(want) {
+    if (!this.gba || this.gbaBusy || this.quality === 'baixa') return;
+    const now = performance.now();
+    for (const [x, y] of want) {
+      const c = this.cells.get(DZ + '/' + x + '/' + y);
+      if (!c || c.state !== 'built' || !c.chunks || c.gba || now < (c.gbaRetry || 0)) continue;
+      let n = 0; for (const ch of c.chunks) for (const r of ch.recs) if (gbaQuer(r)) n++;
+      if (n < 10) { c.gba = 'nada'; continue; }
+      this.gbaCell(c); return;
+    }
+  }
+  async gbaCell(c) {
+    this.gbaBusy = true; c.gba = 'lendo';
+    try {
+      const ts = tileSize(DZ), k = c.k, a = mxToLon(c.amx), w = mxToLon(c.amx + ts) - a, lon0 = wrapLon(a + w / 2) - w / 2;
+      const idx = await this.gba.caixa(lon0, myToLat(c.amy - ts), lon0 + w, myToLat(c.amy));
+      if (c.dead) return;
+      if (!idx) { c.gba = 'nada'; return; } // grupos demais para uma célula
+      const d = lon0 - a; // célula numa volta do mundo a mais (x fora de 0..2^14): longitude da volta do índice
+      let n = 0;
+      for (const ch of c.chunks) {
+        let mud = false;
+        for (const r of ch.recs) {
+          if (!gbaQuer(r)) continue;
+          const p = gbaPiso(idx.match(mxToLon(c.amx + r.cx / k) + d, myToLat(c.amy - r.cz / k)));
+          if (p > 0 && p !== r.hg) { r.hg = p; mud = true; n++; }
+        }
+        if (mud && ch.mesh) ch.redo = true;
+      }
+      c.gba = 'ok'; this.gbaStats.celulas++; this.gbaStats.predios += n;
+    } catch (e) { c.gba = null; c.gbaRetry = performance.now() + 20000; } // rede caiu: tenta de novo depois
+    finally { this.gbaBusy = false; }
+  }
   // cria/descarta as malhas 3D dos quarteirões conforme a distância
   updateChunks(C) {
     const f = this.frame; let best = null, bd = Infinity, tb = 1;
@@ -1230,6 +1270,7 @@ export class World {
         const dB = ch.bb ? boxDist(ch.bb, ox, oz, s) : d; // prédio maior que o quarteirão: até a borda do prédio (chunkReach)
         if (!ch.mesh && !ch.empty && dB < this.bDist && dB < bd) { bd = dB; best = [c, ch, dB < 90]; }
         else if (ch.mesh && !ch.fine && dB < 60 && dB < bd) { bd = dB; best = [c, ch, true]; } // chegou perto: refaz com os detalhes finos
+        else if (ch.mesh && ch.redo && dB < bd) { bd = dB; best = [c, ch, ch.fine]; } // ganhou altura do GBA: refaz igual, com a altura nova
         else if (ch.mesh && dB > this.bDist * 1.5 + 150) { for (const m of [ch.mesh, ch.roof]) if (m) { this.group.remove(m); m.geometry.dispose(); c.meshes.splice(c.meshes.indexOf(m), 1); } this.physics?.removeGroup(ch.pg); ch.mesh = ch.roof = null; ch.fp = null; ch.pg = null; }
       }
     }
@@ -1345,6 +1386,7 @@ export class World {
     return road || walk || ex || null;
   }
   buildChunk(c, ch, fine = true) {
+    ch.redo = false;
     const f = this.frame, T = this.terrain;
     const ax = f.mercToLocalX(c.amx), az = f.mercToLocalZ(c.amy), sc = f.k / c.k;
     const probe = T.heightAt(ax + ch.cx * sc, az + ch.cz * sc);
@@ -1412,9 +1454,10 @@ export class World {
         items.push({ t: 'p', ring: outer, x0, x1, z0, z1, y0: base, y1: top, tag: null, id: `ruin:${c.x}/${c.y}:${Math.round(r.cx * 2)}:${Math.round(r.cz * 2)}` });
         return;
       }
-      // altura: a real quando existe; senão estimada pelo tamanho da construção
+      // altura: a real quando existe; senão estimada pelo tamanho da construção, e no mínimo a do GBA (prédio alto que o
+      // mapa não mede: gba.js, r.hg)
       let h = r.h;
-      if (!(h > 0)) h = r.area < 45 ? 2.8 + rnd() * 0.6 : r.area < 170 ? 3.3 + rnd() * 1.2 : r.area < 500 ? 4.5 + rnd() * 3 : 6 + rnd() * 5;
+      if (!(h > 0)) { h = r.area < 45 ? 2.8 + rnd() * 0.6 : r.area < 170 ? 3.3 + rnd() * 1.2 : r.area < 500 ? 4.5 + rnd() * 3 : 6 + rnd() * 5; if (r.hg > h) h = r.hg; }
       const base = gmin - 1.5 + r.minH, top = Math.min(gmax, gmin + 4) + h;
       const sh = 0.94 + rnd() * 0.12; // variação pequena de tom entre construções da mesma cor
       // prédio = alto (4+ andares), grande (galpão, loja) ou parte de prédio; o resto é casa

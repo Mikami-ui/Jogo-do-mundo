@@ -1,2 +1,4 @@
 node_modules/
 package-lock.json
+tests/geo/auditoria/predios/validacao/cache/
+tests/geo/auditoria/predios/validacao/ov.json

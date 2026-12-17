@@ -162,6 +162,13 @@ test('água pela foto: sombra de prédio não vira lagoa; mar e baía azuis cont
   assert.ok(big.reduce((s, n) => s + taxa(AF.lugares[n], so32), 0) / big.length >= 0.2, 'só com os 32 m a sombra larga passava');
   assert.ok(big.reduce((s, n) => s + taxa(AF.lugares[n]), 0) / big.length <= 0.03);
   for (const L of Object.values(AF.lugares)) if (L.tipo === 'agua') for (const [p, a, a2, m] of L.amostras) if (so32(p, a) && !fotoAgua(p, a, a2)) assert.equal(m, 1);
+  // no meio da cidade pelo mapa (prédio a até ~40–60 m, e.urb) a foto não pinta água: o resto de Tóquio (a praça de
+  // Shiodome, sombra de ~120 m com a cor da água de Benidorm) some; nenhuma amostra de água está nessa máscara
+  const jogo = ([p, a, a2, , c]) => !c && fotoAgua(p, a, a2);
+  const tq = AF.lugares['toquio-shiodome'];
+  assert.ok(taxa(tq) > 0.05 && tq.amostras.filter(jogo).length === 0, 'Tóquio: a cor sozinha ainda deixava, a cidade tira');
+  for (const L of Object.values(AF.lugares)) if (L.tipo === 'agua') assert.ok(L.amostras.every((s) => s[4] === 0));
+  for (const L of Object.values(AF.lugares)) if (L.tipo === 'sombra') assert.ok(L.amostras.filter(jogo).length <= 1, JSON.stringify(L.lat));
   // a regra antiga (só o pixel) pegava as sombras: o teste mede a diferença de verdade
   const antiga = ([r, g, b]) => b > r * 2.2 && b > g * 0.85 && 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.22;
   for (const L of Object.values(AF.lugares)) assert.ok(L.amostras.every(([p]) => antiga(p)));
@@ -169,15 +176,15 @@ test('água pela foto: sombra de prédio não vira lagoa; mar e baía azuis cont
   assert.equal(AF.area_m, AGUA_FOTO.areaM);
 });
 
-// Varredura do mundo (agua-mundo.py, 91 lugares, só o chão < 12 m fora da água do mapa): o que a regra ainda pinta de água
-// em cidade, placa solar, estufa, mangue e sombra de morro; e a água fora do mapa que ela continua pegando
+// Varredura do mundo (agua-mundo.py, 91 lugares, só o chão < 12 m fora da água do mapa; regra = cor e fora da cidade pelo
+// mapa): o que ainda vira água em cidade, placa solar, estufa, mangue e sombra de morro; e a água fora do mapa que continua
 const AM = JSON.parse(readFileSync(new URL('./auditoria/imagens/agua-mundo.json', import.meta.url)));
 test('água pela foto no mundo: sombra e superfície escura quase não viram água; regra igual à do jogo', () => {
   const L = Object.values(AM.lugares), g = (t) => L.filter((r) => r.grupo === t);
   assert.ok(L.length >= 90 && g('sombra').length >= 50 && g('escuro').length >= 8 && g('agua').length >= 20);
-  assert.deepEqual({ lgBR: AM.regra.lgBR, arBR: AM.regra.arBR, pxBGmax: AM.regra.pxBGmax }, { lgBR: AGUA_FOTO.lgBR, arBR: AGUA_FOTO.arBR, pxBGmax: AGUA_FOTO.pxBGmax });
+  assert.deepEqual({ lgBR: AM.regra.lgBR, arBR: AM.regra.arBR, pxBGmax: AM.regra.pxBGmax, cidade: AM.regra.cidade }, { lgBR: AGUA_FOTO.lgBR, arBR: AGUA_FOTO.arBR, pxBGmax: AGUA_FOTO.pxBGmax, cidade: true });
   const media = (R, k) => R.reduce((s, r) => s + r[k], 0) / R.length;
-  assert.ok(media(g('sombra'), 'antiga_pct') > 3 && media(g('sombra'), 'nova_pct') < 0.1, 'cidades');
-  for (const r of [...g('sombra'), ...g('escuro')]) assert.ok(r.nova_pct < 2, JSON.stringify(r));
+  assert.ok(media(g('sombra'), 'antiga_pct') > 3 && media(g('sombra'), 'nova_pct') < 0.02, 'cidades');
+  for (const r of [...g('sombra'), ...g('escuro')]) assert.ok(r.nova_pct < 0.2, JSON.stringify(r));
   assert.ok(AM.lugares['Baía de Manila'].nova_pct > 99, 'água que o mapa não tem continua água');
 });

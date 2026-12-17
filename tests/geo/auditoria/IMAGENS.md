@@ -324,3 +324,54 @@ O pedido veio com quatro capturas do jogo: o Pentágono e Pentagon City (Washing
   - **Causa:** o jogo monta a malha 3D de cada quarteirão (~380 m) quando a câmera chega a 380 m da borda dele. O corpo do Pentágono (470 m) pertence ao quarteirão do centro, que ficava longe demais; as cumeeiras, de quarteirões mais perto, eram montadas.
   - **Correção** (`chunkReach`/`boxDist` em `src/world.js`): o quarteirão que tem prédio passando da borda usa a distância até a borda do prédio. Os outros quarteirões continuam com a conta de antes.
   - **Teste:** `tests/geo/predios.test.mjs`, com o contorno real do Overture.
+
+## Tóquio: sombra larga não vira água no meio da cidade, e altura dos prédios por satélite (17/12/2026, ramo de desenvolvimento e prévia `/teste-imagens/`)
+
+### Máscara de cidade
+
+- **O que sobrava:** a regra de cor (pixel + ~32 m + ~128 m) ainda pintava água num bloco de ~120 m de sombra na
+  praça de Shiodome, em Tóquio. A cor média ali é a mesma da água de Benidorm e do IJsselmeer.
+- **O que separa:** a distância até os prédios do mapa.
+  - Nos 56 centros da varredura, quase toda a sombra que a cor confunde fica a menos de 60 m de um prédio do mapa.
+  - A água de verdade fora do mapa (Baía de Manila) fica longe de prédio.
+- **Correção:** a regra da foto não age onde o mapa sabe que é cidade.
+  - A máscara (`e.urb` em `src/terrain.js`) é feita da mesma marca que já achata o chão debaixo dos prédios (`flatten`):
+    caixa do prédio ± 2 pixels do relevo (pixel de 13 a 19 m, conforme a latitude), só em células com ≥ 40 prédios,
+    + 1 pixel.
+  - Vale no shader do chão (`vOcn.z`, interpolado por vértice como a marca de mar) e no teste do jogador (`urbAt`).
+  - A água do mapa (mar, lagoa, rio) continua sendo pintada pelo mapa, com ou sem cidade.
+- **Mundo, depois** (`agua-mundo.py`, regra `atual`):
+
+  | Grupo | Antes da máscara | Com a máscara |
+  |---|---:|---:|
+  | Cidades (média) | 0,03% | 0,00% |
+  | Cidades (pior) | 1,4% (Tóquio) | 0,03% (Shenzhen) |
+  | Superfícies escuras | 0,00% | 0,00% |
+
+  A Baía de Manila (água fora do mapa) continua 100% água.
+- **No jogo** (celular simulado, 915 × 412, qualidade média), regra do jogador numa grade de ±150 m:
+
+  | Lugar | Água |
+  |---|---:|
+  | Tóquio (Shiodome) | 0% |
+  | Crystal City | 0% |
+  | Mar de Copacabana | 100% |
+  | Baía de Manila | 100% |
+
+  As manchas azuis em volta da estação sumiram (`imagens/figs/agua-toquio-cidade.jpg`, antes à esquerda).
+- **Testes:**
+  - `geo.test.mjs`: a máscara sai da marca dos prédios, chega ao vértice e some quando a célula é descarregada;
+  - `imagens.test.mjs`: as amostras de Tóquio estão todas na cidade e nenhuma vira água no jogo, e nenhuma amostra
+    de água de verdade está na cidade.
+
+### Altura dos prédios
+
+Onde o mapa não informa a altura, o jogo agora usa a do GlobalBuildingAtlas (satélite), com uma regra validada em
+12 cidades. Detalhes, números e licença (CC BY-NC 4.0, não comercial) em `predios/PREDIOS.md`.
+
+### O que não deu para resolver
+
+- **Foto borrada de perto em Parobé:** na qualidade alta o jogo já pede a foto no zoom 19 da Esri, mas em Parobé a
+  Esri só tem até o 18. Não há foto aberta mais nítida ali.
+- **Galpão em L de Parobé:** não está no OpenStreetMap, no Overture nem no GlobalBuildingAtlas. Só aparece se alguém
+  desenhá-lo no OpenStreetMap.

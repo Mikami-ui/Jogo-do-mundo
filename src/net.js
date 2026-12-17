@@ -6,16 +6,19 @@
 const STALL_MS = 12000;
 export const netFail = (msg, permanent) => Object.assign(new Error(msg), { permanent }); // permanente = o servidor não tem esse tile
 const fail = netFail;
-export async function fetchBytes(url, stallMs = STALL_MS) {
+// range: só um pedaço do arquivo (HTTP Range, ex. 'bytes=-1048576'); servidor que manda o arquivo inteiro (200) é
+// recusado antes de baixar, e a resposta traz o Content-Range (tamanho total do arquivo)
+export async function fetchBytes(url, stallMs = STALL_MS, range = null) {
   const ac = new AbortController();
   let timer = 0;
   const arm = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(), stallMs); };
   arm();
   try {
-    const r = await fetch(url, { mode: 'cors', signal: ac.signal });
+    const r = await fetch(url, range ? { mode: 'cors', signal: ac.signal, headers: { Range: range } } : { mode: 'cors', signal: ac.signal });
     if (!r.ok) throw fail('HTTP ' + r.status, r.status === 404 || r.status === 400 || r.status === 410);
-    const type = r.headers.get('content-type') || '';
-    if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); return { bytes: b, type }; }
+    if (range && r.status !== 206) { ac.abort(); throw fail('sem Range', true); }
+    const type = r.headers.get('content-type') || '', cr = range ? r.headers.get('content-range') : null;
+    if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); return { bytes: b, type, range: cr }; }
     const rd = r.body.getReader(), parts = [];
     let n = 0;
     for (;;) {
@@ -26,7 +29,7 @@ export async function fetchBytes(url, stallMs = STALL_MS) {
     }
     const bytes = parts.length === 1 ? parts[0] : new Uint8Array(n);
     if (parts.length !== 1) { let o = 0; for (const q of parts) { bytes.set(q, o); o += q.length; } }
-    return { bytes, type };
+    return { bytes, type, range: cr };
   } catch (er) {
     if (er.permanent !== undefined) throw er;
     throw fail(String(er && er.message), false); // rede caiu, travou ou o servidor recusou agora: tenta de novo depois

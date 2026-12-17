@@ -2,7 +2,8 @@
 # perto), 4 × 4 tiles por lugar. Cada pixel em cor linear (a textura é sRGB) e a média da área em volta como o mipmap
 # do tile faz (blocos de 2^k px dentro do tile de 256, k = o nível de ~32 m que o shader usa; e k + 2, ~128 m). Mede, em cada lugar, a
 # fração da foto que a regra antiga (só o pixel) e a nova (pixel + área) transformam em água, e grava amostras dos
-# pixels que a regra antiga pegava (com a cor das duas áreas e 1 se está na água do mapa) para o teste tests/geo/imagens.test.mjs. Saída: agua-foto.json
+# pixels que a regra antiga pegava (com a cor das duas áreas, 1 se está na água do mapa e 1 se está no meio da cidade
+# pelo mapa) para o teste tests/geo/imagens.test.mjs. Saída: agua-foto.json
 # uso: SSL_CERT_FILE=... python agua-foto.py [pasta_figuras]
 import sys, os, math, io, json
 import numpy as np
@@ -55,12 +56,13 @@ for nome, lat, lon, tipo in LUGARES:
     va, vn = antiga(p), nova(p, a, a2)
     n = 2 ** Z; X0 = int((lon + 180) / 360 * n) - N // 2; Y0 = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n) - N // 2
     agm = AM.mapa(X0, Y0)  # água do mapa (OSM) onde o jogo já pinta água sem olhar a foto
+    urb = AM.cidade(X0, Y0)  # cidade pelo mapa (prédio perto): ali a foto não pinta água
     idx = np.flatnonzero(va.ravel()); idx = rng.choice(idx, min(150, len(idx)), replace=False) if len(idx) else idx
     P, Aa, A2 = p.reshape(-1, 3)[idx], a.reshape(-1, 3)[idx], a2.reshape(-1, 3)[idx]
     out['lugares'][nome] = {'lat': lat, 'lon': lon, 'tipo': tipo, 'nivel_mip': k,
         'antiga_pct': round(float(va.mean()) * 100, 2), 'nova_pct': round(float(vn.mean()) * 100, 2),
-        'mapa_pct': round(float(agm.mean()) * 100, 1),
-        'amostras': [[*[[float(f'{v:.4g}') for v in X[i]] for X in (P, Aa, A2)], int(agm.ravel()[idx[i]])] for i in range(len(idx))]}
+        'mapa_pct': round(float(agm.mean()) * 100, 1), 'cidade_pct': round(float(urb.mean()) * 100, 1),
+        'amostras': [[*[[float(f'{v:.4g}') for v in X[i]] for X in (P, Aa, A2)], int(agm.ravel()[idx[i]]), int(urb.ravel()[idx[i]])] for i in range(len(idx))]}
     print(f'{nome:20s} {tipo:6s} mip {k}  antiga {va.mean()*100:5.1f}%  nova {vn.mean()*100:5.1f}%', flush=True)
     if fig:
         s = (np.clip(p, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8); o1, o2 = s.copy(), s.copy()

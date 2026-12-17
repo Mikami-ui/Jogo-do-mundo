@@ -123,6 +123,28 @@ test('Praia, lago, oceano e terreno comum conservam máscaras distintas',()=>{
   assert.equal(t.heightAt(1,1).water,false);
 });
 
+test('Cidade pelo mapa: prédio perto (flatten) vira e.urb com um pixel de folga, o canal z do chão e o urbAt do jogador',()=>{
+  const f=new Frame(), t=new Terrain(null,new Scene(),f,{});
+  const tile=new t.roots[0].constructor(t,16,32768,32768,null), e=tile.elevTile();
+  const ent={...e,data:new Float32Array(65536).fill(2)};
+  t.elev.map.set(t.elev.key(e.z,e.x,e.y),ent);
+  const span=128, M=new Uint8Array(span*span); M[4*span+4]=1; // um pixel de prédio (a máscara do flatten já inclui 2 de folga)
+  t.flatten('c',e.x,e.y,0,0,span,M,null,15);
+  t.oceanFixCore(ent);
+  assert.ok(ent.urb, 'máscara da cidade');
+  assert.equal(ent.urb[4*256+4],1); assert.equal(ent.urb[5*256+5],1); assert.equal(ent.urb[3*256+3],1);
+  assert.equal(ent.urb[6*256+6],0); assert.equal(ent.urb[100*256+100],0);
+  const px=tileSize(13)/256, at=(i,j)=>t.urbAt(f.mercToLocalX(tileMinX(13,e.x)+(i+0.5)*px), f.mercToLocalZ(tileMaxY(13,e.y)-(j+0.5)*px));
+  assert.equal(at(4,4),true); assert.equal(at(5,3),true); assert.equal(at(60,60),false);
+  // no chão: canal z = 1 perto do prédio, 0 longe; mar e areia (x, y) não mudam
+  tile.tex={state:'fail'}; tile.build(ent.data,e);
+  const A=tile.mesh.geometry.attributes.aOcn; assert.equal(A.itemSize,3);
+  let on=0, off=0; for(let k=0;k<33*33;k++){ if(A.array[k*3+2]>0.5) on++; else off++; assert.equal(A.array[k*3],0); }
+  assert.ok(on>0 && off>on, on+' '+off);
+  // sem prédio a máscara sai (a célula foi embora e o tile é refeito)
+  t.unflatten('c'); t.oceanFixCore(ent); assert.ok(ent.urb===null, 'a máscara saiu');
+});
+
 test('Badwater permanece seco a −86 m e um oceano marcado conserva sua superfície',()=>{
   const f=new Frame(36.23,-116.77), t=new Terrain(null,new Scene(),f,{});
   const z=13, ts=tileSize(z);

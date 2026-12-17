@@ -1,0 +1,424 @@
+{
+ "overture": "2026-12-16.0",
+ "regra": {
+  "min": 12,
+  "fator": 1.4
+ },
+ "cidades": {
+  "sp-paulista": {
+   "grupos": 4,
+   "MB": 4.15,
+   "predios": 9681,
+   "semAltura": 937,
+   "candidatos": 203,
+   "sobem": 70,
+   "alturaMax": 103.7,
+   "erro": {
+    "todos": [
+     3.3,
+     3.8,
+     8744
+    ],
+    "altos12": [
+     33.8,
+     22.4,
+     2462
+    ],
+    "altos30": [
+     39.5,
+     30.4,
+     1758
+    ],
+    "baixos": [
+     2.2,
+     2.6,
+     6282
+    ]
+   },
+   "alturaMediana": 26.2,
+   "comAltura": 8744
+  },
+  "fortaleza-meireles": {
+   "grupos": 5,
+   "MB": 3.04,
+   "predios": 6570,
+   "semAltura": 746,
+   "candidatos": 184,
+   "sobem": 14,
+   "alturaMax": 41.1,
+   "erro": {
+    "todos": [
+     0.9,
+     0.9,
+     5824
+    ],
+    "altos12": [
+     7,
+     6.9,
+     52
+    ],
+    "altos30": [
+     66.3,
+     66.3,
+     10
+    ],
+    "baixos": [
+     0.9,
+     0.9,
+     5772
+    ]
+   },
+   "alturaMediana": 20.5,
+   "comAltura": 5824
+  },
+  "brasilia-asa-sul": {
+   "grupos": 2,
+   "MB": 1.84,
+   "predios": 2081,
+   "semAltura": 630,
+   "candidatos": 120,
+   "sobem": 29,
+   "alturaMax": 59.5,
+   "erro": {
+    "todos": [
+     3.4,
+     3,
+     1451
+    ],
+    "altos12": [
+     15.4,
+     6.2,
+     421
+    ],
+    "altos30": [
+     40.9,
+     10.7,
+     72
+    ],
+    "baixos": [
+     2.6,
+     2.6,
+     1030
+    ]
+   },
+   "alturaMediana": 31.1,
+   "comAltura": 1451
+  },
+  "manhattan": {
+   "grupos": 2,
+   "MB": 1.95,
+   "predios": 505,
+   "semAltura": 43,
+   "candidatos": 6,
+   "sobem": 1,
+   "alturaMax": 24.5,
+   "erro": {
+    "todos": [
+     14,
+     13.6,
+     462
+    ],
+    "altos12": [
+     18.1,
+     16.8,
+     353
+    ],
+    "altos30": [
+     57.6,
+     37.5,
+     146
+    ],
+    "baixos": [
+     1,
+     1.1,
+     109
+    ]
+   },
+   "alturaMediana": 24.5,
+   "comAltura": 462
+  },
+  "poa-centro": {
+   "grupos": 3,
+   "MB": 2.22,
+   "predios": 1756,
+   "semAltura": 1343,
+   "candidatos": 932,
+   "sobem": 239,
+   "alturaMax": 52.5,
+   "erro": {
+    "todos": [
+     24,
+     16.1,
+     413
+    ],
+    "altos12": [
+     29,
+     17.5,
+     345
+    ],
+    "altos30": [
+     39.5,
+     26,
+     210
+    ],
+    "baixos": [
+     4,
+     4.3,
+     68
+    ]
+   },
+   "alturaMediana": 22,
+   "comAltura": 413
+  },
+  "copacabana": {
+   "grupos": 5,
+   "MB": 3.19,
+   "predios": 4439,
+   "semAltura": 3644,
+   "candidatos": 2173,
+   "sobem": 818,
+   "alturaMax": 56.2,
+   "erro": {
+    "todos": [
+     2.7,
+     2.7,
+     795
+    ],
+    "altos12": [
+     26,
+     13.5,
+     134
+    ],
+    "altos30": [
+     35.3,
+     26,
+     78
+    ],
+    "baixos": [
+     2,
+     2,
+     661
+    ]
+   },
+   "alturaMediana": 23.3,
+   "comAltura": 795
+  },
+  "recife-boa-viagem": {
+   "grupos": 6,
+   "MB": 3.4,
+   "predios": 7745,
+   "semAltura": 7727,
+   "candidatos": 2797,
+   "sobem": 428,
+   "alturaMax": 78.2,
+   "erro": {
+    "todos": [
+     51.4,
+     21.7,
+     18
+    ],
+    "altos12": [
+     60.7,
+     28.5,
+     14
+    ],
+    "altos30": [
+     60.7,
+     38.4,
+     12
+    ],
+    "baixos": [
+     null,
+     null,
+     4
+    ]
+   },
+   "alturaMediana": 30,
+   "comAltura": 18
+  },
+  "balneario-camboriu": {
+   "grupos": 7,
+   "MB": 3.8,
+   "predios": 7031,
+   "semAltura": 6679,
+   "candidatos": 4069,
+   "sobem": 931,
+   "alturaMax": 133.2,
+   "erro": {
+    "todos": [
+     4.1,
+     4.3,
+     352
+    ],
+    "altos12": [
+     21.9,
+     15.7,
+     127
+    ],
+    "altos30": [
+     42.1,
+     39,
+     56
+    ],
+    "baixos": [
+     3.3,
+     3.3,
+     225
+    ]
+   },
+   "alturaMediana": 30.4,
+   "comAltura": 352
+  },
+  "bh-savassi": {
+   "grupos": 7,
+   "MB": 3.8,
+   "predios": 10212,
+   "semAltura": 10092,
+   "candidatos": 5484,
+   "sobem": 1029,
+   "alturaMax": 70.8,
+   "erro": {
+    "todos": [
+     6,
+     6.8,
+     120
+    ],
+    "altos12": [
+     23.5,
+     17.3,
+     66
+    ],
+    "altos30": [
+     45.2,
+     33,
+     33
+    ],
+    "baixos": [
+     1.9,
+     2,
+     54
+    ]
+   },
+   "alturaMediana": 23.5,
+   "comAltura": 120
+  },
+  "parobe": {
+   "grupos": 4,
+   "MB": 2.68,
+   "predios": 5791,
+   "semAltura": 5786,
+   "candidatos": 2608,
+   "sobem": 3,
+   "alturaMax": 23.7,
+   "erro": {
+    "todos": [
+     1.9,
+     1.9,
+     5
+    ],
+    "altos12": [
+     null,
+     null,
+     1
+    ],
+    "altos30": [
+     null,
+     null,
+     0
+    ],
+    "baixos": [
+     null,
+     null,
+     4
+    ]
+   },
+   "alturaMediana": 20.7,
+   "comAltura": 5
+  },
+  "buenos-aires-centro": {
+   "grupos": 5,
+   "MB": 3.13,
+   "predios": 3412,
+   "semAltura": 3113,
+   "candidatos": 1994,
+   "sobem": 783,
+   "alturaMax": 67.8,
+   "erro": {
+    "todos": [
+     20.4,
+     12.5,
+     299
+    ],
+    "altos12": [
+     23.5,
+     17.3,
+     242
+    ],
+    "altos30": [
+     36,
+     31.2,
+     137
+    ],
+    "baixos": [
+     1.8,
+     3.3,
+     57
+    ]
+   },
+   "alturaMediana": 21.6,
+   "comAltura": 299
+  },
+  "cidade-do-mexico": {
+   "grupos": 3,
+   "MB": 3.59,
+   "predios": 6329,
+   "semAltura": 5714,
+   "candidatos": 4471,
+   "sobem": 429,
+   "alturaMax": 54.2,
+   "erro": {
+    "todos": [
+     7.4,
+     7.4,
+     615
+    ],
+    "altos12": [
+     13.6,
+     10.5,
+     322
+    ],
+    "altos30": [
+     38.5,
+     31.2,
+     80
+    ],
+    "baixos": [
+     3.3,
+     3.3,
+     293
+    ]
+   },
+   "alturaMediana": 19.2,
+   "comAltura": 615
+  }
+ },
+ "media": {
+  "todos": {
+   "chute": 11.6,
+   "hibrido": 7.9
+  },
+  "altos12": {
+   "chute": 24.8,
+   "hibrido": 15.7
+  },
+  "altos30": {
+   "chute": 45.6,
+   "hibrido": 33.6
+  },
+  "baixos": {
+   "chute": 2.3,
+   "hibrido": 2.5
+  }
+ },
+ "MB": 36.8
+}

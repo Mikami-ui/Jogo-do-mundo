@@ -1,0 +1,420 @@
+{
+ "sp-paulista": {
+  "n": 9831,
+  "gba_blocos": 4,
+  "gba_predios": 8985,
+  "com_gba": 0.5316854846912826,
+  "com_altura_mapa": 0.901434238632896,
+  "sem_altura_com_gba": 0.6904024767801857,
+  "todos": {
+   "n": 4558,
+   "gba_mae": 3.8,
+   "gba_vies": 1.1,
+   "chute_mae": 3.4,
+   "gba_r": 0.53,
+   "gba_rel_mediana": 1.15
+  },
+  "baixos<12": {
+   "n": 3419,
+   "gba_mae": 2.6,
+   "gba_vies": 2.3,
+   "chute_mae": 2.6,
+   "gba_r": -0.14,
+   "gba_rel_mediana": 1.37
+  },
+  "altos>=12": {
+   "n": 1139,
+   "gba_mae": 18.0,
+   "gba_vies": -17.8,
+   "chute_mae": 32.2,
+   "gba_r": 0.53,
+   "gba_rel_mediana": 0.53
+  },
+  "altos>=30": {
+   "n": 764,
+   "gba_mae": 24.1,
+   "gba_vies": -24.1,
+   "chute_mae": 39.0,
+   "gba_r": 0.42,
+   "gba_rel_mediana": 0.46
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   14.5,
+   43.6,
+   74.1
+  ]
+ },
+ "fortaleza-meireles": {
+  "n": 9167,
+  "gba_blocos": 5,
+  "gba_predios": 8134,
+  "com_gba": 0.7912075924511836,
+  "com_altura_mapa": 0.9175302716264863,
+  "sem_altura_com_gba": 0.8597883597883598,
+  "todos": {
+   "n": 6603,
+   "gba_mae": 2.1,
+   "gba_vies": 1.3,
+   "chute_mae": 1.1,
+   "gba_r": 0.47,
+   "gba_rel_mediana": 1.28
+  },
+  "baixos<12": {
+   "n": 6410,
+   "gba_mae": 2.0,
+   "gba_vies": 1.4,
+   "chute_mae": 1.1,
+   "gba_r": 0.1,
+   "gba_rel_mediana": 1.31
+  },
+  "altos>=12": {
+   "n": 193,
+   "gba_mae": 12.9,
+   "gba_vies": -12.9,
+   "chute_mae": 22.5,
+   "gba_r": 0.44,
+   "gba_rel_mediana": 0.42
+  },
+  "altos>=30": {
+   "n": 95,
+   "gba_mae": 33.9,
+   "gba_vies": -33.9,
+   "chute_mae": 39.7,
+   "gba_r": 0.07,
+   "gba_rel_mediana": 0.28
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   5.6,
+   12.0,
+   15.3
+  ]
+ },
+ "brasilia-asa-sul": {
+  "n": 2180,
+  "gba_blocos": 2,
+  "gba_predios": 3507,
+  "com_gba": 0.8045871559633028,
+  "com_altura_mapa": 0.6931192660550459,
+  "sem_altura_com_gba": 0.8729446935724963,
+  "todos": {
+   "n": 1170,
+   "gba_mae": 2.2,
+   "gba_vies": -1.0,
+   "chute_mae": 3.6,
+   "gba_r": 0.8,
+   "gba_rel_mediana": 0.87
+  },
+  "baixos<12": {
+   "n": 829,
+   "gba_mae": 1.5,
+   "gba_vies": -0.2,
+   "chute_mae": 2.7,
+   "gba_r": 0.19,
+   "gba_rel_mediana": 0.97
+  },
+  "altos>=12": {
+   "n": 341,
+   "gba_mae": 7.3,
+   "gba_vies": -7.2,
+   "chute_mae": 15.2,
+   "gba_r": 0.76,
+   "gba_rel_mediana": 0.66
+  },
+  "altos>=30": {
+   "n": 52,
+   "gba_mae": 16.2,
+   "gba_vies": -16.2,
+   "chute_mae": 41.0,
+   "gba_r": 0.22,
+   "gba_rel_mediana": 0.69
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   8.9,
+   27.9,
+   40.5
+  ]
+ },
+ "manhattan": {
+  "n": 748,
+  "gba_blocos": 2,
+  "gba_predios": 718,
+  "com_gba": 0.9064171122994652,
+  "com_altura_mapa": 0.9157754010695187,
+  "sem_altura_com_gba": 0.9365079365079365,
+  "todos": {
+   "n": 619,
+   "gba_mae": 14.8,
+   "gba_vies": -11.0,
+   "chute_mae": 18.3,
+   "gba_r": 0.22,
+   "gba_rel_mediana": 0.43
+  },
+  "baixos<12": {
+   "n": 124,
+   "gba_mae": 3.9,
+   "gba_vies": 1.5,
+   "chute_mae": 1.0,
+   "gba_r": 0.36,
+   "gba_rel_mediana": 1.19
+  },
+  "altos>=12": {
+   "n": 495,
+   "gba_mae": 21.5,
+   "gba_vies": -20.4,
+   "chute_mae": 30.6,
+   "gba_r": 0.16,
+   "gba_rel_mediana": 0.37
+  },
+  "altos>=30": {
+   "n": 274,
+   "gba_mae": 53.9,
+   "gba_vies": -53.9,
+   "chute_mae": 70.5,
+   "gba_r": -0.01,
+   "gba_rel_mediana": 0.24
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   17.5,
+   31.6,
+   35.3
+  ]
+ },
+ "poa-centro": {
+  "n": 1806,
+  "gba_blocos": 3,
+  "gba_predios": 1885,
+  "com_gba": 0.6201550387596899,
+  "com_altura_mapa": 0.2397563676633444,
+  "sem_altura_com_gba": 0.6300072833211945,
+  "todos": {
+   "n": 255,
+   "gba_mae": 15.1,
+   "gba_vies": -13.6,
+   "chute_mae": 22.5,
+   "gba_r": 0.42,
+   "gba_rel_mediana": 0.53
+  },
+  "baixos<12": {
+   "n": 37,
+   "gba_mae": 4.0,
+   "gba_vies": 3.7,
+   "chute_mae": 4.1,
+   "gba_r": -0.24,
+   "gba_rel_mediana": 1.49
+  },
+  "altos>=12": {
+   "n": 218,
+   "gba_mae": 16.6,
+   "gba_vies": -16.3,
+   "chute_mae": 26.0,
+   "gba_r": 0.43,
+   "gba_rel_mediana": 0.5
+  },
+  "altos>=30": {
+   "n": 126,
+   "gba_mae": 25.7,
+   "gba_vies": -25.7,
+   "chute_mae": 38.5,
+   "gba_r": 0.34,
+   "gba_rel_mediana": 0.4
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   10.2,
+   19.2,
+   37.5
+  ]
+ },
+ "copacabana": {
+  "n": 4744,
+  "gba_blocos": 5,
+  "gba_predios": 6321,
+  "com_gba": 0.633220910623946,
+  "com_altura_mapa": 0.22997470489038785,
+  "sem_altura_com_gba": 0.6597317273473857,
+  "todos": {
+   "n": 594,
+   "gba_mae": 2.5,
+   "gba_vies": -0.5,
+   "chute_mae": 3.0,
+   "gba_r": 0.52,
+   "gba_rel_mediana": 0.91
+  },
+  "baixos<12": {
+   "n": 516,
+   "gba_mae": 2.2,
+   "gba_vies": 0.0,
+   "chute_mae": 2.6,
+   "gba_r": 0.0,
+   "gba_rel_mediana": 1.0
+  },
+  "altos>=12": {
+   "n": 78,
+   "gba_mae": 10.2,
+   "gba_vies": -10.1,
+   "chute_mae": 12.5,
+   "gba_r": 0.61,
+   "gba_rel_mediana": 0.47
+  },
+  "altos>=30": {
+   "n": 32,
+   "gba_mae": 27.4,
+   "gba_vies": -27.4,
+   "chute_mae": 35.9,
+   "gba_r": 0.36,
+   "gba_rel_mediana": 0.39
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   14.6,
+   23.4,
+   40.2
+  ]
+ },
+ "recife-boa-viagem": {
+  "n": 7773,
+  "gba_blocos": 6,
+  "gba_predios": 9092,
+  "com_gba": 0.8074102663064454,
+  "com_altura_mapa": 0.0023157082207641835,
+  "sem_altura_com_gba": 0.8079948420373952,
+  "todos": {
+   "n": 10,
+   "gba_mae": 32.1,
+   "gba_vies": -32.1,
+   "chute_mae": 48.8,
+   "gba_r": 0.92,
+   "gba_rel_mediana": 0.52
+  },
+  "altos>=12": {
+   "n": 7,
+   "gba_mae": 35.2,
+   "gba_vies": -35.2,
+   "chute_mae": 60.7,
+   "gba_r": 0.83,
+   "gba_rel_mediana": 0.49
+  },
+  "altos>=30": {
+   "n": 6,
+   "gba_mae": 35.2,
+   "gba_vies": -35.2,
+   "chute_mae": 62.0,
+   "gba_r": 0.64,
+   "gba_rel_mediana": 0.45
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   8.3,
+   31.5,
+   55.9
+  ]
+ },
+ "balneario-camboriu": {
+  "n": 7065,
+  "gba_blocos": 7,
+  "gba_predios": 7936,
+  "com_gba": 0.7031847133757961,
+  "com_altura_mapa": 0.0508138711960368,
+  "sem_altura_com_gba": 0.7054876230241575,
+  "todos": {
+   "n": 237,
+   "gba_mae": 3.8,
+   "gba_vies": 1.1,
+   "chute_mae": 3.3,
+   "gba_r": 0.24,
+   "gba_rel_mediana": 1.12
+  },
+  "baixos<12": {
+   "n": 171,
+   "gba_mae": 2.3,
+   "gba_vies": 2.1,
+   "chute_mae": 3.3,
+   "gba_r": 0.05,
+   "gba_rel_mediana": 1.38
+  },
+  "altos>=12": {
+   "n": 66,
+   "gba_mae": 8.1,
+   "gba_vies": -7.8,
+   "chute_mae": 13.6,
+   "gba_r": 0.26,
+   "gba_rel_mediana": 0.52
+  },
+  "altos>=30": {
+   "n": 20,
+   "gba_mae": 39.0,
+   "gba_vies": -39.0,
+   "chute_mae": 42.1,
+   "gba_r": 0.34,
+   "gba_rel_mediana": 0.27
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   10.7,
+   41.5,
+   84.7
+  ]
+ },
+ "bh-savassi": {
+  "n": 10233,
+  "gba_blocos": 7,
+  "gba_predios": 12661,
+  "com_gba": 0.8819505521352488,
+  "com_altura_mapa": 0.011824489397048764,
+  "sem_altura_com_gba": 0.8846914556962026,
+  "todos": {
+   "n": 79,
+   "gba_mae": 4.5,
+   "gba_vies": -2.1,
+   "chute_mae": 4.9,
+   "gba_r": 0.69,
+   "gba_rel_mediana": 0.76
+  },
+  "baixos<12": {
+   "n": 39,
+   "gba_mae": 1.7,
+   "gba_vies": -0.2,
+   "chute_mae": 1.8,
+   "gba_r": 0.08,
+   "gba_rel_mediana": 0.98
+  },
+  "altos>=12": {
+   "n": 40,
+   "gba_mae": 11.3,
+   "gba_vies": -11.3,
+   "chute_mae": 17.4,
+   "gba_r": 0.67,
+   "gba_rel_mediana": 0.49
+  },
+  "altos>=30": {
+   "n": 18,
+   "gba_mae": 27.5,
+   "gba_vies": -27.5,
+   "chute_mae": 41.8,
+   "gba_r": 0.49,
+   "gba_rel_mediana": 0.37
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   9.6,
+   22.5,
+   50.6
+  ]
+ },
+ "parobe": {
+  "n": 5803,
+  "gba_blocos": 4,
+  "gba_predios": 6827,
+  "com_gba": 0.878511114940548,
+  "com_altura_mapa": 0.0008616232982939859,
+  "sem_altura_com_gba": 0.8784063470162125,
+  "todos": {
+   "n": 5,
+   "gba_mae": 0.6,
+   "gba_vies": 0.3,
+   "chute_mae": 1.9,
+   "gba_r": null,
+   "gba_rel_mediana": 1.08
+  },
+  "sem_altura_>400m2_gba_p50_p90_max": [
+   5.6,
+   8.2,
+   14.8
+  ]
+ }
+}

@@ -7,6 +7,7 @@
 # Para cada lugar: % do chão < 12 m que a regra antiga e a nova pintam de água (e, em "agua", quanto do que a antiga
 # pegava a nova mantém). Conta só fora da água do mapa (OSM, camada water do z14): ali o jogo já pinta água e a regra
 # da foto nem age; o que ela pinta fora disso é o que aparece como mancha azul em terra (ou água que faltou no mapa).
+# Regra atual = cor (pixel, 32 m e 128 m) e fora da cidade pelo mapa (prédio perto: cidade()).
 # Figuras dos piores casos em figs/agua-mundo-*.jpg (magenta = regra; azul-esverdeado = água do mapa; escuro = alto).
 # Saída: agua-mundo.json
 # uso: SSL_CERT_FILE=... python agua-mundo.py [regra]   (regra = nome de uma variante em REGRAS, para comparar)
@@ -85,7 +86,8 @@ def nova(p, a, a2, W):  # = fotoAgua (src/terrain.js); a2 = média de ~128 m (2 
          & (a[..., 2] > a[..., 1] * W['arBG']) & (a[..., 2] < a[..., 1] * W['arBGmax']) & (la > W['arLum']) & (la < 0.22))
     return r & (a2[..., 2] > a2[..., 0] * W['lgBR']) if W.get('lgBR') else r
 BASE = dict(pxBGmax=2.0, pxLum=0.006, arBR=1.6, arBG=0.8, arBGmax=2.0, arLum=0.006)
-REGRAS = {'sem-longe': BASE, 'atual': {**BASE, 'lgBR': 1.3}, 'longe12': {**BASE, 'lgBR': 1.2}, 'longe15': {**BASE, 'lgBR': 1.5}}
+REGRAS = {'sem-longe': BASE, 'so-cor': {**BASE, 'lgBR': 1.3}, 'atual': {**BASE, 'lgBR': 1.3, 'cidade': True},
+          'longe12': {**BASE, 'lgBR': 1.2}, 'longe15': {**BASE, 'lgBR': 1.5}}
 def foto(lat, lon):
     n = 2 ** Z; X = int((lon + 180) / 360 * n) - N // 2; Y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n) - N // 2
     with ThreadPoolExecutor(8) as ex:
@@ -143,6 +145,33 @@ def mapa(X, Y):  # água do mapa (OSM, camada water do z14 que o jogo usa): 1 un
             a0, a1 = max(gx0, rx0), min(gx0 + 4096, rx0 + N * 256); b0, b1 = max(gy0, ry0), min(gy0 + 4096, ry0 + N * 256)
             out[b0 - ry0:b1 - ry0, a0 - rx0:a1 - rx0] = m[b0 - gy0:b1 - gy0, a0 - gx0:a1 - gx0]
     return out
+def cidade(X, Y):  # = e.urb do jogo (terrain.oceanFixCore + world flatten): quarteirões de prédio do mapa
+    # Pixel do tile de altitude z13 (256 px = 32 pixels z18) com a caixa de um prédio a até 2 pixels, mais 1 pixel de folga;
+    # só em célula z14 com 40 prédios ou mais. Prédios da camada building do OpenFreeMap (o jogo usa o Overture onde tem)
+    import gzip, mapbox_vector_tile as MV
+    E = 32; f = 2 ** (Z - 14); n14 = 4096 // E  # 128 pixels de altitude por célula z14
+    out = np.zeros((N * 256, N * 256), bool)
+    for ty in range(Y // f, (Y + N - 1) // f + 1):
+        for tx in range(X // f, (X + N - 1) // f + 1):
+            b = A.get(OFM.format(x=tx, y=ty))
+            if b[:2] == b'\x1f\x8b': b = gzip.decompress(b)
+            L = MV.decode(b, default_options={'y_coord_down': True}).get('building', {}).get('features', [])
+            if len(L) < 40: continue
+            M = np.zeros((n14, n14), bool)
+            for ft in L:
+                g = ft['geometry']; polys = [g['coordinates']] if g['type'] == 'Polygon' else g['coordinates'] if g['type'] == 'MultiPolygon' else []
+                for poly in polys:
+                    q = np.array(poly[0], float)
+                    if len(q) < 3: continue
+                    i0, i1 = max(0, int(q[:, 0].min() // E) - 2), min(n14 - 1, int(q[:, 0].max() // E) + 2)
+                    j0, j1 = max(0, int(q[:, 1].min() // E) - 2), min(n14 - 1, int(q[:, 1].max() // E) + 2)
+                    M[j0:j1 + 1, i0:i1 + 1] = True
+            D = M.copy(); D[1:] |= M[:-1]; D[:-1] |= M[1:]; D2 = D.copy(); D2[:, 1:] |= D[:, :-1]; D2[:, :-1] |= D[:, 1:]
+            m = np.repeat(np.repeat(D2, E, axis=0), E, axis=1)
+            gx0, gy0 = tx * 4096, ty * 4096; rx0, ry0 = X * 256, Y * 256
+            a0, a1 = max(gx0, rx0), min(gx0 + 4096, rx0 + N * 256); b0, b1 = max(gy0, ry0), min(gy0 + 4096, ry0 + N * 256)
+            out[b0 - ry0:b1 - ry0, a0 - rx0:a1 - rx0] |= m[b0 - gy0:b1 - gy0, a0 - gx0:a1 - gx0]
+    return out
 def mede(W):
     res = {}
     for grupo, nome, lat, lon in LUGARES:
@@ -155,6 +184,7 @@ def mede(W):
         h = relevo(X, Y); agm = mapa(X, Y)
         baixo = (h < H_MAX) & ~agm  # chão baixo fora da água do mapa: onde a regra da foto decide sozinha
         va, vn = antiga(p) & baixo, nova(p, a, a2, W) & baixo
+        if W.get('cidade'): vn &= ~cidade(X, Y)  # no meio da cidade pelo mapa a foto não diz que é água
         nb = max(int(baixo.sum()), 1)
         r = {'grupo': grupo, 'lat': lat, 'lon': lon, 'baixo_pct': round(float(baixo.mean()) * 100, 1), 'mapa_agua_pct': round(float(agm.mean()) * 100, 1),
              'antiga_pct': round(float(va.sum()) / nb * 100, 2), 'nova_pct': round(float(vn.sum()) / nb * 100, 2),

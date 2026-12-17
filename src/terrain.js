@@ -132,7 +132,7 @@ const VERT = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 ${ATMO_GLSL}
 uniform vec2 uTileRel; uniform float uTileSize; uniform vec3 uMerc; uniform vec2 uCamLL; uniform vec2 uNoiseOff; uniform vec2 uDetOff; uniform mat4 uShadowMatrix;
-attribute vec2 aOcn; varying vec2 vOcn; attribute float aDry; varying float vDry;
+attribute vec3 aOcn; varying vec3 vOcn; attribute float aDry; varying float vDry;
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 void main(){
@@ -232,7 +232,7 @@ uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform v
 uniform float uFlat; uniform vec2 uFlatD; uniform float uArid; uniform vec3 uBiome; // tundra, taiga, campo seco
 uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen; uniform vec3 uSeaCol; uniform vec3 uFreshCol;
 varying float vDry; // 1 = terra seca abaixo do nível do mar (DEPRESSOES)
-varying vec2 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou)
+varying vec3 vOcn; // mapa de ruas: x = é mar (ou lago, rio), y = é areia de praia; y negativo = lago ou rio (0 onde o mapa não chegou); z = cidade (prédio perto)
 varying vec2 vUv; varying vec3 vN; varying float vH; varying vec3 vRel; varying vec3 vAerial; varying vec3 vT;
 varying float vDist; varying vec2 vNoise; varying float vSunMu; varying float vSlope; varying vec3 vUp; varying vec2 vDet; varying vec4 vShadow;
 // Etapa 2 — chão de perto com cores lisas por tipo. O tipo sai da cor da foto de satélite (suavizada):
@@ -362,7 +362,7 @@ void main(){
   if (water && uHasTex > 0.5 && raw.r > raw.b * 1.12 && rlum > 0.16) water = false;
   // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água. Só se a área de ~32 m
   // em volta também for azul-escura e a de ~128 m ainda azul: sombra de prédio não é lagoa (AGUA_FOTO)
-  else if (!water && uHasTex > 0.5 && vH < 12.0 && fotoAguaPx(raw, rlum)) {
+  else if (!water && uHasTex > 0.5 && vH < 12.0 && vOcn.z < 0.5 && fotoAguaPx(raw, rlum)) { // e não no meio da cidade (vOcn.z)
     float lvA = log2(${gf(W_.areaM)} * uUvX.z * 256.0 / uTileSize);
     water = fotoAguaArea(mix(textureLod(uTex, tuv, clamp(lvA, 0.0, 8.0)).rgb, coarse, blend))
       && fotoAguaLonge(mix(textureLod(uTex, tuv, clamp(lvA + ${gf(W_.lgUp)}, 0.0, 8.0)).rgb, coarse, blend));
@@ -955,7 +955,7 @@ class Node {
     const source = tm.elev.map.get(tm.elev.key(et.z, et.x, et.y));
     const peaks = source?.peaks;
     const preserve = this.z >= 12 && sub === 2 * N;
-    const SM = source?.sea; // mapa de mar do tile (mapa de ruas): 1 = mar
+    const SM = source?.sea, UM = source?.urb; // mapa de mar do tile (mapa de ruas): 1 = mar; cidade (prédio perto): 1
     const FR = this.z >= FINE_MESH_Z ? tm.fineOf(source) : null, FW = FR ? tm.fineWeights(source) : null;
     this.fineOn = !!FR;
     // z17–19 pulam vértices para ficar com o espaçamento do z16 (~19 m, o da base). Com o detalhe fino, a metade (~10 m)
@@ -1006,22 +1006,24 @@ class Node {
       nor[k * 3] = -dx * il; nor[k * 3 + 1] = il; nor[k * 3 + 2] = -dz * il;
     }
     const base = (N + 1) * (N + 1);
-    const ocn = new Float32Array(VERTS * 2);
-    if (SM) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const ocn = new Float32Array(VERTS * 3); // x = mar (ou lago, rio), y = areia (negativo: lago ou rio), z = cidade
+    if (SM || UM) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const k = j * (N + 1) + i, fx = clamp(ox + (i / N) * sub - 0.5, 0, 255), fy = clamp(oy + (j / N) * sub - 0.5, 0, 255);
       const i0 = Math.min(Math.floor(fx), 254), j0 = Math.min(Math.floor(fy), 254), tx = fx - i0, ty = fy - j0, o = j0 * 256 + i0;
-      const w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], q = [SM[o], SM[o + 1], SM[o + 256], SM[o + 257]];
-      for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 2] += w[a]; else if (q[a] === 2) ocn[k * 2 + 1] += w[a]; else if (q[a] === 3) { ocn[k * 2] += w[a]; ocn[k * 2 + 1] -= w[a]; } }
+      const w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty];
+      if (SM) { const q = [SM[o], SM[o + 1], SM[o + 256], SM[o + 257]];
+        for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 3] += w[a]; else if (q[a] === 2) ocn[k * 3 + 1] += w[a]; else if (q[a] === 3) { ocn[k * 3] += w[a]; ocn[k * 3 + 1] -= w[a]; } } }
+      if (UM) ocn[k * 3 + 2] = w[0] * UM[o] + w[1] * UM[o + 1] + w[2] * UM[o + 256] + w[3] * UM[o + 257];
     }
     // a pintura de mar, lago, rio e praia no chão segue a grade grossa de antes: com o dobro de vértices, um rio estreito
     // (1–2 pixels do mapa) virava uma fila de losangos pintados de água no leito (Zermatt)
-    if (SM && HC) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    if ((SM || UM) && HC) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       if (i % step0 === 0 && j % step0 === 0) continue;
       const I = Math.min(i - (i % step0), N - step0), J = Math.min(j - (j % step0), N - step0), tx = (i - I) / step0, ty = (j - J) / step0;
       const a = J * (N + 1) + I, row = (N + 1) * step0, k = j * (N + 1) + i;
-      for (let ch = 0; ch < 2; ch++) {
-        const b = ocn[(a + step0) * 2 + ch], c = ocn[(a + row) * 2 + ch];
-        ocn[k * 2 + ch] = tx + ty <= 1 ? ocn[a * 2 + ch] * (1 - tx - ty) + b * tx + c * ty : ocn[(a + row + step0) * 2 + ch] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
+      for (let ch = 0; ch < 3; ch++) {
+        const b = ocn[(a + step0) * 3 + ch], c = ocn[(a + row) * 3 + ch];
+        ocn[k * 3 + ch] = tx + ty <= 1 ? ocn[a * 3 + ch] * (1 - tx - ty) + b * tx + c * ty : ocn[(a + row + step0) * 3 + ch] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
       }
     }
     const skirt = Math.max(this.size * tm.frame.k * 0.02, 5, mx - mn); // a borda desce o desnível inteiro do pedaço: fecha as frestas nos paredões
@@ -1030,14 +1032,14 @@ class Node {
       for (let k = 0; k <= N; k++) {
         const [i, j] = e(k), src = j * (N + 1) + i, dst = base + s * (N + 1) + k;
         pos[dst * 3] = i / N; pos[dst * 3 + 1] = H[src] - skirt; pos[dst * 3 + 2] = j / N;
-        ocn[dst * 2] = ocn[src * 2]; ocn[dst * 2 + 1] = ocn[src * 2 + 1]; dry[dst] = dry[src];
+        ocn[dst * 3] = ocn[src * 3]; ocn[dst * 3 + 1] = ocn[src * 3 + 1]; ocn[dst * 3 + 2] = ocn[src * 3 + 2]; dry[dst] = dry[src];
         nor[dst * 3] = nor[src * 3]; nor[dst * 3 + 1] = nor[src * 3 + 1]; nor[dst * 3 + 2] = nor[src * 3 + 2];
       }
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 2));
+    geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 3));
     geo.setAttribute('aDry', new THREE.BufferAttribute(dry, 1));
     // detalhe de 10 m: a metade do passo; de 5 m (resíduo 1024): um quarto onde dá (z18–19), senão a metade
     this.gridStep = this.fineOn && step0 > 1 ? step0 / (step0 >= 4 && fineSide(FR) === 1024 ? 4 : 2) : step0;
@@ -1241,14 +1243,14 @@ export class Terrain {
   // poder refazer quando chega um polígono melhor. Marca as malhas que precisam ser refeitas.
   oceanFix(e) { this.oceanFixCore(e); this.seamFix(e); }
   oceanFixCore(e) {
-    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !this.flats.size && !e.oIdx && !e.sea)) return;
+    if (!e.data || e.z < OCEAN_MIN_Z || (!this.oceans.size && !this.waters.size && !this.flats.size && !e.oIdx && !e.sea && !e.urb)) return;
     const tsT = tileSize(e.z), mx0 = -MERC_MAX + e.x * tsT, my0 = MERC_MAX - e.y * tsT, px = tsT / 256;
     const list = [], wlist = [];
     for (const P of this.oceans.values()) if (P.mx0 < mx0 + tsT && mx0 < P.mx0 + P.ts && P.my1 - P.ts < my0 && my0 - tsT < P.my1) list.push(P);
     for (const W of this.waters.values()) if (W.x0 <= mx0 + tsT && W.x1 >= mx0 && W.y0 <= my0 && W.y1 >= my0 - tsT) wlist.push(W);
     const flist = [];
     if (e.z === ELEV_MAX_Z) for (const F of this.flats.values()) if (F.ex === e.x && F.ey === e.y) flist.push(F);
-    if (!list.length && !wlist.length && !flist.length && !e.oIdx && !e.sea) return;
+    if (!list.length && !wlist.length && !flist.length && !e.oIdx && !e.sea && !e.urb) return;
     list.sort((a, b) => a.z - b.z); // visão geral primeiro; o detalhe sobrescreve
     const m = OM; m.fill(0);
     for (const P of list) oceanMask(P, mx0, my0, px, m);
@@ -1257,12 +1259,18 @@ export class Terrain {
     const d = e.data, old = OO; old.set(d);
     if (e.oIdx) for (let q = e.oIdx.length - 1; q >= 0; q--) d[e.oIdx[q]] = e.oVal[q]; // volta ao original (de trás para frente: o primeiro valor guardado de cada pixel é o original)
     const idx = [], val = [];
+    let U = null; // cidade: prédio do mapa a até ~2–3 pixels (ver flatten e e.urb abaixo)
     if (flist.length) { // cidades (ver flatten): antes do mar, sobre o relevo original
       const M = FM; M.fill(0); let i0 = 256, i1 = -1, j0 = 256, j1 = -1;
       FT.fill(0);
       for (const F of flist) if (F.mask) for (let j = 0; j < F.span; j++) for (let i = 0; i < F.span; i++) if (F.mask[j * F.span + i]) {
         const ii = F.ox + i, jj = F.oy + j; M[jj * 256 + ii] = 1;
         if (ii < i0) i0 = ii; if (ii > i1) i1 = ii; if (jj < j0) j0 = jj; if (jj > j1) j1 = jj;
+      }
+      if (i1 >= 0) { // a máscara da cidade com um pixel a mais de folga (~15–19 m)
+        U = new Uint8Array(65536);
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (M[j * 256 + i])
+          for (let jj = Math.max(0, j - 1); jj <= Math.min(255, j + 1); jj++) U.fill(1, jj * 256 + Math.max(0, i - 1), jj * 256 + Math.min(255, i + 1) + 1);
       }
       if (i1 >= 0) {
         // peso = fração da máscara no quadrado 5×5 em volta: 1 no meio da cidade, caindo a 0 dois pixels fora dela. Sem isso a
@@ -1380,8 +1388,12 @@ export class Terrain {
     const prevS = e.sea; let S = null;
     for (let k = 0; k < 65536; k++) { const mk = m[k]; if (mk === 2 || mk === 4 || mk === 8) { if (!S) S = new Uint8Array(65536); S[k] = mk === 4 ? 2 : mk === 8 ? 3 : 1; } }
     e.sea = S;
+    // cidade pelo mapa (1 = prédio a até ~40–60 m): ali a cor da foto não diz que é água. A sombra larga dos arranha-céus é
+    // azul-escura como o mar mesmo na média de 128 m (Tóquio, Shiodome); a água que só a foto vê fica longe de prédio
+    // (Baía de Manila). Medido em tests/geo/auditoria/imagens/agua-mundo.py
+    const prevU = e.urb; e.urb = U;
     let bx0 = 256, by0 = 256, bx1 = -1, by1 = -1;
-    for (let k = 0; k < 65536; k++) if (d[k] !== old[k] || (S ? S[k] : 0) !== (prevS ? prevS[k] : 0)) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }
+    for (let k = 0; k < 65536; k++) if (d[k] !== old[k] || (S ? S[k] : 0) !== (prevS ? prevS[k] : 0) || (U ? U[k] : 0) !== (prevU ? prevU[k] : 0)) { const i = k & 255, j = k >> 8; if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j; }
     if (bx1 < 0) return;
     const key = this.elev.key(e.z, e.x, e.y), bb = this.oceanDirty.get(key);
     if (bb) { bb[0] = Math.min(bb[0], bx0); bb[1] = Math.min(bb[1], by0); bb[2] = Math.max(bb[2], bx1); bb[3] = Math.max(bb[3], by1); }
@@ -1686,9 +1698,19 @@ export class Terrain {
     const o = (py * 256 + px) * 4, p = n.tex.pixels;
     return [p[o], p[o + 1], p[o + 2]];
   }
-  // a foto diz que aqui é água (AGUA_FOTO: o pixel e as médias de ~32 m e ~128 m em volta, como o shader)? null = foto não carregou
+  // cidade pelo mapa aqui (prédio a até ~40–60 m: e.urb, ver oceanFixCore)? Igual ao canal z do chão desenhado
+  urbAt(x, z) {
+    const f = this.frame, mx = ((f.localToMx(x) + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX, my = f.localToMy(z);
+    const ts = tileSize(ELEV_MAX_Z), tx = Math.floor((mx + MERC_MAX) / ts), ty = Math.floor((MERC_MAX - my) / ts), e = this.elev.get(ELEV_MAX_Z, tx, ty);
+    if (!e?.urb) return false;
+    const i = clamp(Math.floor(((mx + MERC_MAX) / ts - tx) * 256), 0, 255), j = clamp(Math.floor(((MERC_MAX - my) / ts - ty) * 256), 0, 255);
+    return e.urb[j * 256 + i] === 1;
+  }
+  // a foto diz que aqui é água (AGUA_FOTO: o pixel e as médias de ~32 m e ~128 m em volta, como o shader; nunca no meio da
+  // cidade pelo mapa)? null = foto não carregou
   photoWaterAt(x, z) {
     const c = this.colorAt(x, z); if (!c) return null;
+    if (this.urbAt(x, z)) return false;
     const n = this._colNode, p = n.tex.pixels, it = n.imgTile();
     const mpp = (n.size * it.s * this.frame.k) / 256, lv = Math.log2(AGUA_FOTO.areaM / mpp);
     const B = 2 ** Math.max(0, Math.min(8, Math.round(lv))), B2 = 2 ** Math.max(0, Math.min(8, Math.round(lv + AGUA_FOTO.lgUp)));

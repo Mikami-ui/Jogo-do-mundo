@@ -112,13 +112,14 @@ test('malha de perto: no leito do rio (sem detalhe) a superfície é a mesma da 
     assert.ok(Math.abs(near.heightUV(u, v) - plain.heightUV(u, v)) < 1e-3, u + ',' + v);
   // pintura de mar/rio por vértice: nos vértices novos, a mesma da grade grossa (mesma diagonal da malha)
   const O = near.mesh.geometry.attributes.aOcn.array, P = plain.mesh.geometry.attributes.aOcn.array, n1 = 33;
+  const S = near.mesh.geometry.attributes.aOcn.itemSize; // mar, areia/lago e cidade
   let lit = 0;
   for (let j = 0; j <= 32; j++) for (let i = 0; i <= 32; i++) {
     const I = Math.min(i - (i % 2), 30), J = Math.min(j - (j % 2), 30), tx = (i - I) / 2, ty = (j - J) / 2, a = J * n1 + I;
-    const want = tx + ty <= 1 ? P[a * 2] * (1 - tx - ty) + P[(a + 2) * 2] * tx + P[(a + 2 * n1) * 2] * ty
-      : P[(a + 2 * n1 + 2) * 2] * (tx + ty - 1) + P[(a + 2) * 2] * (1 - ty) + P[(a + 2 * n1) * 2] * (1 - tx);
-    assert.ok(Math.abs(O[(j * n1 + i) * 2] - want) < 1e-5, 'pintura ' + i + ',' + j);
-    if (O[(j * n1 + i) * 2] > 0) lit++;
+    const want = tx + ty <= 1 ? P[a * S] * (1 - tx - ty) + P[(a + 2) * S] * tx + P[(a + 2 * n1) * S] * ty
+      : P[(a + 2 * n1 + 2) * S] * (tx + ty - 1) + P[(a + 2) * S] * (1 - ty) + P[(a + 2 * n1) * S] * (1 - tx);
+    assert.ok(Math.abs(O[(j * n1 + i) * S] - want) < 1e-5, 'pintura ' + i + ',' + j);
+    if (O[(j * n1 + i) * S] > 0) lit++;
   }
   assert.ok(lit > 0, 'o rio aparece na pintura');
   // sem o rio, o detalhe volta nos vértices do meio
