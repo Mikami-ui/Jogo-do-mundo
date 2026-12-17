@@ -183,3 +183,20 @@ As folhas de contato `figs/contato-1..3.jpg` cobrem 12 lugares com uns 7 km de l
    - datas antigas em poucos lugares (Belém 2023, Pantanal e Grand Canyon 2021), porque a Esri atualiza sozinha e o jogo pega a nova automaticamente;
    - nuvens e emendas pontuais;
    - inclinação dos prédios na foto.
+
+## Correção e nova opção (17/12/2026, ramo de desenvolvimento e prévia `/teste-imagens/`)
+
+Pedido: manter as duas opções de antes, corrigir o defeito e acrescentar uma terceira opção com o Sentinel-2 onde a Esri não tem foto.
+
+- **Esri:** o quadro "sem dados" agora é reconhecido em qualquer zoom, pelo tamanho exato e pela soma dos bytes (`isBlankTile`). Quando nenhum zoom tentado tem foto, o pedaço usa a foto já carregada do ancestral mais próximo. Se um ancestral mais próximo ganhar foto depois, ele troca por ela. Onde a Esri tem foto, nada muda: Manaus ficou idêntica pixel a pixel antes e depois.
+- **Sentinel-2:** sem mudança (mosaico de 2020).
+- **Esri + Sentinel-2 (nova):** é a Esri e, onde ela não tem foto, o Sentinel-2 de 2025 no mesmo tile, até o zoom 15.
+  - O servidor manda um quadro de uma cor só onde nem o Sentinel-2 tem foto: PNG de 116 bytes, ou JPEG azul liso de 671 bytes no oceano. Esse quadro conta como falta, e vale a Esri de longe.
+  - O globo do menu continua com a Esri.
+  - O crédito do Sentinel-2 aparece junto com o da Esri.
+- **No jogo (celular deitado simulado, qualidade média):**
+  - Nuuk e McMurdo ganharam relevo e foto, sem o chão liso. Em Nuuk, a opção mista mostra mais detalhe das rochas.
+  - O mar aberto (Cabo Frio, Pacífico) ficou azul, sem o cinza e sem quadrado escuro, nas duas opções.
+  - Cruzeiro do Sul continua usando o zoom 17.
+  - A escolha fica salva depois de recarregar.
+- **Testes:** `tests/geo/imagens.test.mjs`, com 9 testes que usam o quadro real da Esri (`imagens/esri-sem-dados.jpg`).

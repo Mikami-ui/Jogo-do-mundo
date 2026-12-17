@@ -1,0 +1,137 @@
+// Fotos de satélite: o quadro "sem dados" da Esri em qualquer zoom, a opção Esri + Sentinel-2 e o pedaço de chão sem
+// foto em zoom nenhum (tests/geo/auditoria/IMAGENS.md).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Scene } from 'three';
+import { Terrain, IMAGERY, ESRI_BLANK, isBlankTile, loadPhoto } from '../../src/terrain.js';
+import { Frame } from '../../src/geo.js';
+
+// o quadro de verdade, como a Esri manda (Nuuk, Antártida, mar aberto: igual em todos os zooms)
+const BLANK = new Uint8Array(readFileSync(new URL('./auditoria/imagens/esri-sem-dados.jpg', import.meta.url)));
+
+test('quadro "sem dados": reconhecido pelo conteúdo; tile de verdade do mesmo tamanho passa', () => {
+  assert.equal(BLANK.length, ESRI_BLANK.size);
+  assert.equal(isBlankTile(BLANK, ESRI_BLANK), true);
+  const other = BLANK.slice(); other[1200] ^= 1;
+  assert.equal(isBlankTile(other, ESRI_BLANK), false);
+  assert.equal(isBlankTile(new Uint8Array(700), ESRI_BLANK), false); // tile de água de verdade pode ser pequeno (Lagoa dos Patos)
+  assert.equal(isBlankTile(BLANK, null), false);
+});
+
+// servidor de mentira: url → bytes (ausente = 404)
+function servidor(t, tiles) {
+  const pedidos = [];
+  const fetch0 = globalThis.fetch, cib0 = globalThis.createImageBitmap;
+  globalThis.fetch = async (url) => {
+    pedidos.push(url);
+    const b = tiles(url);
+    if (!b) return new Response(null, { status: 404 });
+    return new Response(b, { status: 200, headers: { 'content-type': b === BLANK ? 'image/jpeg' : 'image/png' } });
+  };
+  globalThis.createImageBitmap = async (blob) => ({ bytes: blob.size });
+  t.after(() => { globalThis.fetch = fetch0; globalThis.createImageBitmap = cib0; });
+  return pedidos;
+}
+const FOTO = new Uint8Array(9000).fill(7), VAZIO_S2 = new Uint8Array(116).fill(3), FOTO_S2 = new Uint8Array(8000).fill(9);
+const esri = (u) => u.includes('arcgisonline'), s2 = (ano) => (u) => u.includes('s2cloudless-' + ano);
+
+test('Esri: o quadro "sem dados" nos zooms 12–17 é falta de foto (antes virava o chão); foto de verdade carrega', async (t) => {
+  servidor(t, (u) => (esri(u) ? (u.includes('/15/') ? BLANK : FOTO) : null));
+  await assert.rejects(loadPhoto('esri', 15, 9000, 7000), (e) => e.permanent === true && e.semFoto === true);
+  assert.equal((await loadPhoto('esri', 13, 2250, 1750)).bytes, FOTO.length);
+});
+
+test('Esri + Sentinel-2: onde a Esri não tem foto, o Sentinel-2 de 2025 no mesmo tile (até o zoom 15)', async (t) => {
+  const pedidos = servidor(t, (u) => (esri(u) ? BLANK : s2('2025')(u) ? FOTO_S2 : null));
+  assert.equal((await loadPhoto('misto', 15, 9000, 7000)).bytes, FOTO_S2.length);
+  assert.ok(pedidos.at(-1).includes('s2cloudless-2025_3857/default/g/15/7000/9000.jpg'), pedidos.at(-1));
+  // acima do 15 o Sentinel-2 só ampliaria o 15: falta, e o pedaço desce de zoom até ele
+  const n = pedidos.length;
+  await assert.rejects(loadPhoto('misto', 17, 36000, 28000), (e) => e.permanent && e.semFoto);
+  assert.equal(pedidos.length, n + 1);
+});
+
+test('Esri + Sentinel-2: onde nem o Sentinel-2 tem (quadro de uma cor só), falta de foto', async (t) => {
+  let s2 = VAZIO_S2;
+  servidor(t, (u) => (esri(u) ? BLANK : s2));
+  await assert.rejects(loadPhoto('misto', 14, 4500, 3500), (e) => e.permanent === true); // PNG de 116 bytes
+  s2 = new Uint8Array(671).fill(5); // JPEG azul liso do oceano no zoom 15
+  await assert.rejects(loadPhoto('misto', 15, 9000, 7000), (e) => e.permanent === true);
+  s2 = new Uint8Array(979).fill(5); // mar de verdade, com um navio (60 km de Cabo Frio)
+  assert.equal((await loadPhoto('misto', 14, 4500, 3500)).bytes, 979);
+});
+
+test('Esri + Sentinel-2: onde a Esri tem foto, é ela (o Sentinel-2 nem é pedido)', async (t) => {
+  const pedidos = servidor(t, (u) => (esri(u) ? FOTO : FOTO_S2));
+  assert.equal((await loadPhoto('misto', 15, 9000, 7000)).bytes, FOTO.length);
+  assert.ok(pedidos.every(esri));
+});
+
+test('as duas opções de antes ficam como estavam; a mista não muda o globo do menu', () => {
+  assert.deepEqual(Object.keys(IMAGERY), ['esri', 's2', 'misto']);
+  assert.equal(IMAGERY.s2.url(15, 1, 2), 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/15/2/1.jpg');
+  assert.equal(IMAGERY.s2.maxZ, 15); assert.equal(IMAGERY.esri.maxZ, 19);
+  assert.equal(IMAGERY.misto.globe, 'esri');
+  assert.equal(IMAGERY.misto.url(15, 1, 2), IMAGERY.esri.url(15, 1, 2));
+  assert.match(IMAGERY.misto.credit, /Esri/); assert.match(IMAGERY.misto.credit, /Sentinel-2 cloudless 2025/);
+});
+
+function setup() {
+  const f = new Frame(), t = new Terrain(null, new Scene(), f, {});
+  const x = 4300, y = 2900, z = 13;
+  t.elev.map.set(t.elev.key(z, x, y), { x, y, z, data: new Float32Array(65536).fill(50), state: 'ok', src: 'mapterhorn' });
+  const Tile = t.roots[0].constructor;
+  const pai = new Tile(t, 16, x * 8 + 4, y * 8 + 1, null);
+  const filho = new Tile(t, 17, x * 16 + 9, y * 16 + 3, pai);
+  return { t, pai, filho };
+}
+
+test('nenhum zoom tem foto: o pedaço usa a foto já carregada de um maior, em vez de ficar sem foto', () => {
+  const { pai, filho } = setup();
+  pai.tex = { state: 'ok', tex: { isTexture: true, nome: 'z13' }, refs: 1 }; pai.imgZ = 13;
+  filho.tex = { state: 'fail', refs: 1 }; filho.imgZ = 13; // já desceu os 4 zooms
+  filho.request(1);
+  assert.equal(filho.btex, pai.tex); assert.equal(filho.bz, 13);
+  assert.ok(filho.mesh, 'montado');
+  const u = filho.mesh.material.uniforms;
+  assert.equal(u.uHasTex.value, 1); assert.equal(u.uTex.value, pai.tex.tex);
+  // z17 dentro do tile z13: 1/16 do lado, na posição (9, 3) do tile do avô
+  assert.deepEqual(u.uUvX.value.toArray().map((v) => +v.toFixed(4)), [9 / 16, 3 / 16, 1 / 16, 1 / 16]);
+  assert.equal(filho.texWait, false);
+});
+
+test('sem foto e o maior ainda sem a dele: monta sem foto e pega a do maior assim que ela chega', () => {
+  const { pai, filho } = setup();
+  pai.tex = { state: 'loading', refs: 1 }; pai.imgZ = 16;
+  filho.tex = { state: 'fail', refs: 1 }; filho.imgZ = 13;
+  filho.request(1);
+  assert.ok(filho.mesh); assert.equal(filho.btex, null);
+  assert.equal(filho.mesh.material.uniforms.uHasTex.value, 0);
+  assert.equal(filho.texWait, true, 'continua esperando');
+  pai.tex = { state: 'ok', tex: { isTexture: true }, refs: 1 }; pai.imgZ = 15;
+  filho.upgradeTex(1);
+  const u = filho.mesh.material.uniforms;
+  assert.equal(u.uHasTex.value, 1); assert.equal(u.uTex.value, pai.tex.tex); assert.equal(filho.bz, 15);
+  assert.equal(filho.texWait, false);
+});
+
+test('sem foto própria: troca a emprestada pela de um ancestral mais próximo assim que ele ganha a dele', () => {
+  const { t, pai, filho } = setup();
+  const Tile = t.roots[0].constructor;
+  const avo = new Tile(t, 10, pai.wx >> 6, pai.y >> 6, null); pai.parent = avo;
+  avo.tex = { state: 'ok', tex: { isTexture: true, nome: 'z10' }, refs: 1 }; avo.imgZ = 10;
+  pai.tex = { state: 'loading', refs: 1 }; pai.imgZ = 16;
+  filho.tex = { state: 'fail', refs: 1 }; filho.imgZ = 13;
+  filho.request(1);
+  assert.equal(filho.btex, avo.tex); assert.equal(filho.bz, 10); assert.equal(avo.tex.refs, 2);
+  assert.equal(filho.texWait, true, 'a de zoom 10 é bem pior que a que o pai pode ter');
+  filho.upgradeTex(1); assert.equal(filho.btex, avo.tex, 'pai ainda sem foto: fica');
+  pai.tex = { state: 'ok', tex: { isTexture: true, nome: 'z13' }, refs: 1 }; pai.imgZ = 13;
+  filho.upgradeTex(1);
+  const u = filho.mesh.material.uniforms;
+  assert.equal(filho.btex, pai.tex); assert.equal(filho.bz, 13); assert.equal(u.uTex.value.nome, 'z13');
+  assert.deepEqual(u.uUvX.value.toArray().map((v) => +v.toFixed(4)), [9 / 16, 3 / 16, 1 / 16, 1 / 16]);
+  assert.equal(avo.tex.refs, 1, 'devolveu a do avô'); assert.equal(pai.tex.refs, 2);
+  assert.equal(filho.texWait, false);
+});

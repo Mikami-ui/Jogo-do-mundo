@@ -199,6 +199,7 @@ const PLACES = [
 const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', relevo: 'auto', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', planes: true, char: 'm', full: true, boost: 1, bld: true, dist: '1', lbl: true, snd: true, inv: false, blur: true, sens: 1 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jdm-settings') || '{}') }; } catch (e) { /* sem storage */ }
+if (!IMAGERY[S.img]) S.img = DEFAULTS.img; // fonte de imagens que esta versão não conhece (veio de outra versão do jogo)
 const saveS = () => { try { localStorage.setItem('jdm-settings', JSON.stringify(S)); } catch (e) { /* ok */ } };
 
 // ---------------- renderer ----------------
@@ -750,7 +751,7 @@ seg('set-season', 'season');
 seg('set-weather', 'weather', () => applyWeather());
 seg('set-dist', 'dist', () => applyQuality());
 seg('set-quality', 'quality', (v) => { try { localStorage.removeItem('jdm-safe'); } catch (e) { /* ok */ } Q = v === 'auto' ? (isTouch ? 'media' : 'alta') : v; applyQuality(); });
-seg('set-img', 'img', (v) => { terrain.setImagery(v); globe.loadTextures(v); updateCredits(); });
+seg('set-img', 'img', (v) => { terrain.setImagery(v); globe.loadTextures(IMAGERY[v].globe || v); updateCredits(); }); // a opção mista não muda o globo do menu
 seg('set-chao', 'chao', (v) => { G.uFlat.value = v === 'foto' ? 0 : 1; }); // chão de perto: cores lisas por tipo ou a foto
 const chk = (id, key, fn) => { const el = $(id); el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; saveS(); fn?.(el.checked); }; };
 chk('set-now', 'now', (v) => { hourOffsetMs = 0; if (!v) setHour(S.hour); });
@@ -1666,7 +1667,7 @@ function updateHUD(ll, pll, camAlt, doy) {
 applyWeather();
 resize();
 G.uSunDir.value.set(0.3, 0.6, -0.5).normalize();
-globe.loadTextures(S.img);
+globe.loadTextures(IMAGERY[S.img].globe || S.img);
 $('boot').textContent = 'Versão ' + (typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev');
 requestAnimationFrame(loop);
 // posição inicial atrás do menu (cenário de fundo)

@@ -16,9 +16,22 @@ const ELEV_MAX_Z = 13;
 // só nas malhas de perto (z16+) e no máximo FINE_KEEP tiles guardados (512 KB cada no modo 10 m, 2 MB no de 5 m)
 const FINE_MESH_Z = 16, FINE_KEEP = 8;
 const TREE_Z = 16;
+// Onde não tem foto, a Esri devolve sempre o mesmo quadro cinza "Map data not yet available", em qualquer zoom:
+// 2521 bytes (soma FNV-1a 92d9118f). Antes só era descartado nos zooms 18–19 (pelo tamanho mínimo, `placeholder`) e,
+// nos outros, virava o chão: a Groenlândia inteira, a Antártida e o mar aberto (tests/geo/auditoria/IMAGENS.md)
+export const ESRI_BLANK = { size: 2521, sum: 0x92d9118f };
+const ESRI_URL = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 export const IMAGERY = {
-  esri: { name: 'Esri World Imagery', maxZ: 19, placeholder: 3600, url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, credit: 'Imagens © Esri, Maxar, Earthstar Geographics' },
+  esri: { name: 'Esri World Imagery', maxZ: 19, placeholder: 3600, blank: ESRI_BLANK, url: ESRI_URL, credit: 'Imagens © Esri, Maxar, Earthstar Geographics' },
   s2: { name: 'Sentinel-2 cloudless (EOX)', maxZ: 15, url: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`, credit: 'Sentinel-2 cloudless 2020 © EOX IT Services (dados Copernicus)' },
+  // a Esri e, onde ela não tem foto de perto (cidades da Groenlândia, Península Antártica, ilhas no meio do mar), o
+  // Sentinel-2 de 2025 no mesmo tile (10 m: até o zoom 15, acima disso o pedaço usa o 15). Onde nem ele tem, o servidor
+  // manda um quadro de uma cor só: PNG de 116 bytes (gelo do interior, Antártida funda, oceano) ou, no oceano no zoom 15,
+  // JPEG azul liso de 671 bytes. Falta, e vale a Esri de longe (foto de verdade do Sentinel-2 tem mais: mar com navio, 979).
+  // O globo do menu continua com a Esri (`globe`).
+  misto: { name: 'Esri + Sentinel-2 2025', maxZ: 19, placeholder: 3600, blank: ESRI_BLANK, url: ESRI_URL, globe: 'esri',
+    fill: { maxZ: 15, minBytes: 700, url: (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/${z}/${y}/${x}.jpg` },
+    credit: 'Imagens © Esri, Maxar, Earthstar Geographics · Sentinel-2 cloudless 2025 © EOX IT Services (dados Copernicus)' },
 };
 const ELEV_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 
@@ -64,11 +77,29 @@ function getPixels(bmp) {
   c.drawImage(bmp, 0, 0, 256, 256);
   return c.getImageData(0, 0, 256, 256).data;
 }
-async function fetchBitmap(url, minBytes = 0) {
+// é o quadro "sem dados"? (tamanho exato e soma dos bytes: tile de verdade com 2521 bytes passa)
+export function isBlankTile(bytes, blank) {
+  if (!blank || bytes.length !== blank.size) return false;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) { h ^= bytes[i]; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h === blank.sum;
+}
+const semFoto = () => Object.assign(fail('sem dados', true), { semFoto: true });
+async function fetchBitmap(url, minBytes = 0, blank = null) {
   const { bytes, type } = await fetchBytes(url);
-  if (bytes.length < minBytes) throw fail('sem dados', true); // tile "Map data not yet available"
+  if (bytes.length < minBytes || isBlankTile(bytes, blank)) throw semFoto(); // tile "Map data not yet available"
   try { return await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }
   catch (er) { throw fail('imagem inválida', true); }
+}
+// foto de um tile pela fonte escolhida. Sem foto ali: erro permanente (o pedaço passa a usar um zoom menor)
+export async function loadPhoto(src, z, x, y) {
+  const I = IMAGERY[src];
+  try { return await fetchBitmap(I.url(z, x, y), z >= 18 ? I.placeholder || 0 : 0, I.blank); }
+  catch (err) {
+    if (!I.fill || !err.semFoto) throw err;
+    if (z > I.fill.maxZ) throw err; // o pedaço desce até o zoom do complemento
+    return fetchBitmap(I.fill.url(z, x, y), I.fill.minBytes);
+  }
 }
 
 // ---------------- índice compartilhado (grade + saias) ----------------
@@ -721,7 +752,7 @@ class TexCache {
         if (e.state !== 'idle') return;
         e.state = 'loading';
         try {
-          const bmp = await fetchBitmap(IMAGERY[src].url(z, x, y), z >= 18 ? IMAGERY[src].placeholder || 0 : 0);
+          const bmp = await loadPhoto(src, z, x, y);
           if (e.needPixels) e.pixels = new Uint8ClampedArray(getPixels(bmp));
           const t = new THREE.Texture(bmp);
           t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
@@ -800,6 +831,9 @@ class Node {
     if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) {
       tm.texs.release(this.tex); this.imgZ--; this.tex = null; return;
     }
+    // nenhum dos zooms tentados tem foto (Groenlândia, Antártida, mar aberto): a foto de um pedaço maior já carregada,
+    // em vez de montar sem foto nenhuma (quadrado escuro no mar, cor de reserva em terra)
+    if (this.tex.state === 'fail' && !this.btex) this.borrowTex();
     if (ee.state === 'ok' && this.z >= FINE_MESH_Z && et.z === ELEV_MAX_Z) tm.fineWant(ee, prio); // chega depois: refaz a malha
     if (ee.state === 'ok' && (this.tex.state === 'ok' || this.tex.state === 'fail')) this.build(ee.data, et);
     else if (ee.state === 'ok') {
@@ -831,6 +865,26 @@ class Node {
       if (!this.tex) { this.tex = e; tm.texs.acquire(e); }
     }
     if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) { tm.texs.release(this.tex); this.imgZ--; this.tex = null; return; }
+    if (this.tex.state === 'fail') {
+      // a própria não existe em zoom nenhum: usa a do ancestral mais próximo que já tem foto e troca quando um mais
+      // próximo ainda ganhar a dele (o primeiro a chegar costuma ser um bem maior, mais borrado e de outra cor: no mar
+      // aberto ficava um quadrado escuro em volta do jogador)
+      if (!this.mesh) return;
+      let best = null, bz = this.btex ? this.bz : -1;
+      for (let p = this.parent; p && p.z > bz; p = p.parent) { // um nó de zoom z só tem foto de zoom ≤ z
+        const own = p.tex && p.tex.state === 'ok', e = own ? p.tex : p.btex, z = own ? p.imgZ : p.bz;
+        if (e && e.tex && z > bz) { best = e; bz = z; }
+      }
+      if (best) {
+        this.tm.texs.acquire(best); this.tm.texs.release(this.btex); this.btex = best; this.bz = bz;
+        const u = this.mesh.material.uniforms, is = 2 ** (this.z - bz), ss = 1 / is;
+        u.uTex.value = best.tex; u.uHasTex.value = 1;
+        u.uUvX.value.set((this.wx - Math.floor(this.wx / is) * is) * ss, (this.y - Math.floor(this.y / is) * is) * ss, ss, ss);
+      }
+      // continua olhando até estar com a foto do zoom em que os ancestrais param de ter foto própria
+      this.texWait = !this.btex || this.bz < this.imgZ - 1;
+      return;
+    }
     if (this.tex.state !== 'ok' || !this.mesh) return;
     const it = this.imgTile(), ss = 1 / it.s, u = this.mesh.material.uniforms;
     this.photoStart = null;
@@ -957,7 +1011,8 @@ class Node {
     const ss = 1 / it.s;
     const has = !!(te && te.state === 'ok' && te.tex);
     if (own && this.btex) { tm.texs.release(this.btex); this.btex = null; }
-    this.texWait = !own && this.tex.state !== 'fail'; // montado sem a própria foto: continua pedindo (upgradeTex)
+    // montado sem a própria foto: continua pedindo (upgradeTex). Sem foto em zoom nenhum: espera a de um ancestral, ou uma melhor
+    this.texWait = !own && (this.tex.state !== 'fail' || !has || iz < this.imgZ - 1);
     const climate = this.z >= 10 ? climateAt(myToLat(this.maxY - this.size / 2), wrapLon(mxToLon(this.minX + this.size / 2))) : {};
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG,

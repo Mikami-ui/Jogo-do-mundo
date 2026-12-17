@@ -199,7 +199,8 @@
       <div class="row"><label>Clima</label><div class="ctl seg" id="set-weather" data-opts="live:Ao vivo,clear:Limpo,cloudy:Nublado,rain:Chuva,snow:Neve,storm:Tempestade,fog:Neblina"></div></div>
       <div class="row"><label>Qualidade gráfica</label><div class="ctl seg" id="set-quality" data-opts="auto:Automática,baixa:Baixa,media:Média,alta:Alta"></div></div>
       <div class="row"><label>Distância das casas, prédios e árvores</label><div class="ctl seg" id="set-dist" data-opts="0.5:50%,0.75:75%,1:Padrão,1.5:150%,2:200%"></div></div>
-      <div class="row"><label>Imagens de satélite</label><div class="ctl seg" id="set-img" data-opts="esri:Esri (detalhada),s2:Sentinel-2"></div></div>
+      <div class="row"><label>Imagens de satélite</label><div class="ctl"><div class="seg" id="set-img" data-opts="esri:Esri (detalhada),s2:Sentinel-2,misto:Esri + Sentinel-2" style="display:flex;flex-wrap:wrap"></div>
+        <p class="note"><b>Esri</b>: fotos detalhadas (até 30 cm) do mundo todo. <b>Sentinel-2</b>: mosaico de 2020 sem nuvens, cores uniformes, mas borrado de perto (10 m). <b>Esri + Sentinel-2</b>: a Esri e, onde ela não tem foto de perto (cidades da Groenlândia, Península Antártica, ilhas no meio do mar), o Sentinel-2 de 2025.</p></div></div>
       <div class="row"><label>Chão de perto</label><div class="ctl seg" id="set-chao" data-opts="cores:Cores lisas,foto:Foto de satélite"></div></div>
       <div class="row"><label>Detalhe do relevo</label><div class="ctl"><div class="seg" id="set-relevo" style="display:flex;flex-wrap:wrap"></div>
         <p class="note"><b>10 m</b>: o relevo detalhado de sempre, leve para qualquer celular. <b>5 m</b>: o dobro do detalhe perto de você (paredões, rochas, trilhas); baixa cerca de 4× mais dados de relevo e usa até 12 MB a mais de memória. Só muda onde há mapeamento a laser (Europa, EUA, Japão, Austrália…); no Brasil os dois ficam iguais. <span id="set-relevo-v"></span></p></div></div>
