@@ -190,6 +190,31 @@ void main(){
   #include <logdepthbuf_vertex>
 }`;
 
+// Água pela cor da foto: mar e lagoas rasas que o relevo marca 1–4 m acima de zero são azul-escuros na foto.
+// A sombra de prédio também é azul-escura (só o céu azul a ilumina) e virava lagoa no meio da cidade (Pentágono,
+// Crystal City). A sombra é quase preta ou com o azul estourado sobre o verde (ruído do JPEG no escuro) e, na média de
+// ~32 m em volta (mipmap da foto), se mistura com telhados e asfalto claros e deixa de ser azul; o mar e a lagoa
+// continuam azuis. Cores lineares (a foto é sRGB). Medido em fotos reais da Esri: tests/geo/auditoria/imagens/agua-foto.py
+export const AGUA_FOTO = { pxBR: 2.2, pxBG: 0.85, pxBGmax: 2.0, pxLum: [0.006, 0.22], areaM: 32, arBR: 1.6, arBG: 0.8, arBGmax: 2.0, arLum: [0.006, 0.22] };
+const LUM = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+// p = cor do pixel, a = cor média da área em volta (mesma regra do shader, para os testes)
+export function fotoAgua(p, a, W = AGUA_FOTO) {
+  const l = LUM(p), la = LUM(a);
+  return p[2] > p[0] * W.pxBR && p[2] > p[1] * W.pxBG && p[2] < p[1] * W.pxBGmax && l > W.pxLum[0] && l < W.pxLum[1]
+    && a[2] > a[0] * W.arBR && a[2] > a[1] * W.arBG && a[2] < a[1] * W.arBGmax && la > W.arLum[0] && la < W.arLum[1];
+}
+const SRGB_LIN = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+const gf = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v)); // número como float do GLSL
+const W_ = AGUA_FOTO;
+const FOTO_AGUA_GLSL = /* glsl */`
+bool fotoAguaPx(vec3 p, float l) {
+  return p.b > p.r * ${gf(W_.pxBR)} && p.b > p.g * ${gf(W_.pxBG)} && p.b < p.g * ${gf(W_.pxBGmax)} && l > ${gf(W_.pxLum[0])} && l < ${gf(W_.pxLum[1])};
+}
+bool fotoAguaArea(vec3 a) {
+  float la = dot(a, vec3(0.2126, 0.7152, 0.0722));
+  return a.b > a.r * ${gf(W_.arBR)} && a.b > a.g * ${gf(W_.arBG)} && a.b < a.g * ${gf(W_.arBGmax)} && la > ${gf(W_.arLum[0])} && la < ${gf(W_.arLum[1])};
+}`;
+
 const FRAG = /* glsl */`
 #include <common>
 #include <packing>
@@ -197,6 +222,7 @@ const FRAG = /* glsl */`
 ${ATMO_GLSL}
 uniform float uCloudLod; uniform sampler2D uParent; uniform vec2 uParentOffset; uniform float uParentMix;
 uniform sampler2D uTex; uniform sampler2D uDetail; uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uShadowTexel; uniform float uHasTex; uniform vec4 uUvX; uniform float uMaxDist;
+uniform float uTileSize; // lado do tile em metros
 uniform float uSnowLine; uniform float uAutumn; uniform float uWinter; uniform vec3 uMoon; uniform float uTime; uniform float uFade;
 uniform float uFlat; uniform vec2 uFlatD; uniform float uArid; uniform vec3 uBiome; // tundra, taiga, campo seco
 uniform sampler2D uLights; uniform vec4 uLightsBox; uniform float uLightsOn; uniform float uWet; uniform float uWindS; uniform float uFrozen; uniform vec3 uSeaCol; uniform vec3 uFreshCol;
@@ -219,6 +245,7 @@ float lightDots(vec2 p, float cs) {
   return mix(d, 1.0, smoothstep(0.35, 1.2, pix));
 } // força das luzes das cidades vistas do alto
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+${FOTO_AGUA_GLSL}
 const vec3 C_FOREST = vec3(0.204, 0.318, 0.165), C_GRASS = vec3(0.4, 0.565, 0.247), C_STRAW = vec3(0.6, 0.557, 0.384);
 const vec3 C_SAND = vec3(0.831, 0.776, 0.639), C_SOIL = vec3(0.604, 0.478, 0.361), C_ASPH = vec3(0.416, 0.424, 0.435);
 const vec3 C_CONC = vec3(0.659, 0.655, 0.635), C_WHITE = vec3(0.827, 0.808, 0.765), C_SNOW = vec3(0.929, 0.941, 0.953);
@@ -328,8 +355,10 @@ void main(){
   // (decide pela foto original, não pela cor lisa)
   // faixa de areia na beira-mar: clara e amarelada na foto → é chão, não água
   if (water && uHasTex > 0.5 && raw.r > raw.b * 1.12 && rlum > 0.16) water = false;
-  // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água
-  else if (!water && uHasTex > 0.5 && vH < 12.0 && raw.b > raw.r * 2.2 && raw.b > raw.g * 0.85 && rlum < 0.22) water = true;
+  // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água. Só se a área de ~32 m
+  // em volta também for azul-escura: sombra de prédio não é lagoa (AGUA_FOTO)
+  else if (!water && uHasTex > 0.5 && vH < 12.0 && fotoAguaPx(raw, rlum))
+    water = fotoAguaArea(mix(textureLod(uTex, tuv, clamp(log2(${gf(W_.areaM)} * uUvX.z * 256.0 / uTileSize), 0.0, 8.0)).rgb, coarse, blend));
   // onde o mapa de ruas diz o que é, ele manda: água turva da baía (verde-marrom na foto) continua sendo mar
   // (a cor da foto confundia com areia ou asfalto e, molhada de chuva, ficava preta) e a areia da praia é chão.
   // Cobertura contínua nos pixels mistos do mapa. Sem mapa conserva a
@@ -1648,6 +1677,18 @@ export class Terrain {
     const py = Math.min(255, Math.floor((n.y - it.y * it.s) * ss + ((n.maxY - my) / n.size) * ss));
     const o = (py * 256 + px) * 4, p = n.tex.pixels;
     return [p[o], p[o + 1], p[o + 2]];
+  }
+  // a foto diz que aqui é água (AGUA_FOTO: o pixel e a média de ~32 m em volta, como o shader)? null = foto não carregou
+  photoWaterAt(x, z) {
+    const c = this.colorAt(x, z); if (!c) return null;
+    const n = this._colNode, p = n.tex.pixels, it = n.imgTile();
+    const mpp = (n.size * it.s * this.frame.k) / 256, B = 2 ** Math.max(0, Math.min(8, Math.round(Math.log2(AGUA_FOTO.areaM / mpp))));
+    const ss = 256 / it.s, f = this.frame;
+    const px = Math.min(255, Math.floor((n.wx - it.x * it.s) * ss + ((f.localToMx(x) - n.minX) / n.size) * ss));
+    const py = Math.min(255, Math.floor((n.y - it.y * it.s) * ss + ((n.maxY - f.localToMy(z)) / n.size) * ss));
+    const x0 = px - (px % B), y0 = py - (py % B), a = [0, 0, 0];
+    for (let j = y0; j < y0 + B; j++) for (let i = x0; i < x0 + B; i++) { const o = (j * 256 + i) * 4; a[0] += SRGB_LIN[p[o]]; a[1] += SRGB_LIN[p[o + 1]]; a[2] += SRGB_LIN[p[o + 2]]; }
+    return fotoAgua([SRGB_LIN[c[0]], SRGB_LIN[c[1]], SRGB_LIN[c[2]]], a.map((v) => v / (B * B)));
   }
   update(camera, C, camAlt, maxDist) {
     const f = ++this.frameNo;

@@ -22,6 +22,38 @@ const OV_CATALOG = 'https://stac.overturemaps.org/catalog.json';
 const OV_KEYS = ['height', 'num_floors', 'min_height', 'is_underground', 'has_parts', 'roof_color', 'facade_color', 'class', '@geometry_source'];
 const hex2lin = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return null; const n = parseInt(m[1], 16); return [s2l((n >> 16) / 255), s2l(((n >> 8) & 255) / 255), s2l((n & 255) / 255)]; };
 const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+// Overture: prédio com partes (has_parts) é desenhado só pelas partes. No Pentágono as únicas partes no mapa são as
+// cumeeiras (23–25 m): o corpo do prédio sumia e sobravam lajes finas voando, com árvores da foto no lugar dos telhados.
+// Para cada contorno com partes: se nenhuma parte dentro dele chega ao chão, devolve a base da parte mais baixa (o contorno
+// entra do chão até ali). Contorno sem parte dentro (nesta célula) ou com parte no chão: fica como antes (só as partes).
+export function partFloors(B, P) {
+  const res = new Map(); if (!B || !P) return res;
+  const pts = [];
+  for (const ft of P.features) {
+    if (ft.props.is_underground) continue;
+    for (const poly of toPolygons(ft.geom)) {
+      let x = 0, z = 0; for (const q of poly.outer) { x += q[0]; z += q[1]; }
+      pts.push(x / poly.outer.length / P.extent, z / poly.outer.length / P.extent, +ft.props.min_height || 0);
+    }
+  }
+  if (!pts.length) return res;
+  for (const ft of B.features) {
+    if (!ft.props.has_parts || ft.props.is_underground) continue;
+    let low = Infinity;
+    for (const poly of toPolygons(ft.geom)) {
+      const R = poly.outer.map((q) => [q[0] / B.extent, q[1] / B.extent]), H = poly.holes.map((h) => h.map((q) => [q[0] / B.extent, q[1] / B.extent]));
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const q of R) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < z0) z0 = q[1]; if (q[1] > z1) z1 = q[1]; }
+      for (let i = 0; i < pts.length; i += 3) {
+        const x = pts[i], z = pts[i + 1];
+        if (x < x0 || x > x1 || z < z0 || z > z1 || !inRing(R, x, z) || H.some((h) => inRing(h, x, z))) continue;
+        if (pts[i + 2] < low) low = pts[i + 2];
+      }
+    }
+    if (low !== Infinity && low > 1) res.set(ft, low);
+  }
+  return res;
+}
 const TILEJSON = 'https://tiles.openfreemap.org/planet';
 // Etapa 2 — cores estilizadas, poucas e fixas (as mais comuns em fachadas e telhados):
 // casas em 5 cores suaves; telhado de cerâmica (terracota) ou cinza; prédios cinza, os altos em parte de vidro.
@@ -317,14 +349,18 @@ export class World {
     // Os vetores podem incluir a fachada de um edifício cujo centro
     // pertence ao vizinho. Só o bloco dono constrói a malha e o colisor.
     const border = { recs: [] };
+    const floors = c.layers.ov ? partFloors(c.layers.ov.building, c.layers.ov.building_part) : null;
     const addB = (L, ov) => {
       if (!L) return;
       const s = sizeL / L.extent;
       for (const ft of L.features) {
         const pr = ft.props;
-        if (pr.hide_3d || pr.is_underground || (ov && pr.has_parts && L.name === 'building')) continue;
-        const h = ov ? +pr.height || (pr.num_floors > 0 ? pr.num_floors * 3.1 + 1 : 0) : +pr.render_height || 0;
+        // contorno com partes: só o corpo abaixo das partes, quando nenhuma delas chega ao chão (partFloors)
+        const low = ov && pr.has_parts && L.name === 'building' ? floors.get(ft) || 0 : 0;
+        if (pr.hide_3d || pr.is_underground || (ov && pr.has_parts && L.name === 'building' && !low)) continue;
+        let h = ov ? +pr.height || (pr.num_floors > 0 ? pr.num_floors * 3.1 + 1 : 0) : +pr.render_height || 0;
         const minH = ov ? +pr.min_height || 0 : +pr.render_min_height || 0;
+        if (low) { h = Math.min(h || low, low); if (minH >= h) continue; }
         for (const poly of toPolygons(ft.geom)) {
           const rings = [poly.outer, ...poly.holes].map((r) => r.map((p) => [p[0] * s, p[1] * s]));
           const outer = rings[0];
@@ -1248,7 +1284,8 @@ export class World {
     }
     if (this.roadDist(c, lx, lz) < SW + 0.8 + gap) return false;
     const a = c.recGrid && c.recGrid.get(Math.floor(lx / 32) * 4096 + Math.floor(lz / 32));
-    if (a) for (const r of a) { const R = r.rings[0]; if (inRing(R, lx, lz) || inRing(R, lx + 1.2, lz) || inRing(R, lx - 1.2, lz) || inRing(R, lx, lz + 1.2) || inRing(R, lx, lz - 1.2)) return false; }
+    // dentro do prédio (ou a 1,2 m da parede) não; no pátio interno (furo do contorno: Pentágono, quadras com miolo) pode
+    if (a) for (const r of a) { const R = r.rings[0], solid = (x, z) => inRing(R, x, z) && !r.rings.some((h, i) => i > 0 && inRing(h, x, z)); if (solid(lx, lz) || solid(lx + 1.2, lz) || solid(lx - 1.2, lz) || solid(lx, lz + 1.2) || solid(lx, lz - 1.2)) return false; }
     return true;
   }
   // distância até a borda da rua mais próxima (negativa = em cima da pista); Infinity se não há rua por perto

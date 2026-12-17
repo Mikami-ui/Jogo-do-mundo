@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene } from 'three';
-import { Terrain, IMAGERY, ESRI_BLANK, isBlankTile, loadPhoto } from '../../src/terrain.js';
+import { Terrain, IMAGERY, ESRI_BLANK, isBlankTile, loadPhoto, fotoAgua, AGUA_FOTO } from '../../src/terrain.js';
 import { Frame } from '../../src/geo.js';
 
 // o quadro de verdade, como a Esri manda (Nuuk, Antártida, mar aberto: igual em todos os zooms)
@@ -134,4 +134,25 @@ test('sem foto própria: troca a emprestada pela de um ancestral mais próximo a
   assert.deepEqual(u.uUvX.value.toArray().map((v) => +v.toFixed(4)), [9 / 16, 3 / 16, 1 / 16, 1 / 16]);
   assert.equal(avo.tex.refs, 1, 'devolveu a do avô'); assert.equal(pai.tex.refs, 2);
   assert.equal(filho.texWait, false);
+});
+
+// Água pela cor da foto (AGUA_FOTO): a sombra azul-escura dos prédios virava lagoa (Pentágono, Crystal City). Amostras de
+// pixels reais da Esri que a regra antiga transformava em água, com a cor média de ~32 m em volta (agua-foto.py).
+const AF = JSON.parse(readFileSync(new URL('./auditoria/imagens/agua-foto.json', import.meta.url)));
+test('água pela foto: sombra de prédio não vira lagoa; mar e baía azuis continuam água', () => {
+  const taxa = (L) => L.amostras.filter(([p, a]) => fotoAgua(p, a)).length / L.amostras.length;
+  let somb = 0, ns = 0;
+  for (const [nome, L] of Object.entries(AF.lugares)) {
+    if (!L.amostras.length) continue;
+    const t = taxa(L);
+    if (L.tipo === 'sombra') { assert.ok(t <= 0.2, `${nome}: ${t}`); somb += t; ns++; } else assert.ok(t >= 0.9, `${nome}: ${t}`);
+  }
+  assert.ok(ns >= 6 && somb / ns <= 0.05, `sombra média ${somb / ns}`);
+  // os lugares do relato: quase nada sobra
+  for (const n of ['pentagon-city', 'pentagono', 'crystal-city']) assert.ok(taxa(AF.lugares[n]) <= 0.03, n);
+  // a regra antiga (só o pixel) pegava as sombras: o teste mede a diferença de verdade
+  const antiga = ([r, g, b]) => b > r * 2.2 && b > g * 0.85 && 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.22;
+  for (const L of Object.values(AF.lugares)) assert.ok(L.amostras.every(([p]) => antiga(p)));
+  assert.ok(AF.lugares['crystal-city'].antiga_pct > 20 && AF.lugares['crystal-city'].nova_pct < 1);
+  assert.equal(AF.area_m, AGUA_FOTO.areaM);
 });

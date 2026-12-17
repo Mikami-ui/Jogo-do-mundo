@@ -200,3 +200,60 @@ Pedido: manter as duas opções de antes, corrigir o defeito e acrescentar uma t
   - Cruzeiro do Sul continua usando o zoom 17.
   - A escolha fica salva depois de recarregar.
 - **Testes:** `tests/geo/imagens.test.mjs`, com 9 testes que usam o quadro real da Esri (`imagens/esri-sem-dados.jpg`).
+
+## Pentágono e Parobé (17/12/2026, ramo de desenvolvimento e prévia `/teste-imagens/`)
+
+O pedido veio com quatro capturas do jogo: o Pentágono e Pentagon City (Washington), e Parobé (RS).
+
+![Antes e depois no Pentágono](imagens/figs/pentagono-antes-depois.jpg)
+
+### Água falsa nas sombras
+
+- **Causa:** uma regra antiga do chão dizia que pixel azul-escuro na foto, abaixo de 12 m de altitude, é água. Ela foi feita para o mar e as lagoas que o relevo marca 1–4 m acima de zero.
+  - A sombra dos prédios também é azul-escura, porque só o céu azul ilumina a sombra.
+  - Em Washington, que fica a 5–15 m de altitude, isso virava lagoa no meio da cidade.
+- **Medida** (`imagens/agua-foto.py`, fotos reais da Esri no zoom 18):
+  - Áreas pegas pela regra antiga: 28% de Crystal City, 16% de Pentagon City e 9% do Pentágono.
+  - Essas sombras são quase pretas (luminância linear mediana 0,0005), com o azul estourado sobre o verde pelo ruído do JPEG.
+  - O mar e as baías são mais claros (0,02–0,08) e azul-esverdeados.
+- **Correção** (`AGUA_FOTO` e `fotoAgua` em `src/terrain.js`; os mesmos números no shader e no teste): o pixel azul-escuro só vira água se:
+  - não for quase preto;
+  - o azul não estourar o verde;
+  - a média de ~32 m em volta (o mipmap da foto) também for azul-escura.
+
+  A sombra se mistura com os telhados e o asfalto claros na média e deixa de ser azul.
+- **Resultado:**
+
+  | Lugar | Regra antiga | Regra nova |
+  |---|---:|---:|
+  | Crystal City | 28,3% | 0,2% |
+  | Pentagon City | 16,3% | 0,1% |
+  | Pentágono | 9,0% | 0,1% |
+  | Centro de Miami | 2,4% | 0,4% |
+  | Mar de Copacabana | 91,8% | 91,7% |
+  | Baía de Biscayne | 62,5% | 58,6% |
+  | Mar aberto (Recife) | 100% | 100% |
+  | Baía de Sepetiba | 100% | 100% |
+
+- **Jogador:** o teste de "nadar ou não" antes de o mapa de água chegar usava a mesma regra antiga. Agora usa a nova (`photoWaterAt`). No jogo dá 0,1% de "água" em Crystal City e Pentagon City e 100% no mar de Copacabana e em Sepetiba.
+
+### Pentágono só com lajes finas
+
+- **Causa:** no Overture, o Pentágono é um contorno marcado "tem partes" (`has_parts`), e o jogo desenha só as partes. As únicas partes no mapa são as cumeeiras do telhado, de 23 a 25 m. O corpo do prédio sumia, e sobravam lajes de 2 m voando, com as árvores da foto no lugar dos telhados.
+- **Correção** (`partFloors` em `src/world.js`): se nenhuma parte dentro do contorno chega ao chão, o contorno entra do chão até a base da parte mais baixa. No Pentágono isso vai de 0 a 23 m, com os 42 pátios internos.
+  - Prédio com parte no chão fica como antes, como a lanchonete do pátio.
+  - Contorno sem parte dentro da célula também fica como antes.
+- **Árvores:** dentro do prédio continuam proibidas. No pátio interno (furo do contorno) agora podem nascer, e o jardim central do Pentágono mantém as árvores.
+- **Teste:** `tests/geo/predios.test.mjs`, com o recorte real do Overture (`imagens/pentagono-overture.json`, release 2026-12-16) e casos sintéticos.
+
+### O que não mudou
+
+- **Pilar marrom debaixo do jogador (Pentagon City, 178 m):** não se reproduziu. Procurei pico isolado no chão com:
+  - grade de 2–3 m em seis pontos;
+  - um voo pela rota Pentágono → Pentagon City → Crystal City;
+  - relevo de 5 m e de 10 m.
+
+  Não houve nenhum pico (máximo de 20 m), nem pico de mapa (`mountain_peak`) por perto.
+- **Parobé, foto borrada:** é o limite da fonte. A Esri tem ali a foto Vivid de 2025 (0,31 m), mas o serviço só vai até o zoom 18, com cerca de 0,5 m por pixel; no 19 devolve o quadro "sem dados". A 20–60 m do chão, a foto aparece ampliada 15 vezes ou mais na tela e fica borrada. O jogo já usa o zoom 18 ali, em todos os pedaços em volta.
+- **Parobé, casas sem 3D:** o galpão em L ao lado da RS-239 não está no OpenStreetMap nem nas detecções do Microsoft e do Google no Overture. Perto dele só há barracos de 11–18 m² detectados por satélite. Sem contorno não há como levantar o prédio. Mapear o galpão no OpenStreetMap o traria para o jogo quando o OpenFreeMap e o Overture forem atualizados.
+- **Testes:** 128 de 128, incluindo os novos de água pela foto e de prédios com partes.
