@@ -1,7 +1,22 @@
 // Nuvens locais (aglomerados de "puffs" em billboard) e precipitação (chuva/neve) ao redor da câmera.
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
-import { hash2, mulberry } from './geo.js';
+import { hash2, mulberry, MERC_MAX } from './geo.js';
+
+// Mesma luz incidente para a camada contínua e os tufos. A densidade
+// altera a transmissão, sem pintar uma das camadas com outra cor.
+const CLOUD_LIGHT = /* glsl */`
+vec3 cloudLight(float altitude, float direct, float thick, float top, vec3 trans, vec3 air) {
+  float storm = clamp(uDark,0.,1.6);
+  float sunHeight = smoothstep(-.035,.16,uSunDir.y);
+  vec3 sun = sunTransmit(altitude,uSunDir.y)*SUNK;
+  float shade = mix(1.07,.76,thick) * mix(1.,1.24,top);
+  float attenuation = 1.-storm*mix(.39,.17,top);
+  vec3 diffuse = uAmbient + uMoon*mix(.58,.78,top);
+  vec3 col = (diffuse*shade + sun*direct*mix(.23,1.,sunHeight))*attenuation;
+  return col*trans + air + uMoon*.7*(1.-trans);
+}
+`;
 
 const CLOUD_VERT = /* glsl */`
 #include <common>
@@ -33,15 +48,16 @@ void main(){
   vView = rel / L;
   vec3 T; vAer = aerial(uCamAlt, wp.y, L, dot(vView, uSunDir), uSunDir.y, T); vT = T;
   vA = smoothstep(s*0.15, s*0.9, -mv.z) * (1.0 - smoothstep(24000.0, 32000.0, d));
-  vLow = offset.y;
+  vLow = cl.x + 260.;
 }`;
 const CLOUD_FRAG = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
-uniform float uDark; uniform float uOpacity; uniform vec3 uMoon;
+uniform float uTime; uniform float uDark; uniform float uOpacity; uniform vec3 uMoon;
 varying vec2 vC; varying vec3 vAer; varying vec3 vT; varying float vA; varying float vSeed; varying vec3 vView; varying float vLow;
 varying float vWY; varying float vBase; varying float vTop; varying vec3 vR; varying vec3 vU; varying vec3 vF;
+${CLOUD_LIGHT}
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -49,28 +65,41 @@ void main(){
   #include <logdepthbuf_fragment>
   // Nuvens — cúmulo: cada nuvem é uma cúpula de tufos com uma base reta só (como as de verdade); em cima as bordas
   // são em couve-flor e bem definidas, embaixo mais macias
+  // Amostrar a face visível do volume, inclusive olhando na vertical.
+  float r2 = dot(vC,vC);
+  if (vA < .001 || r2 > 1.62) discard;
+  float phase = vSeed*6.283 + uTime*.035;
   vec2 q = vC + vSeed*13.0;
-  float up = smoothstep(-0.2, 0.6, vC.y);
-  float n = vn(q*1.6)*0.5 + vn(q*3.7)*0.3 + vn(q*8.1)*0.2;
-  float n2 = vn(q*6.3 + 7.0);
-  float r = length(vC);
-  float edge = r + (n - 0.5)*0.55 + (n2 - 0.5)*0.35*up;
-  float a = smoothstep(1.0, 0.55 - 0.25*(1.0 - up), edge);
-  a *= smoothstep(vBase - 4.0, vBase + 18.0, vWY); // base reta
-  a *= 1.0 - smoothstep(1.02, 1.28, max(abs(vC.x), abs(vC.y))); // some antes da borda do quadrado (sem corte reto)
-  if (a < 0.01) discard;
-  // luz: o lado virado para o sol mais claro, a base cinza (a própria nuvem faz sombra), brilho na borda contra o sol
-  vec2 cc = clamp(vC, -1.0, 1.0);
-  vec3 nv = vec3(cc*0.85, sqrt(max(1.0 - dot(cc, cc)*0.72, 0.05)));
-  vec3 nw = normalize(vR*nv.x + vU*nv.y - vF*nv.z);
-  float ndl = dot(nw, uSunDir);
-  float h01 = clamp((vWY - vBase) / max(vTop - vBase, 1.0), 0.0, 1.0);
-  float occl = mix(0.52, 1.0, smoothstep(0.0, 0.65, h01));
-  vec3 ts = sunTransmit(vLow, uSunDir.y);
-  float fwd = pow(max(dot(vView, uSunDir), 0.0), 6.0) * (1.0 - smoothstep(0.35, 0.8, 1.0 - r));
-  float shade = (0.42 + 0.58*smoothstep(-0.6, 0.9, ndl)) * occl * (1.0 - uDark*0.55);
-  vec3 col = ts*SUNK*(shade*0.95 + fwd*0.7) + uAmbient*(0.8 + 0.6*h01) + vec3(0.003,0.004,0.008) + uMoon*(0.5 + h01*0.4);
-  col = col*vT + vAer + uMoon*0.7*(vec3(1.0) - vT);
+  vec2 drift = vec2(sin(phase),cos(phase))*.13;
+  float lobe = vn(q*2.25+drift);
+  float grain = vn(q*5.8 + lobe*.75 - drift);
+  float fine = vn(q*13.2 + grain*.6 + drift);
+  float noise = lobe*.51 + grain*.32 + fine*.17;
+  float edge = sqrt(r2) + (noise-.5)*.78;
+  float depth = sqrt(max(0.,1.-edge*edge));
+  float height = max(1.,vTop-vBase);
+  float y = vWY - vF.y * depth * height * .34;
+  float h01 = clamp((y-vBase)/height,0.,1.);
+  float under = smoothstep(-.12,.68,vView.y);
+  float a = 1.-smoothstep(.49-.16*under,1.,edge);
+  a *= smoothstep(-.09,.10,(y-vBase)/height + under*.125 + (grain-.5)*.075);
+  a *= 1.-smoothstep(1.04,1.27,max(abs(vC.x),abs(vC.y)));
+  if(a<.01) discard;
+  vec3 normal = normalize(vR*(vC.x+.32*(grain-.5)) + vU*(vC.y+.34*(lobe-.5))
+                     - vF*(.35+depth) + vec3(0.,h01-.28,0.));
+  float sunlit = smoothstep(-.45,.86,dot(normal,uSunDir));
+  float thickness = clamp(.78*depth + .45*(noise-.25),0.,1.);
+  float occl = mix(.31,1.,smoothstep(.02,.84,h01));
+  float direct = mix(.23,.91,sunlit)*occl;
+  // A base recebe luz difusa e deixa passar luz nas franjas mais finas.
+  direct = mix(direct,.12+.16*(1.-thickness)+.05*grain,under);
+  // Sombras internas entre tufos, mais visíveis sobre o topo iluminado.
+  float cavity = smoothstep(.12,.78,noise*.62+h01*.38);
+  direct *= mix(1.,.30+.67*cavity,smoothstep(.0,.75,-vView.y));
+  float rim = pow(max(dot(vView,uSunDir),0.),8.) * smoothstep(.38,.96,edge);
+  float top = smoothstep(.08,.94,h01);
+  float incident = direct*(.59+noise*.66)+rim*.76;
+  vec3 col = cloudLight(vLow,incident,thickness,top,vT,vAer);
   gl_FragColor = vec4(col, a * vA * uOpacity);
 }`;
 export class Clouds {
@@ -94,7 +123,23 @@ export class Clouds {
     scene.add(this.mesh);
     this.cover = -1; this.base = 2000; this.cellKey = ''; this.puffs = []; this.sortT = 0;
     this.CM = 4200; // tamanho da célula em metros Mercator
+    this.cirrusX=this.cirrusZ=0;
     this.dMx = 0; this.dMy = 0; // quanto o vento já levou as nuvens (Mercator)
+  }
+  // Os dois desenhos contínuos usam metros locais. Os aglomerados
+  // trabalham em Mercator e só precisam de ajuste na volta de longitude.
+  resetOrigin() {
+    this.cellKey='';
+    this.dMx=this.dMy=this.cirrusX=this.cirrusZ=0;
+    this.G.uCloudOff.value.set(0,0);
+  }
+  shift(dx,dz,alt,oldMx) {
+    if(alt>=22000) {this.resetOrigin();return;}
+    const low=this.G.uCloudOff.value;
+    low.x-=dx;low.y-=dz;
+    this.cirrusX-=dx;this.cirrusZ-=dz;
+    const cycle=2*MERC_MAX;
+    this.dMx+=Math.round((this.frame.omx-oldMx)/cycle)*cycle;
   }
   set(cover, base, dark) {
     if (Math.abs(cover - this.cover) > 0.02 || Math.abs(base - this.base) > 50) { this.cover = cover; this.base = base; this.cellKey = ''; }
@@ -132,9 +177,17 @@ export class Clouds {
     this.sortT = 0;
   }
   // wind: vento no chão (m/s, x leste, z sul); lá em cima as nuvens andam ~1,8× mais rápido
-  update(dt, C, wind) {
+  update(dt, C, wind, low=null, high=null) {
     const f = this.frame;
-    if (wind) { this.dMx += (wind.x * 1.8 * dt) / f.k; this.dMy -= (wind.z * 1.8 * dt) / f.k; this.G.uCloudOff.value.set(this.dMx * f.k, -this.dMy * f.k); }
+    if (wind) {
+      const dx=(low?.x ?? wind.x*1.8)*dt,dz=(low?.z ?? wind.z*1.8)*dt;
+      this.dMx+=dx/f.k;this.dMy-=dz/f.k;
+      this.G.uCloudOff.value.x+=dx;
+      this.G.uCloudOff.value.y+=dz;
+      this.cirrusX+=(high?.x ?? wind.x*3.96)*dt;
+      this.cirrusZ+=(high?.z ?? wind.z*3.96)*dt;
+    }
+    this.G.uCirrusOff?.value.set(this.cirrusX-C.x,this.cirrusZ-C.z);
     this.rebuild(f.localToMx(C.x) - this.dMx, f.localToMy(C.z) - this.dMy);
     const ax = f.mercToLocalX(this.anchorMx + this.dMx) - C.x, az = f.mercToLocalZ(this.anchorMy + this.dMy) - C.z;
     this.mat.uniforms.uAnchor.value.set(ax, 0, az);
@@ -181,30 +234,25 @@ const DECK_FRAG = /* glsl */`
 ${ATMO_GLSL}
 uniform float uCov; uniform float uDark; uniform float uDeckY; uniform float uR; uniform float uA; uniform vec3 uMoon;
 varying vec2 vW; varying vec3 vAer; varying vec3 vT; varying float vD; varying vec3 vView;
+${CLOUD_LIGHT}
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
 void main(){
   #include <logdepthbuf_fragment>
   vec2 q = vW / 2600.0;
-  float n = vn(q)*0.5 + vn(q*2.3 + 3.1)*0.28 + vn(q*5.7 + 7.7)*0.14 + vn(q*13.0)*0.08;
+  float cell = vn(q);
+  float ridge = vn(q*2.3 + 3.1 + cell);
+  float n = cell*.42 + ridge*.29 + vn(q*6.1 + ridge)*.19 + vn(q*17.0 + cell)*.10;
   // cobertura: com 100% fecha tudo; abaixo disso abre buracos onde o ruído é baixo
   float dens = smoothstep(1.0 - uCov - 0.12, 1.0 - uCov + 0.22, n);
   float a = dens * uA * (1.0 - smoothstep(uR*0.72, uR*0.98, vD));
   if (a < 0.01) discard;
-  bool above = uCamAlt > uDeckY;
-  vec3 ts = sunTransmit(uDeckY, uSunDir.y);
-  float sunUp = smoothstep(-0.08, 0.25, uSunDir.y);
-  vec3 col;
-  if (above) {
-    // topo: branco ao sol, relevo suave pelo ruído
-    col = ts*SUNK*(0.55 + 0.35*n)*sunUp + uAmbient*1.1 + uMoon*0.8;
-  } else {
-    // base: cinza, manchas mais escuras onde a nuvem é mais grossa; tempestade quase chumbo
-    float thick = 0.6 + 0.4*n;
-    col = (ts*SUNK*0.14*sunUp + uAmbient*0.95) * (1.15 - 0.5*thick) * (1.0 - 0.55*clamp(uDark - 0.5, 0.0, 1.0)) + uMoon*0.4;
-  }
-  col = col*vT + vAer;
+  float top = smoothstep(-125.,125.,uCamAlt-uDeckY);
+  float thick = .24+.76*smoothstep(.16,.82,n);
+  float baseLight = .12+.16*(1.-thick)+.05*ridge;
+  float incident = mix(baseLight,.18+.75*smoothstep(.25,.74,n),top);
+  vec3 col = cloudLight(uDeckY,incident,thick,top,vT,vAer);
   gl_FragColor = vec4(col, a);
 }`;
 export class CloudDeck {
@@ -232,7 +280,7 @@ export class CloudDeck {
     const alt = this.G.uCamAlt.value;
     // dentro da camada (perto do teto) ela some um pouco, para não virar um plano cortando a tela
     const inside = 1 - THREE.MathUtils.smoothstep(Math.abs(alt - U.uDeckY.value), 25, 160) ;
-    U.uA.value *= 1 - inside * 0.85;
+    U.uA.value *= (1 - inside * 0.85) * (1 - THREE.MathUtils.smoothstep(alt, 13000, 16000));
     this.mesh.visible = U.uA.value > 0.01 && alt < 16000;
   }
 }

@@ -1,15 +1,20 @@
-// Terreno em quadtree: elevação real (Terrain Tiles / Terrarium) + imagens de satélite,
+// Terreno em quadtree: elevação real (Mapterhorn: Copernicus GLO-30 e fontes nacionais — mapterhorn.js; reserva: Terrain Tiles / Terrarium)
+// + imagens de satélite,
 // projetado numa esfera em torno da câmera (curvatura real da Terra até a órbita).
-import { summitSample, peakControl, withPeaks } from './relief.js';
+import { summitSample, peakControl, withPeaks, fineResidual, fineAt, fineWeight, fineBlend, fineSide } from './relief.js';
 import { climateAt } from './climate.js';
 import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { RE, MERC_LAT, iceHeight, tileSize, tileMinX, tileMaxY, MERC_MAX, clamp, mulberry, DEG, lonToMx, latToMy, myToLat, mxToLon, wrapLon } from './geo.js';
 import { decodePNG, canDecodePNG } from './png.js';
 import { fetchBytes, netFail as fail } from './net.js';
+import { mtLoad, mtWaterPatch, mtFixWater, mtFine } from './mapterhorn.js';
 
 const N = 32;                 // segmentos por tile
 const ELEV_MAX_Z = 13;
+// Detalhe fino (lidar, ver relief.js): o tile z13 de 512 px do Mapterhorn sobre a base z13 de 256 px. Só onde ele existe,
+// só nas malhas de perto (z16+) e no máximo FINE_KEEP tiles guardados (512 KB cada no modo 10 m, 2 MB no de 5 m)
+const FINE_MESH_Z = 16, FINE_KEEP = 8;
 const TREE_Z = 16;
 export const IMAGERY = {
   esri: { name: 'Esri World Imagery', maxZ: 19, placeholder: 3600, url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, credit: 'Imagens © Esri, Maxar, Earthstar Geographics' },
@@ -120,8 +125,21 @@ void main(){
   float h = position.y;
   float th = dp/ATM_R;
   vec2 dir = dp > 1e-3 ? p/dp : vec2(0.0, 1.0);
+  // Perto da câmera, um pequeno erro absoluto de sin(th) na GPU é
+  // multiplicado pelo raio da Terra. Usar as séries de sinc e 1-cos
+  // na projeção esférica local, preservando altitude e curvatura.
   float s = sin(th), c = cos(th), hs = sin(th*0.5);
   vec3 wp = vec3(dir.x*(ATM_R+h)*s, h*c - ATM_R*2.0*hs*hs, dir.y*(ATM_R+h)*s);
+  if (dp < 20000.0) {
+    float t2 = th*th;
+    float sinc = 1.0 - t2/6.0;
+    float drop = t2*(0.5 - t2/24.0);
+    float fade = smoothstep(10000.0, 20000.0, dp);
+    s = mix(th*sinc, s, fade);
+    c = mix(1.0 - drop, c, fade);
+    vec2 xz = p*((1.0 + h/ATM_R)*sinc);
+    wp = mix(vec3(xz.x, h - (ATM_R+h)*drop, xz.y), wp, fade);
+  }
   vec3 ax = vec3(dir.y, 0.0, -dir.x);
   vec3 n = normal;
   vN = n*c + cross(ax, n)*s + ax*dot(ax, n)*(1.0-c);
@@ -439,6 +457,16 @@ const DEPRESSOES = [ // [lat0, lat1, lon0, lon1, piso]: abaixo do piso é falha 
   [44.78, 45.12, 11.95, 12.42, -6],    // delta do Pó, Itália (Polesine: Porto Tolle, Adria, -4 m)
   [55.7, 55.82, 11.35, 11.6, -8],      // Lammefjord, Dinamarca (fiorde drenado, -7 m)
   [52.35, 52.65, -0.35, 0.35, -4],     // Fens, Inglaterra (Holme Fen -2,75 m)
+  // minas a céu aberto com o fundo abaixo do nível do mar (medido no Mapterhorn): viravam um lago falso no fundo da cava
+  [50.845, 50.935, 6.36, 6.6, -330],   // Hambach e Inden, Alemanha (-321 m)
+  [51.035, 51.1, 6.42, 6.56, -115],    // Garzweiler, Alemanha (-104 m)
+  [51.23, 51.255, 19.22, 19.285, -85], // Bełchatów, Polônia (-74 m)
+  [41.83, 41.855, 123.845, 123.925, -340], // Fushun (cava oeste), China (-328 m)
+  [11.5, 11.58, 79.44, 79.545, -105],  // Neyveli, Índia (-94 m)
+  [62.52, 62.535, 113.98, 114.0, -125], // Mir, Rússia (-112 m)
+  [-24.0, -23.985, 31.12, 31.137, -270], // Palabora, África do Sul (-257 m)
+  [-8.973, -8.958, 116.862, 116.879, -130], // Batu Hijau, Indonésia (-121 m)
+  [67.068, 67.088, 20.938, 20.957, -135], // Aitik, Suécia (-125 m)
 ].map(([a0, a1, o0, o1, f]) => ({ x0: lonToMx(o0), x1: lonToMx(o1), y0: latToMy(a0), y1: latToMy(a1), f }));
 // Bacia do Cáspio: o mar fica a -28 m e as cidades da beira (Baku, Atyrau, Astracã, Makhachkala) também abaixo de zero —
 // viravam mar falso, com prédios dentro d'água. Ali o relevo sobe 28,6 m (o mar vai para ~0 e continua água; a terra
@@ -470,6 +498,8 @@ function basinOffset(z, x, y, d) {
 }
 const wrapMx = (mx) => ((mx + MERC_MAX) % (2 * MERC_MAX) + 2 * MERC_MAX) % (2 * MERC_MAX) - MERC_MAX;
 const deprAt = (mx, my) => { mx = wrapMx(mx); for (const d of DEPRESSOES) if (mx >= d.x0 && mx <= d.x1 && my >= d.y0 && my <= d.y1) return d; return null; };
+// piso da caixa de DEPRESSOES num ponto (null fora delas)
+export const pisoDepressao = (lat, lon) => deprAt(lonToMx(lon), latToMy(lat))?.f ?? null;
 const deprTile = (mx0, my1, ts) => { mx0 = wrapMx(mx0); for (const d of DEPRESSOES) if (mx0 <= d.x1 && mx0 + ts >= d.x0 && my1 - ts <= d.y1 && my1 >= d.y0) return true; return false; };
 function fixDem(z, x, y, d) {
   basinOffset(z, x, y, d);
@@ -498,6 +528,18 @@ function fixDem(z, x, y, d) {
       const hc = f.h - f.slope * Math.max(0, dist - f.flat), k = j * 256 + i;
       if (hc > d[k]) d[k] = hc;
     }
+  }
+}
+
+// zera W (peso do detalhe fino, 256×256) em volta das correções de DEM_CUTS e DEM_FIXES do tile: lá vale a correção
+function cutsMask(z, x, y, W) {
+  const ts = tileSize(z), mx0 = -MERC_MAX + x * ts, my0 = MERC_MAX - y * ts, px = ts / 256;
+  for (const f of [...DEM_CUTS, ...DEM_FIXES]) {
+    const rm = (f.r ?? f.half + f.blend) / f.c + px;
+    if (f.mx + rm < mx0 || f.mx - rm > mx0 + ts || f.my - rm > my0 || f.my + rm < my0 - ts) continue;
+    const i0 = Math.max(0, Math.floor((f.mx - rm - mx0) / px)), i1 = Math.min(255, Math.ceil((f.mx + rm - mx0) / px));
+    const j0 = Math.max(0, Math.floor((my0 - f.my - rm) / px)), j1 = Math.min(255, Math.ceil((my0 - f.my + rm) / px));
+    for (let j = j0; j <= j1; j++) W.fill(0, j * 256 + i0, j * 256 + i1 + 1);
   }
 }
 
@@ -567,7 +609,13 @@ function runFilt(src, dst, op, R, dx, i0, i1, j0, j1) {
 // lagos e rios (água doce): os triângulos da superfície da água desenhada pelo mundo (world.js), em metros Mercator
 // com a altura de cada vértice. Marca 8 em m e, em OW, a altura que o fundo não pode passar (0,5 m abaixo da água)
 function waterMask(W, mx0, my0, px, m) {
-  const t = W.tris, ox = W.bx - mx0, oy = my0 - W.by; // tris: Float32 relativo ao canto do tile (bx, by)
+  waterTris(W.tris, W, mx0, my0, px, m, 8);
+  if (W.carve) waterTris(W.carve, W, mx0, my0, px, m, 9);
+}
+// code 8 = lago ou rio do mapa (o chão é pintado de água); 9 = leito de rio em linha: o chão só desce (a água é a faixa
+// desenhada pelo mundo; pintar a faixa rebaixada inteira deixava o rio duas a três vezes mais largo)
+function waterTris(t, W, mx0, my0, px, m, code) {
+  const ox = W.bx - mx0, oy = my0 - W.by; // tris: Float32 relativo ao canto do tile (bx, by)
   for (let q = 0; q < t.length; q += 9) {
     const ax = (ox + t[q]) / px - 0.5, ay = (oy - t[q + 1]) / px - 0.5, bx = (ox + t[q + 3]) / px - 0.5, by = (oy - t[q + 4]) / px - 0.5, cx = (ox + t[q + 6]) / px - 0.5, cy = (oy - t[q + 7]) / px - 0.5;
     const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), i1 = Math.min(255, Math.floor(Math.max(ax, bx, cx)));
@@ -579,7 +627,9 @@ function waterMask(W, mx0, my0, px, m) {
       const wb = ((i - ax) * (cy - ay) - (cx - ax) * (j - ay)) / det, wc = ((bx - ax) * (j - ay) - (i - ax) * (by - ay)) / det, wa = 1 - wb - wc;
       if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
       const k = j * 256 + i, h = wa * ha + wb * hb + wc * hc - 0.5;
-      if (m[k] !== 2) m[k] = 8;
+      if (code === 8) { if (m[k] !== 2) m[k] = 8; }
+      else if (m[k] === 0 || m[k] === 1) m[k] = 9;
+      else if (m[k] !== 8) continue; // mar, praia: o leito não mexe
       if (h < OW[k]) OW[k] = h;
     }
   }
@@ -591,6 +641,24 @@ const edgesOf = (polys) => {
 };
 
 // ---------------- cache de elevação ----------------
+// tile da Terrarium em d (256×256): erro de rede ou HTTP sobe para quem chamou (nova tentativa)
+async function terrarium(z, x, y, d) {
+  if (canDecodePNG) {
+    // leitura exata dos bytes do arquivo (não passa pela gestão de cor do aparelho)
+    const { bytes } = await fetchBytes(ELEV_URL(z, x, y));
+    try {
+      const img = await decodePNG(bytes);
+      if (img.w !== 256 || img.h !== 256) throw new Error('tamanho');
+      const px = img.rgb;
+      for (let i = 0, j = 0; i < 65536; i++, j += 3) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
+      return;
+    } catch (er) { /* decodificador não deu conta: caminho antigo abaixo */ }
+  }
+  // navegador sem DecompressionStream: caminho antigo
+  const bmp = await fetchBitmap(ELEV_URL(z, x, y));
+  const px = getPixels(bmp); bmp.close?.();
+  for (let i = 0, j = 0; i < 65536; i++, j += 4) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
+}
 class ElevCache {
   constructor(sched) { this.map = new Map(); this.sched = sched; this.max = 220; this.after = null; }
   key(z, x, y) { return z + '/' + x + '/' + y; }
@@ -610,23 +678,15 @@ class ElevCache {
       e.state = 'loading';
       try {
         const d = new Float32Array(65536);
-        let done = false;
-        if (canDecodePNG) {
-          // leitura exata dos bytes do arquivo (não passa pela gestão de cor do aparelho)
-          const { bytes } = await fetchBytes(ELEV_URL(z, x, y)); // erro de rede ou HTTP vai direto para a nova tentativa
-          try {
-            const img = await decodePNG(bytes);
-            if (img.w !== 256 || img.h !== 256) throw new Error('tamanho');
-            const px = img.rgb;
-            for (let i = 0, j = 0; i < 65536; i++, j += 3) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
-            done = true;
-          } catch (er) { /* decodificador não deu conta: caminho antigo abaixo */ }
+        // Mapterhorn (zooms 1–13). Se não houver o tile (mar aberto), ele falhar ou o aparelho alterar as cores da
+        // imagem, false: segue a Terrarium como antes
+        let done = await mtLoad(z, x, y, d);
+        e.src = done || 'terrarium';
+        if (done && mtWaterPatch(z, x, y)) { // baía de Sydney: a água vem da Terrarium (ver mapterhorn.js)
+          const t = new Float32Array(65536);
+          try { await terrarium(z, x, y, t); mtFixWater(d, t); e.src = 'mapterhorn+agua'; } catch (er) { /* fica o Mapterhorn */ }
         }
-        if (!done) { // navegador sem DecompressionStream: caminho antigo
-          const bmp = await fetchBitmap(ELEV_URL(z, x, y));
-          const px = getPixels(bmp); bmp.close?.();
-          for (let i = 0, j = 0; i < 65536; i++, j += 4) d[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
-        }
+        if (!done) await terrarium(z, x, y, d);
         fixDem(z, x, y, d);
         e.data = d; e.state = 'ok';
         this.after?.(e); // mar falso (ver oceanMask)
@@ -721,6 +781,7 @@ class Node {
     this.imgZ = Math.min(z, tm.imgMaxZ);
     this.tex = null; this.treeSet = null; this.treePg = null; this.oldSet = null; this.oldPg = null; this.tJob = null; this.treesDone = false; this.heights = null;
     this.btex = null; this.bz = 0; this.waitT = 0; // foto emprestada de um ancestral enquanto a própria não chega
+    this.fineGen = tm.fineGen; // malha montada nesta geração do modo de detalhe (10 m ⇄ 5 m)
   }
   get ez() { return Math.min(Math.max(this.z - 2, 0), ELEV_MAX_Z); }
   elevTile() { const ez = this.ez, s = 2 ** (this.z - ez); return { z: ez, x: Math.floor(this.wx / s), y: Math.floor(this.y / s), s }; }
@@ -739,6 +800,7 @@ class Node {
     if (this.tex.state === 'fail' && this.z - this.imgZ < 4 && this.imgZ > 0) {
       tm.texs.release(this.tex); this.imgZ--; this.tex = null; return;
     }
+    if (ee.state === 'ok' && this.z >= FINE_MESH_Z && et.z === ELEV_MAX_Z) tm.fineWant(ee, prio); // chega depois: refaz a malha
     if (ee.state === 'ok' && (this.tex.state === 'ok' || this.tex.state === 'fail')) this.build(ee.data, et);
     else if (ee.state === 'ok') {
       // a foto deste pedaço ainda não chegou (internet lenta, servidor de fotos ocupado): o relevo fino não espera por ela.
@@ -803,18 +865,44 @@ class Node {
     const peaks = source?.peaks;
     const preserve = this.z >= 12 && sub === 2 * N;
     const SM = source?.sea; // mapa de mar do tile (mapa de ruas): 1 = mar
-    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-      const sx = ox + (i / N) * sub, sy = oy + (j / N) * sub;
-      let h = sampleBilinear(data, sx - 0.5, sy - 0.5);
-      if (preserve) h = summitSample(data, sx, sy, h);
-      if (peaks) h = withPeaks(peaks, sx - 0.5, sy - 0.5, h);
+    const FR = this.z >= FINE_MESH_Z ? tm.fineOf(source) : null, FW = FR ? tm.fineWeights(source) : null;
+    this.fineOn = !!FR;
+    // z17–19 pulam vértices para ficar com o espaçamento do z16 (~19 m, o da base). Com o detalhe fino, a metade (~10 m)
+    const step0 = Math.min(8, (this.z <= 16 ? 1 : this.z === 17 ? 2 : this.z === 18 ? 4 : 8) * (this.z <= tm.coarseZ ? 2 : 1));
+    // Com a grade mais fina, onde o detalhe não entra (leito de rio, rua, mar, beira do pedaço) a malha fica igual à
+    // de antes: a mesma superfície da grade grossa. Senão o chão do leito segue cada ondinha da base e fura a água
+    // do rio em losangos, e a beira não casa com o vizinho sem detalhe.
+    const HC = FR && step0 > 1 ? new Float32Array((N + 1) * (N + 1)) : null, WV = HC && new Float32Array((N + 1) * (N + 1));
+    const post = (h, i, j) => {
       const dp = dep && !(SM && SM[clamp(Math.round(oy + (j / N) * sub - 0.5), 0, 255) * 256 + clamp(Math.round(ox + (i / N) * sub - 0.5), 0, 255)] === 1)
         && deprAt(this.minX + (i / N) * this.size, this.maxY - (j / N) * this.size); // a caixa (com o piso) ou nada
       if (dp) { dry[j * (N + 1) + i] = 1; if (h < dp.f) h = dp.f; }
       else if (h < 0) h = 0;
-      H[j * (N + 1) + i] = h;
-      if (h < mn) mn = h; if (h > mx) mx = h;
+      return h;
+    };
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const sx = ox + (i / N) * sub, sy = oy + (j / N) * sub, k = j * (N + 1) + i;
+      let h = sampleBilinear(data, sx - 0.5, sy - 0.5);
+      if (preserve) h = summitSample(data, sx, sy, h);
+      const hb = h;
+      if (peaks) h = withPeaks(peaks, sx - 0.5, sy - 0.5, h);
+      if (FR) {
+        const w = fineWeight(FW, sx - 0.5, sy - 0.5);
+        if (HC) { HC[k] = post(h, i, j); WV[k] = w; }
+        h = fineBlend(hb, h, w, fineAt(FR, sx - 0.5, sy - 0.5));
+      }
+      H[k] = post(h, i, j);
     }
+    if (HC) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const k = j * (N + 1) + i, w = WV[k];
+      if (w >= 1 || (i % step0 === 0 && j % step0 === 0)) continue;
+      // a altura que a grade grossa dava aqui (mesma diagonal de heightUV)
+      const I = Math.min(i - (i % step0), N - step0), J = Math.min(j - (j % step0), N - step0), tx = (i - I) / step0, ty = (j - J) / step0;
+      const a = J * (N + 1) + I, row = (N + 1) * step0, b = HC[a + step0], c = HC[a + row];
+      const hc = tx + ty <= 1 ? HC[a] * (1 - tx - ty) + b * tx + c * ty : HC[a + row + step0] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
+      H[k] = hc + w * (H[k] - hc);
+    }
+    for (let k = 0; k < H.length; k++) { const h = H[k]; if (h < mn) mn = h; if (h > mx) mx = h; }
     this.minH = mn; this.maxH = mx; this.heights = H;
     const cell = (this.size * tm.frame.k) / N;
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
@@ -834,6 +922,17 @@ class Node {
       const w = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty], q = [SM[o], SM[o + 1], SM[o + 256], SM[o + 257]];
       for (let a = 0; a < 4; a++) { if (q[a] === 1) ocn[k * 2] += w[a]; else if (q[a] === 2) ocn[k * 2 + 1] += w[a]; else if (q[a] === 3) { ocn[k * 2] += w[a]; ocn[k * 2 + 1] -= w[a]; } }
     }
+    // a pintura de mar, lago, rio e praia no chão segue a grade grossa de antes: com o dobro de vértices, um rio estreito
+    // (1–2 pixels do mapa) virava uma fila de losangos pintados de água no leito (Zermatt)
+    if (SM && HC) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      if (i % step0 === 0 && j % step0 === 0) continue;
+      const I = Math.min(i - (i % step0), N - step0), J = Math.min(j - (j % step0), N - step0), tx = (i - I) / step0, ty = (j - J) / step0;
+      const a = J * (N + 1) + I, row = (N + 1) * step0, k = j * (N + 1) + i;
+      for (let ch = 0; ch < 2; ch++) {
+        const b = ocn[(a + step0) * 2 + ch], c = ocn[(a + row) * 2 + ch];
+        ocn[k * 2 + ch] = tx + ty <= 1 ? ocn[a * 2 + ch] * (1 - tx - ty) + b * tx + c * ty : ocn[(a + row + step0) * 2 + ch] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
+      }
+    }
     const skirt = Math.max(this.size * tm.frame.k * 0.02, 5, mx - mn); // a borda desce o desnível inteiro do pedaço: fecha as frestas nos paredões
     const edges = [(k) => [k, 0], (k) => [k, N], (k) => [0, k], (k) => [N, k]];
     edges.forEach((e, s) => {
@@ -849,7 +948,8 @@ class Node {
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.setAttribute('aOcn', new THREE.BufferAttribute(ocn, 2));
     geo.setAttribute('aDry', new THREE.BufferAttribute(dry, 1));
-    this.gridStep = Math.min(8, (this.z <= 16 ? 1 : this.z === 17 ? 2 : this.z === 18 ? 4 : 8) * (this.z <= tm.coarseZ ? 2 : 1));
+    // detalhe de 10 m: a metade do passo; de 5 m (resíduo 1024): um quarto onde dá (z18–19), senão a metade
+    this.gridStep = this.fineOn && step0 > 1 ? step0 / (step0 >= 4 && fineSide(FR) === 1024 ? 4 : 2) : step0;
     geo.setIndex(tm.indices[this.gridStep]);
     const own = this.tex.state === 'ok', te = own ? this.tex : this.btex;
     const iz = own ? this.imgZ : this.btex ? this.bz : this.imgZ, is = 2 ** (this.z - iz);
@@ -896,13 +996,19 @@ class Node {
     return true;
   }
   // Mesma diagonal b–c de buildIndex, inclusive quando o índice pula vértices.
-  heightUV(u, v) {
+  heightUV(u, v, profile = null) {
     const H = this.heights; if (!H) return 0;
     const step = this.gridStep, cells = N / step;
     const fx = clamp(u, 0, 1) * cells, fy = clamp(v, 0, 1) * cells;
     const i = Math.min(Math.floor(fx), cells - 1), j = Math.min(Math.floor(fy), cells - 1);
     const tx = fx - i, ty = fy - j, row = (N + 1) * step, a = j * row + i * step;
     const b = H[a + step], c = H[a + row];
+    // A inclinação pertence à face de apoio. Amostras dos dois lados
+    // de uma crista podem se anular, inclusive nas bordas dos blocos.
+    if (profile) {
+      const ref = tx + ty <= 1 ? H[a] : H[a + row + step];
+      profile.slope = Math.hypot(b - ref, c - ref) * cells / profile.sizeL;
+    }
     if (tx + ty <= 1) return H[a] * (1 - tx - ty) + b * tx + c * ty;
     return H[a + row + step] * (tx + ty - 1) + b * (1 - ty) + c * (1 - tx);
   }
@@ -947,7 +1053,8 @@ export class Terrain {
     this.frameNo = 0; this.built = 0; this.rendered = [];
     this.roots = [];
     // mar falso: polígonos de oceano do mapa de ruas por tile vetorial, tiles de altitude a refazer e malhas a refazer
-    this.oceans = new Map(); this.landQ = new Map(); this.flats = new Map(); this.seamDirty = []; this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map();
+    this.oceans = new Map(); this.landQ = new Map(); this.flats = new Map(); this.seamDirty = []; this.oceanQ = new Set(); this.oceanDirty = new Map(); this.waters = new Map(); this.fineSet = new Set(); this.holes = new Map();
+    this.fineRes = 1; this.fineGen = 0; this.fineStats = { tiles: 0, t5: 0, ms: 0 };
     this.elev.after = (e) => { this.oceanFix(e); };
     this.reset();
   }
@@ -998,20 +1105,32 @@ export class Terrain {
     this.flats.delete(key); this.flats.set(key, { ex, ey, ox, oy, span, mask, roads, pm });
     if (this.flats.size > 64) this.flats.delete(this.flats.keys().next().value);
     const e = this.elev.map.get(this.elev.key(ELEV_MAX_Z, ex, ey));
+    this.flatsVer = (this.flatsVer || 0) + 1;
     if (e && e.data) this.oceanFix(e);
+    if (e?.fine?.R) this.fineDirty(e); // o detalhe sai das ruas e da cidade: as malhas de lá são refeitas
+  }
+  // pontos (i, j em pixels do tile z13 de detalhe; raio em m) onde o detalhe fino do relevo não entra: leito dos rios em linha
+  fineHoles(key, ex, ey, pts, pm) {
+    this.holes.delete(key);
+    if (pts) this.holes.set(key, { ex, ey, pts, pm });
+    if (this.holes.size > 64) this.holes.delete(this.holes.keys().next().value);
+    this.flatsVer = (this.flatsVer || 0) + 1;
+    const e = this.elev.map.get(this.elev.key(ELEV_MAX_Z, ex, ey));
+    if (e?.fine?.R) this.fineDirty(e);
   }
   unflatten(key) { this.flats.delete(key); } // a célula saiu: o relevo fica como está até o tile ser refeito
   // lagos e rios de um tile do mapa de ruas (key): tris = superfície da água [mx - bx, my - by, altura]×3 por triângulo
   // (metros Mercator a partir do canto bx, by); info = o que o mundo quer de volta ao remontar o tile (waterOf). Onde o relevo de satélite é irregular, o
   // chão ficava por cima da água do lago e aparecia a foto escura do lago como se fosse chão (Pampulha preta, Rio Negro
   // com manchas): o fundo desce até 0,5 m abaixo da água e o terreno ali é desenhado como água.
-  addWater(key, bx, by, tris, info) {
+  // carve (opcional, mesmo formato): leito dos rios em linha, onde o chão só desce, sem ser pintado de água
+  addWater(key, bx, by, tris, info, carve = null) {
     const W0 = this.waters.get(key);
     if (W0) { this.waters.delete(key); this.waters.set(key, W0); if (W0.info?.good || !info?.good) return; this.waters.delete(key); }
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (let q = 0; q < tris.length; q += 3) { const x = bx + tris[q], y = by + tris[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    for (const T of carve ? [tris, carve] : [tris]) for (let q = 0; q < T.length; q += 3) { const x = bx + T[q], y = by + T[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (!(x1 >= x0)) return;
-    const W = { tris, bx, by, info, x0, x1, y0, y1 };
+    const W = { tris, bx, by, info, x0, x1, y0, y1, carve: carve && carve.length ? carve : null };
     this.waters.set(key, W);
     for (const [k, Q] of this.waters) { if (this.waters.size <= 200) break; this.waters.delete(k); this.waterTiles(Q, false); } // os mais antigos saem (e o fundo volta)
     this.waterTiles(W, true);
@@ -1147,16 +1266,16 @@ export class Terrain {
         if (d[k] < 0.3 && !deprAt(mx0 + ((k & 255) + 0.5) * px, my0 - ((k >> 8) + 0.5) * px)) { idx.push(k); val.push(d[k]); d[k] = 0.5; }
         continue;
       }
-      if (mk !== 2 && mk !== 4 && mk !== 8) continue;
+      if (mk !== 2 && mk !== 4 && mk !== 8 && mk !== 9) continue;
       const v = d[k];
       let nv = v;
       if (mk === 2) { if (v > -1) nv = -1; }
-      else if (mk === 8) {
+      else if (mk === 8 || mk === 9) {
         // só o miolo (os 8 vizinhos também água): a beira não muda, e a rua ou casa da margem continua no chão
         const i = k & 255, j = k >> 8; let inner = true;
         for (let dj = -1; dj <= 1 && inner; dj++) for (let di = -1; di <= 1; di++) {
           const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii > 255 || jj > 255) continue;
-          const q = m[jj * 256 + ii]; if (q !== 8 && q !== 2) { inner = false; break; }
+          const q = m[jj * 256 + ii]; if (q !== 8 && q !== 9 && q !== 2) { inner = false; break; }
         }
         if (inner && OW[k] < v) nv = Math.max(OW[k], v - 8); // no máximo 8 m: se a água calculada errar feio, o chão fica e é desenhado como água
       }
@@ -1283,6 +1402,90 @@ export class Terrain {
     this.roots = [];
     for (let y = 0; y < 4; y++) for (let x = -2; x < 6; x++) this.roots.push(new Node(this, 2, x, y, null));
   }
+  // ---- detalhe fino (lidar) do tile de altitude z13 e: ver relief.js ----
+  // pede uma vez; estado em e.fine.st: idle → loading → ok (R: resíduo) | none (não existe ou não serve) | fail (rede)
+  fineWant(e, prio) {
+    const F = e.fine || (e.fine = { st: 'idle' });
+    if (F.st === 'fail' && performance.now() > F.retry) F.st = 'idle';
+    if (F.st !== 'idle') return F;
+    // só sobre a base do próprio Mapterhorn (o resíduo é contra ela); a baía de Sydney tem a água corrigida: fica sem
+    if (e.z !== ELEV_MAX_Z || e.src !== 'mapterhorn' || mtWaterPatch(e.z, e.x, e.y)) { F.st = 'none'; return F; }
+    const res = this.fineRes;
+    this.elev.sched.want('f' + this.elev.key(e.z, e.x, e.y), prio + 0.25, async () => {
+      if (F.st !== 'idle' || e.fine !== F || res !== this.fineRes) return;
+      F.st = 'loading';
+      try {
+        const t0 = performance.now(), fine = await mtFine(e.z, e.x, e.y, res), raw = fine && new Float32Array(65536);
+        if (e.fine !== F) return; // trocou de modo (10 m ⇄ 5 m) no meio
+        if (!fine || !(await mtLoad(e.z, e.x, e.y, raw))) { F.st = 'none'; return; } // sem fonte fina ali (Brasil, Andes…)
+        // por faixas de 128 linhas, cedendo a vez entre elas (o quadro não espera o tile inteiro)
+        const n = Math.round(Math.sqrt(fine.length)), R = new Int16Array(n * n);
+        for (let j = 0; j < n; j += 128) {
+          fineResidual(fine, raw, R, j, j + 128);
+          if (j + 128 < n) { await new Promise((r) => setTimeout(r, 0)); if (e.fine !== F) return; }
+        }
+        F.R = R; F.st = 'ok'; F.used = performance.now();
+        const st = this.fineStats; st.tiles++; st.ms += F.used - t0; if (fineSide(F.R) === 1024) st.t5++;
+        for (const o of this.fineSet) if (this.elev.map.get(this.elev.key(o.z, o.x, o.y)) !== o || o.fine?.st !== 'ok') this.fineSet.delete(o);
+        this.fineSet.add(e);
+        if (this.fineSet.size > FINE_KEEP) { // sai o usado há mais tempo (fica longe do jogador): as malhas de lá voltam à base
+          let old = null; for (const o of this.fineSet) if (!old || o.fine.used < old.fine.used) old = o;
+          this.fineSet.delete(old); old.fine = null; this.fineDirty(old);
+        }
+        this.fineDirty(e);
+      } catch (er) { F.st = 'fail'; F.retry = performance.now() + 60000; }
+    });
+    return F;
+  }
+  // modo do detalhe fino: 1 = 10 m (padrão), 2 = 5 m (prévia). Trocar descarta o detalhe guardado: as malhas voltam à
+  // base e o detalhe novo chega aos poucos, como numa viagem
+  setFineRes(r) {
+    r = r === 2 ? 2 : 1;
+    if (r === this.fineRes) return;
+    this.fineRes = r; this.fineGen++;
+    for (const e of this.elev.map.values()) if (e.fine) { const ok = e.fine.st === 'ok'; e.fine = null; if (ok) this.fineDirty(e); }
+    this.fineSet.clear();
+    this.fineStats = { tiles: 0, t5: 0, ms: 0 };
+  }
+  // malha já montada antes da troca de modo: pede o detalhe novo uma vez (quem nasce depois pede ao montar)
+  fineAgain(n, prio) {
+    if (n.z < FINE_MESH_Z) { n.fineGen = this.fineGen; return; }
+    const et = n.elevTile(), e = et.z === ELEV_MAX_Z ? this.elev.map.get(this.elev.key(et.z, et.x, et.y)) : null;
+    if (!e || e.state !== 'ok') { n.fineGen = this.fineGen; return; }
+    if (this.fineWant(e, prio).st !== 'idle') n.fineGen = this.fineGen;
+  }
+  // memória do detalhe guardado (bytes) e quantos tiles estão em 5 m
+  fineMem() { let b = 0, t5 = 0; for (const e of this.fineSet) if (e.fine?.R) { b += e.fine.R.byteLength; if (fineSide(e.fine.R) === 1024) t5++; } return { b, n: this.fineSet.size, t5 }; }
+  fineOf(e) { const F = e && e.fine; if (!F || F.st !== 'ok') return null; F.used = performance.now(); return F.R; }
+  // peso do detalhe por pixel da base: 0 onde o jogo mexeu no relevo (mar, praia, lago, cidade, ruas, cortes) e na beira
+  // do tile (o resíduo de cada lado da divisa é outro: sumindo nela, o chão fica contínuo)
+  fineWeights(e) {
+    const F = e.fine;
+    if (F.W && F.Wo === e.oIdx && F.Wf === this.flatsVer) return F.W;
+    const W = F.W || (F.W = new Uint8Array(65536)), d = e.data;
+    for (let k = 0; k < 65536; k++) W[k] = d[k] < 1 ? 0 : 1;
+    for (let q = 0; q < 256; q++) W[q] = W[65280 + q] = W[q * 256] = W[q * 256 + 255] = 0;
+    if (e.oIdx) for (let q = 0; q < e.oIdx.length; q++) W[e.oIdx[q]] = 0;
+    for (const L of [...this.flats.values(), ...this.holes.values()]) {
+      if (L.ex !== e.x || L.ey !== e.y) continue;
+      if (L.mask) for (let j = 0; j < L.span; j++) for (let i = 0; i < L.span; i++) if (L.mask[j * L.span + i]) W[(L.oy + j) * 256 + L.ox + i] = 0;
+      const RR = L.roads || L.pts;
+      if (RR) for (let q = 0; q < RR.length; q += 3) {
+        const ci = RR[q], cj = RR[q + 1], r = (RR[q + 2] + 4) / L.pm + 1.5, r2 = r * r; // +1,5 px: os 4 vizinhos da interpolação
+        for (let j = Math.max(0, Math.floor(cj - r)); j <= Math.min(255, Math.ceil(cj + r)); j++)
+          for (let i = Math.max(0, Math.floor(ci - r)); i <= Math.min(255, Math.ceil(ci + r)); i++)
+            if ((i - ci) * (i - ci) + (j - cj) * (j - cj) <= r2) W[j * 256 + i] = 0;
+      }
+    }
+    cutsMask(e.z, e.x, e.y, W);
+    F.Wo = e.oIdx; F.Wf = this.flatsVer;
+    return W;
+  }
+  // as malhas que usam o tile e (e as árvores delas) são refeitas
+  fineDirty(e) {
+    const key = this.elev.key(e.z, e.x, e.y), bb = this.oceanDirty.get(key);
+    if (bb) { bb[0] = bb[1] = 0; bb[2] = bb[3] = 255; } else this.oceanDirty.set(key, [0, 0, 255, 255, e.z, e.x, e.y]);
+  }
   addPeak(mx, my, ele) {
     const z = ELEV_MAX_Z, ts = tileSize(z), px = ts / 256;
     const tx = Math.floor((mx + MERC_MAX) / ts), ty = Math.floor((MERC_MAX - my) / ts);
@@ -1335,14 +1538,20 @@ export class Terrain {
             if (top > base) v += Math.max(0, top - v) * weight;
           }
         }
+        const vb = v;
         if (e.peaks) v = withPeaks(e.peaks, px, py, v);
+        const FR = ez === ELEV_MAX_Z && surface == null ? this.fineOf(e) : null;
+        if (FR) v = fineBlend(vb, v, fineWeight(this.fineWeights(e), px, py), fineAt(FR, px, py));
         const dp = v < 0.3 && !(e.sea && e.sea[clamp(Math.round(py), 0, 255) * 256 + clamp(Math.round(px), 0, 255)] === 1) && deprAt(mx, my);
-        if (dp) return { h: Math.max(v, dp.f), ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
+        if (dp) return { h: Math.max(surface ?? v, dp.f), ok: true, z: ez, water: false, dep: true }; // chão abaixo do nível do mar
         return { h: v > 0 ? (surface ?? v) : 0, ok: true, z: ez, water: v <= 0 };
       }
     }
     // O cache de elevação pode descartar um bloco cuja malha segue visível.
     if (surface > 0) return { h: surface, ok: true, water: false };
+    // Uma face negativa já passou pelo limite de profundidade em build().
+    // Zero sozinho continua ambíguo sem a máscara de mar.
+    if (surface < 0) return { h: surface, ok: true, water: false, dep: true };
     return { h: 0, ok: false };
   }
   // pede o relevo mais detalhado (zoom 13) do ponto, mesmo que nenhum tile de terreno o esteja usando ainda
@@ -1360,7 +1569,8 @@ export class Terrain {
     const ts = tileSize(ELEV_MAX_Z), tx = Math.floor((mx + MERC_MAX) / ts), ty = Math.floor((MERC_MAX - my) / ts);
     if (ty < 0 || ty >= 2 ** ELEV_MAX_Z) return true;
     const e = this.elev.map.get(this.elev.key(ELEV_MAX_Z, tx, ty));
-    if (e && (e.data || e.state === 'fail')) return true;
+    if (e && e.data) return this.fineWant(e, 1).st !== 'idle' && e.fine.st !== 'loading'; // ruas e casas esperam o detalhe também
+    if (e && e.state === 'fail') return true;
     this.elev.request(ELEV_MAX_Z, tx, ty, 1);
     return false;
   }
@@ -1440,6 +1650,7 @@ export class Terrain {
     const prio = this.prio(n, vis);
     if (!n.ready) { n.request(prio); return; }
     if (n.btex || n.texWait) n.upgradeTex(prio);
+    if (n.fineGen !== this.fineGen) this.fineAgain(n, prio);
     const want = n.z < this.maxZ && d < n._s * this.splitF && (vis || d < n._s * 0.9) && n.z < 20;
     if (want) {
       const ch = n.ensureChildren();
@@ -1566,7 +1777,10 @@ export class Terrain {
       const arid = veg / (S0 * S0) < 0.06 && lum / (S0 * S0) > 100;
       // savana, caatinga, cerrado...: além da mata do mapa, árvores soltas no capim onde a foto mostra uma copa escura
       const dry = tm.dry ? tm.dry(ll.lat, ll.lon, (n.minH + n.maxH) / 2) : 0;
-      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, dry, ice, treeless, R: mulberry(n.wx * 7919 + n.y * 104729), list: [], items: [] };
+      // Reservar por candidato os 10 sorteios de uma árvore completa
+      // (3 de posição/seleção, 4 de espécie e porte, 3 de aparência).
+      // A chegada de uma rua não desloca as outras árvores nem os colisores.
+      J = n.tJob = { i: 0, nx, sizeL, k: f.k, lat: ll.lat, lon: ll.lon, mask, S0, ox, oy, arid, dry, ice, treeless, R: mulberry(n.wx * 7919 + n.y * 104729, 10), list: [], items: [] };
     }
     const sc = f.k / J.k, ox0 = f.mercToLocalX(n.minX), oz0 = f.mercToLocalZ(n.maxY), N = J.nx * J.nx, R = J.R, M = J.mask, S0 = J.S0;
     const at = (x, y) => M[Math.min(S0 - 1, Math.max(0, y)) * S0 + Math.min(S0 - 1, Math.max(0, x))];
@@ -1579,7 +1793,7 @@ export class Terrain {
     };
     while (J.i < N) {
       if ((J.i & 15) === 0 && performance.now() - t0 > this.treeMs) return;
-      const gi = J.i++, u = ((gi % J.nx) + R()) / J.nx, v = (Math.floor(gi / J.nx) + R()) / J.nx, r0 = R();
+      const gi = J.i++, u = ((gi % J.nx) + R(gi)) / J.nx, v = (Math.floor(gi / J.nx) + R()) / J.nx, r0 = R();
       const px = Math.min(S0 - 1, Math.floor(u * S0)), py = Math.min(S0 - 1, Math.floor(v * S0)), pc = M[py * S0 + px];
       if (!pc && !J.dry) continue;
       const wx = ox0 + u * J.sizeL * sc, wz = oz0 + v * J.sizeL * sc;
@@ -1609,10 +1823,9 @@ export class Terrain {
       if (!kind || r0 < J.ice || (r0 < J.treeless && kind !== 'arbusto')) continue;
       // A grade z16 tem o mesmo espaçamento dos índices z17–19. Assentar
       // tronco e colisor no triângulo local, mantendo a máscara de água.
-      const he = this.heightAt(wx, wz), h = n.heightUV(u, v);
-      if (he.water || (h < 1 && !he.dep)) continue;
-      const hx = n.heightUV(u + 0.02, v) - n.heightUV(u - 0.02, v), hz = n.heightUV(u, v + 0.02) - n.heightUV(u, v - 0.02);
-      if (Math.hypot(hx, hz) / (J.sizeL * 0.04) > 1.4) continue; // paredão
+      const he = this.heightAt(wx, wz); let h = n.heightUV(u, v, J);
+      if (n.fineOn && he.ok) h = he.h; // com o detalhe fino, a malha de perto é mais fina que a do z16: vale o relevo do ponto
+      if (he.water || (h < 1 && !he.dep) || J.slope > 1.4) continue;
       if (this.treeFilter && !this.treeFilter(wx, wz, gap)) continue; // não nasce em rua, calçada, água nem dentro de casa
       const t = tm.pick(J.lat, J.lon, h, kind, R), b = 0.82 + R() * 0.36; // (a neve nas copas é feita na hora, pela linha de neve)
       t.x = u * J.sizeL; t.y = h - 0.15; t.z = v * J.sizeL; t.yaw = R() * 6.283; t.rnd = R(); t.tint = [b, b, b];

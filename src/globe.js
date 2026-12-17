@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ATMO_GLSL } from './atmosphere.js';
 import { RE, DEG, smooth, latToMy, MERC_MAX } from './geo.js';
 import { withArcticIce } from './arctic.js';
+import { Modis } from './modis.js';
 import { OrbitalWeather } from './orbitalWeather.js';
 import { south } from './antarctica.js';
 import { IMAGERY } from './terrain.js';
@@ -115,25 +116,80 @@ const CLOUD_FRAG = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${ATMO_GLSL}
 uniform sampler2D uCloudGrid; uniform float uGridOn;
+uniform float uGridElapsed; uniform sampler2D uWindGrid; uniform float uWindOn;
 uniform float uCover; uniform float uFadeShell; uniform float uTime;
 varying vec2 vUv; varying vec3 vUp; varying vec3 vWp; varying vec3 vE;
 float h31(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
   return mix(mix(mix(h31(i), h31(i+vec3(1,0,0)), f.x), mix(h31(i+vec3(0,1,0)), h31(i+vec3(1,1,0)), f.x), f.y),
              mix(mix(h31(i+vec3(0,0,1)), h31(i+vec3(1,0,1)), f.x), mix(h31(i+vec3(0,1,1)), h31(i+vec3(1,1,1)), f.x), f.y), f.z); }
+float cloudField(vec3 air) {
+  float flow = n3(air*4. + vec3(0.,0.,.28*sin(.022*uTime)));
+  vec3 p = air*8.5;
+  p.z = p.z*1.55 + (flow-.5)*2.4;
+  p.xy += vec2(flow,-flow)*.85;
+  float f = .21*flow, a = .39;
+  for (int i = 0; i < 5; i++) {
+    float layer = n3(p);
+    f += a*layer;
+    p = p.yzx*2.17 + vec3(1.7,9.2,3.1) + (layer-.5)*.84;
+    a *= .53;
+  }
+  return f;
+}
 void main(){
   #include <logdepthbuf_fragment>
-  vec3 p = vE * 9.0 + vec3(uTime*0.002, 0.0, 0.0);
-  float f = 0.0, a = 0.5;
-  for (int i = 0; i < 6; i++) { f += a*n3(p); p = p*2.07 + vec3(1.7, 9.2, 3.1); a *= 0.5; }
-  float lat = abs(vE.z);
-  float band = 0.08*cos(lat*9.0) + 0.06;  // faixas climáticas
-  float thr = mix(0.7, 0.5, clamp(uCover, 0.0, 1.0)) - band;
-  float d = smoothstep(thr, thr + 0.2, f);
-  if (uGridOn > .5) {
+  // Correntes zonais na esfera. Movimento visual acelerado, sem deslocar
+  // a cobertura observada nem depender do movimento do jogador.
+  vec3 earth = normalize(vE);
+  float lat = abs(earth.z);
+  float jet = smoothstep(.22,.65,lat) - smoothstep(.72,.97,lat);
+  // A componente diferencial é limitada para não esticar a nuvem
+  // indefinidamente em sessões longas.
+  float angle = .00165*uTime - .155*jet*sin(.030*uTime+earth.z);
+  float cs = cos(angle), sn = sin(angle);
+  vec3 air = vec3(mat2(cs,sn,-sn,cs)*earth.xy,earth.z);
+  float f;
+  vec3 flow=vec3(0.);
+  if (uWindOn > .5) {
+    vec4 sampleWind=texture2D(uWindGrid,vec2(vUv.x,(vUv.y*12.+.5)/13.));
+    // Decodificar só as células válidas e projetar a velocidade na tangente.
+    vec3 velocity=sampleWind.rgb*255./max(.001,sampleWind.a)-128.;
+    velocity-=earth*dot(velocity,earth);
+    vec3 drift=velocity*(300./6371000.);
+    // Duas fases se alternam antes que a diferença de ventos entre
+    // células estique o detalhe fino. A cobertura usa outro relógio.
+    float phase=fract(uTime/128.);
+    float t0=(phase-.5)*128.,t1=(fract(phase+.5)-.5)*128.;
+    float strength=smoothstep(0.,.9,sampleWind.a);
+    flow=velocity*(strength/6371000.);
+    vec3 origin=mix(air,earth,strength);
+    f=mix(cloudField(normalize(origin-drift*t1*strength)),
+          cloudField(normalize(origin-drift*t0*strength)),smoothstep(0.,.5,min(phase,1.-phase)));
+  } else f=cloudField(air);
+  float band = .04*cos(lat*9.) + .038*jet;
+  float thr = mix(.555,.36,clamp(uCover,0.,1.)) - band;
+  float d = smoothstep(thr-.055,thr+.17,f);
+  if (uGridOn > 1.5) {
+    vec4 sampleGrid=texture2D(uCloudGrid,vUv);
+    // Alfa zero significa falta de observação. Não preencher com ruído.
+    float coverage=sampleGrid.r/max(sampleGrid.a,.001);
+    float rank=clamp(smoothstep(.255,.73,f),.06,.94);
+    d=sampleGrid.a*smoothstep(.95,1.05,rank+coverage);
+  } else if (uGridOn > .5) {
     // Colunas centradas em -172,5° ... 172,5°. As linhas extremas
     // ficam nos polos. O alfa indica amostras válidas na interpolação.
     vec4 grid=texture2D(uCloudGrid,vec2(vUv.x,(vUv.y*12.+.5)/13.));
+    // Retroceder na esfera com o vento da coluna e a idade do modelo.
+    // Não transportar a máscara MODIS, nem preencher lacunas de cobertura.
+    if(grid.a>.001 && dot(flow,flow)>0.){
+      float age=clamp(uGridElapsed+20.*(255.*grid.g/grid.a-45.),0.,3600.);
+      vec3 src=normalize(earth-flow*age);
+      float lon=length(src.xy)<.00001 ? 0. : atan(src.y,src.x);
+      vec2 uv=vec2(.5+lon/(2.*PI),.5+asin(clamp(src.z,-1.,1.))/PI);
+      vec4 advected=texture2D(uCloudGrid,vec2(uv.x,(uv.y*12.+.5)/13.));
+      grid.r=mix(grid.r,advected.r*grid.a/max(.001,advected.a),smoothstep(.5,1.,advected.a));
+    }
     float cover=grid.r/max(grid.a,.001);
     float rank=clamp(smoothstep(.255,.73,f),.06,.94);
     float mask=smoothstep(.95,1.05,rank+cover);
@@ -142,7 +198,9 @@ void main(){
   vec3 up = normalize(vUp);
   float mu = dot(up, uSunDir);
   vec3 ts = sunTransmit(7000.0, mu);
-  vec3 col = vec3(0.8) * (ts * SUNK * (0.3 + 0.7*max(mu, 0.0)) + vec3(0.01,0.015,0.03));
+  float relief = smoothstep(.39,.74,f);
+  vec3 albedo = mix(vec3(.50,.56,.65),vec3(.99,.99,.98),relief);
+  vec3 col = albedo * (ts * SUNK * (0.3 + 0.7*max(mu, 0.0)) + vec3(0.01,0.015,0.03));
   vec3 rel = vWp - vec3(0.0, uCamAlt, 0.0); float L = length(rel); vec3 T;
   vec3 aer = aerial(uCamAlt, 7000.0, L, dot(rel/L, uSunDir), mu, T);
   gl_FragColor = vec4(col*T + aer, d * 0.85 * uFadeShell);
@@ -254,8 +312,9 @@ export class Globe {
     this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
     scene.add(this.mesh);
     this.weather = new OrbitalWeather();
+    if (typeof location!=='undefined' && new URLSearchParams(location.search).get('nuvens')==='modis') this.modis=new Modis();
     this.cloudMat = new THREE.ShaderMaterial({ vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false,
-      uniforms: { ...G, uGridOn: {value:0}, uCloudGrid: {value:this.weather.map}, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
+      uniforms: { ...G, uGridElapsed:{value:0}, uWindGrid:{value:this.weather.wind}, uWindOn:{value:0}, uGridOn: {value:0}, uCloudGrid: {value:this.weather.map}, uCover: { value: 0.5 }, uFadeShell: { value: 0 } } });
     this.clouds = new THREE.Mesh(sphereGeometry(192, 96), this.cloudMat);
     this.clouds.matrixAutoUpdate = false; this.clouds.frustumCulled = false; this.clouds.renderOrder = 5;
     scene.add(this.clouds);
@@ -313,7 +372,12 @@ export class Globe {
     this.cloudMat.uniforms.uFadeShell.value = fade;
     this.clouds.visible = fade > 0.01;
     this.weather.update(live && this.clouds.visible);
-    this.cloudMat.uniforms.uGridOn.value = this.weather.enabled && this.weather.count ? 1 : 0;
+    this.modis?.update(this.weather.enabled);
+    const observed=this.weather.enabled && this.modis?.texture;
+    this.cloudMat.uniforms.uGridElapsed.value=this.weather.elapsed();
+    this.cloudMat.uniforms.uWindOn.value=this.weather.enabled && this.weather.windCount ? 1 : 0;
+    this.cloudMat.uniforms.uCloudGrid.value=observed || this.weather.map;
+    this.cloudMat.uniforms.uGridOn.value=observed ? 2 : this.weather.enabled && this.weather.count ? 1 : 0;
     this.detailUpdate(lat, lon, camAlt);
   }
   // Vista da órbita: a textura do mundo inteiro tem ~10 km por pixel e fica borrada a poucas centenas de km de altura.
@@ -377,7 +441,7 @@ void main(){
 }`;
 const SKY_FRAG = /* glsl */`
 ${ATMO_GLSL}
-uniform vec3 uOverCol; uniform float uFlash; uniform vec3 uMoon; uniform vec3 uMoonDir; uniform float uSouth; uniform float uCirrus; uniform vec2 uCloudOff;
+uniform vec3 uOverCol; uniform float uFlash; uniform vec3 uMoon; uniform vec3 uMoonDir; uniform float uSouth; uniform float uCirrus; uniform vec2 uCirrusOff;
 float ch21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float cvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(ch21(i), ch21(i+vec2(1,0)), f.x), mix(ch21(i+vec2(0,1)), ch21(i+vec2(1,1)), f.x), f.y); }
 varying vec3 vDir;
@@ -404,7 +468,7 @@ void main(){
   if (hit < 0.5 && rd.y > 0.015 && uCirrus > 0.01) {
     float t = (9000.0 - uCamAlt) / rd.y;
     if (t > 0.0) {
-      vec2 p = (rd.xz * t + uCloudOff * 2.2) / 2600.0;
+      vec2 p = (rd.xz * t - uCirrusOff) / 2600.0;
       p = vec2(p.x * 0.35 + p.y * 0.2, p.y * 1.6 - p.x * 0.3);
       float cn = cvn(p) * 0.55 + cvn(p * 2.3 + 5.1) * 0.3 + cvn(p * 5.7 + 1.7) * 0.15;
       float ca = smoothstep(0.55, 0.85, cn) * uCirrus * smoothstep(0.015, 0.2, rd.y);

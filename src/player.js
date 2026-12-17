@@ -175,7 +175,18 @@ export class Player {
       const c = terrain.colorAt(x, z);
       if (c) { const l = (v) => (v / 255) ** 2.2, r = l(c[0]), gg = l(c[1]), bb = l(c[2]); if (bb > r * 2.2 && bb > gg * 0.85 && 0.21 * r + 0.72 * gg + 0.07 * bb < 0.22) sea = true; }
     }
-    return { ground: g.h, ok: g.ok, water: sea || (!!lake && !lake.small), level: lake ? (lake.ocean ? Math.max(g.h, 0) : Math.max(lake.level ?? -1e9, g.h + 0.45)) : g.water ? 0 : g.h, surf: world.surfaceAt(x, z, this.y - 1) };
+    const surf=world.surfaceAt(x,z,this.y-1);
+    // O traçado do lago pode passar pela rua. A água foi recortada ali,
+    // mas sob uma ponte o mesmo ponto pode ser navegável a outra altura.
+    const paved=surf && (surf.kind==='road'||surf.kind==='walk') &&
+      (!surf.bridge || this.y-1>=surf.y-.9);
+    const level=lake ? (lake.ocean ? Math.max(g.h,0) : lake.level??(g.h+.45)) : g.water ? 0 : g.h;
+    // O contorno pode avançar pelo barranco. Uma lâmina enterrada
+    // não sustenta o nadador. Em canais, se o chão chega aos pés
+    // (1 m abaixo do centro), o personagem continua em pé.
+    const inland = lake && !lake.small &&
+      (lake.ocean || (lake.linear ? g.ok && level-g.h>1 : !g.ok || level>=g.h));
+    return { ground:g.h, ok:g.ok, water:!paved && (sea || !!inland), level, surf };
   }
   // piso sob os pés: terreno, pista/calçada/ponte e topo de objetos sólidos (telhado, pedra, banco, muro)
   floorOf(e, feet) {
@@ -294,8 +305,12 @@ export class Player {
       const stride = Math.hypot(this.x - x0, this.z - z0);
       // Um paredão não é um degrau. Comparar com a inclinação local
       // para o mesmo limite valer em passos curtos e longos.
-      if (!swim && here.ok && e.ok && !e.water && stride > 0 &&
-          e.ground > feet && e.ground - here.ground > stride * MAX_WALK_SLOPE && !e.surf) {
+      // Ao sair da água o apoio anterior é a superfície, não o fundo.
+      const limit = stride * MAX_WALK_SLOPE;
+      const steep = swim
+        ? here.water && e.ground - here.level > Math.max(.45,limit)
+        : !e.surf && e.ground > feet && e.ground - here.ground > limit;
+      if (steep && here.ok && e.ok && !e.water && stride > 0) {
         this.x = x0; this.z = z0; this.pfloor = prevFloor;
         this.vx = this.vz = 0; e = here;
       }
@@ -466,6 +481,14 @@ export class CameraRig {
     this.near = !fp && dist < 1.1; // parede logo atrás: a câmera encosta na cabeça e o personagem some (senão o capacete tapa a tela)
     const up = fp ? (ground ? 0.72 : 0.2) : ground ? 0.95 : p.hover ? 1.0 : 1.25;
     const C = { x: p.x - L.x * dist + (fp ? L.x * 0.25 : 0), y: p.y + up - L.y * dist, z: p.z - L.z * dist + (fp ? L.z * 0.25 : 0) };
+    // Filtrar somente a altura visual dos passos. A física continua sobre
+    // o triângulo exato, e a proteção contra encostas tem a última palavra.
+    if (p.mode === 'walk' && p.onGround) {
+      const delta = (this.walkY ?? p.y) - p.y;
+      const lag = Math.abs(delta) < .75 ? clamp(delta * Math.exp(-dt * 10), -.16, .16) : 0;
+      this.walkY = p.y + lag;
+      C.y += lag;
+    } else this.walkY = null;
     const g = terrain.heightAt(C.x, C.z, true);
     // Em cristas e encostas a câmera precisa de folga também nas laterais.
     if (g.ok) { let top = g.h; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, h2 = terrain.heightAt(C.x + Math.cos(a) * 4, C.z + Math.sin(a) * 4, true); if (h2.ok) top = Math.max(top, h2.h); } if (C.y < top + 1.2) C.y = top + 1.2; }

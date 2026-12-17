@@ -122,7 +122,7 @@ export class Hero {
     this.fallback = fallback; // boneco simples, mostrado até o modelo carregar (ou se não carregar)
     if (fallback) this.root.add(fallback.root);
     this.ready = false; this.t = 0; this.w = 0; this.prone = 0; this.cur = {}; this.phase = 0; this.waveT = 0;
-    this.flipT = 0; this.flipDur = 0.62; this.roll = 0; this.sink = 0; this.swimMix = 0; this.swimRoll = 0; this.swimSink = 0; this.swimProne = 1; this.breath = 0; this.breathSide = 1; this.strokeN = 0; this.strokeSide = 1; this.halfK = 0; this.superT = 0; this.dashT = 0; this.rollT = 0; this.popT = 1; this.lean = 0; this.crouch = 0; this.spin = 0;
+    this.flipT = 0; this.flipDur = 0.62; this.roll = 0; this.sink = 0; this.swimMix = 0; this.swimRoll = 0; this.swimSink = 0; this.swimProne = 1; this.breath = 0; this.breathSide = 1; this.strokeN = 0; this.strokeSide = 1; this.halfK = 0; this.superT = 0; this.dashT = 0; this.rollT = 0; this.popT = 1; this.lean = 0; this.crouch = 0; this.spin = 0; this.floatT = 0; this.floatMix = 0; this.fallMix = 0; this.fallProne = 0; this.fallRoll = 0;
     this.handL = new THREE.Vector3(); this.handR = new THREE.Vector3();
     this.colors = { suit: '#1c3f9e', acc: '#ff6a1a', wing: '#eeeeee' };
     this.q1 = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.mq = new THREE.Quaternion(); this.v1 = new THREE.Vector3(); this.v2 = new THREE.Vector3();
@@ -268,7 +268,8 @@ export class Hero {
   flip() { this.flipT = this.flipDur; }
   superLand() { this.superT = 0.75; }
   dash(air) { if (air) this.rollT = 0.5; else this.dashT = 0.32; }
-  // s: { mode, speed (horizontal m/s), vy, air (fora do chão), turbo 0..1, hover, landing 0..1, turn (rad/s) }
+  // s: { mode, speed (horizontal m/s), vy, air (fora do chão), turbo 0..1, hover, landing 0..1, turn (rad/s),
+  //      descend (descendo para pousar), agl (altura sobre o chão, m) }
   animate(dt, s) {
     this.t += dt;
     if (!this.ready) { this.fallback?.animate(dt, { fly: s.mode === 'walk' || s.mode === 'swim' ? 0 : s.hover ? 0.5 : 1, upright: s.hover, spread: s.mode === 'glide' ? 1 : 0.5, walk: s.mode === 'walk' ? s.speed : 0, boost: s.turbo, flutter: 0.5 }); if (this.fallback) { this.handL.copy(this.fallback.handL); this.handR.copy(this.fallback.handR); } return; }
@@ -283,14 +284,16 @@ export class Hero {
     let pose = null, w = 0, prone = 0;
     if (s.mode === 'fly') {
       w = 1;
-      if (s.hover) { pose = POSES.hover; prone = 0.1 + clamp(s.speed / 14, 0, 1) * 0.35; }
+      if (s.descend) { pose = this.fallPose(dt, s); prone = this.fallProne; }
+      else if (s.hover) { pose = POSES.hover; prone = 0.1 + clamp(s.speed / 14, 0, 1) * 0.35; }
       else { pose = s.turbo > 0.5 ? (s.speed > 600 ? POSES.turbo : POSES.hero) : POSES.cruise; prone = 1; }
     } else if (s.mode === 'glide') { pose = POSES.glide; w = 1; prone = 1; }
     else if (s.mode === 'swim') { pose = this.swimPose(dt, s); w = 1; prone = this.swimProne; }
     else if (this.superT > 0) { pose = POSES.superland; w = Math.min(1, this.superT * 5); }
     else if (s.landing > 0.05) { pose = POSES.land; w = s.landing; }
     else if (this.flipT > 0) { pose = POSES.tuck; w = 1; }
-    else if (s.air) { pose = s.vy > 1.5 ? POSES.jump : POSES.fall; w = 1; prone = s.vy < -18 ? 0.55 : 0; }
+    else if (s.air && s.vy < -9) { pose = this.fallPose(dt, s); w = 1; prone = this.fallProne; }
+    else if (s.air) { pose = s.vy > 1.5 ? POSES.jump : POSES.fall; w = 1; }
     else if (this.dashT > 0) { pose = POSES.dash; w = Math.min(1, this.dashT * 8); }
     this.w = lerp(this.w, w, k(pose && pose.fast ? 16 : 9)); this.prone = lerp(this.prone, prone, k(5));
     // ---- animações de chão: parado / andando / correndo ----
@@ -310,8 +313,10 @@ export class Hero {
     this.spin = this.rollT > 0 ? Math.PI * 2 * ease(1 - this.rollT / 0.5) : 0;
     this.tilt.rotation.z = this.lean + this.spin;
     // nado: o tronco rola em volta do próprio eixo a cada braçada e, parado, o corpo afunda até os ombros
-    const swimming = s.mode === 'swim';
-    this.roll = lerp(this.roll, swimming ? this.swimRoll : 0, k(swimming ? 14 : 6));
+    // na queda o corpo balança devagar em volta do próprio eixo, como quem se equilibra no vento
+    const swimming = s.mode === 'swim', falling = (s.mode === 'fly' && s.descend) || (s.air && s.vy < -9);
+    if (!falling) this.fallMix = lerp(this.fallMix, 0, k(4));
+    this.roll = lerp(this.roll, swimming ? this.swimRoll : falling ? this.fallRoll : 0, k(swimming ? 14 : 6));
     this.sink = lerp(this.sink, swimming ? this.swimSink : 0, k(4));
     this.tilt.rotation.y = this.roll;
     this.crouch = lerp(this.crouch, this.superT > 0 ? 0.5 : 0, k(this.superT > 0 ? 30 : 7));
@@ -361,10 +366,38 @@ export class Hero {
       this.wingGeo.attributes.position.needsUpdate = true; this.wingGeo.computeVertexNormals();
     }
   }
+  // Queda / descida para pousar. Alto e rápido: queda livre de barriga para baixo em arco (braços em W, pernas
+  // dobradas para trás, cabeça erguida olhando o horizonte), com o vento sacudindo antebraços e canelas.
+  // Perto do chão (ou devagar) o corpo vira em pé: olha para baixo, braços abertos se equilibrando e joelhos à frente,
+  // prontos para amortecer o pouso. A mistura segue a altura sobre o chão e a velocidade de queda.
+  fallPose(dt, s) {
+    const fast = clamp((-s.vy - 6) / 14, 0, 1), high = clamp(((s.agl ?? 1000) - 10) / 22, 0, 1);
+    this.fallMix = lerp(this.fallMix, fast * high, 1 - Math.exp(-dt * 3));
+    const f = this.fallMix, t = this.t;
+    const gust = clamp(-s.vy / 50, 0.25, 1), w1 = Math.sin(t * 17) * 0.07 * gust, w2 = Math.sin(t * 13.3 + 1.1) * 0.07 * gust;
+    const b1 = Math.sin(t * 2.3), b2 = Math.sin(t * 1.9 + 0.8);
+    const dive = {
+      SP: [0, 1, -0.18], HD: [0, 0.78, -0.62],
+      LA: [0.86, 0.42, -0.3 + w1], LF: [0.38, 0.88, -0.25 + w2], RA: [-0.86, 0.42, -0.3 + w2], RF: [-0.38, 0.88, -0.25 + w1],
+      LU: [0.24, -0.96, -0.12], LL: [0.2, -0.55 + w2, -0.8], RU: [-0.24, -0.96, -0.12], RL: [-0.2, -0.55 + w1, -0.8],
+    };
+    const prep = {
+      SP: [0, 1, 0.1], HD: [0, 0.95, 0.32],
+      LA: [0.9 + 0.05 * b1, -0.12 + 0.14 * b1, 0.12], LF: [0.85, 0.2 + 0.14 * b1, 0.3],
+      RA: [-0.9 - 0.05 * b2, -0.12 + 0.14 * b2, 0.12], RF: [-0.85, 0.2 + 0.14 * b2, 0.3],
+      LU: [0.14, -0.78, 0.6], LL: [0.1, -0.96, -0.25], RU: [-0.14, -0.86, 0.48], RL: [-0.1, -0.96, -0.28],
+    };
+    const out = {};
+    for (const key of ORDER) { const a = prep[key], b = dive[key]; out[key] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
+    this.fallProne = lerp(0.04, 0.85, f);
+    this.fallRoll = (Math.sin(t * 1.3) * 0.07 + Math.sin(t * 0.7 + 2) * 0.04) * (0.4 + 0.6 * f);
+    return out;
+  }
   // Nado. Andando: crawl — braço entra estendido à frente, o antebraço desce (cotovelo alto) e puxa por baixo do peito
   // até a coxa, sai e volta por cima da água com o cotovelo alto e a mão solta; o tronco rola para o lado do braço que
   // puxa, a cabeça vira para respirar a cada 3 braçadas (um lado e depois o outro) e as pernas batem 6 vezes por ciclo.
   // Parado: em pé com a água nos ombros, remando com as mãos e pedalando com as pernas. Um mistura no outro pela velocidade.
+  // Parado por uns segundos: deita de costas e boia, braços abertos remando de leve, pernas soltas, balançando nas ondas.
   swimPose(dt, s) {
     const sp = clamp(s.speed, 0, 6), TAU = Math.PI * 2;
     this.swimMix = lerp(this.swimMix, clamp((sp - 0.25) / 0.9, 0, 1), 1 - Math.exp(-dt * 2.5));
@@ -405,6 +438,24 @@ export class Hero {
     this.swimRoll = -r + side * 0.2 * bt;
     this.swimProne = lerp(0.12, 1, m);
     this.swimSink = lerp(-0.42 + Math.sin(q) * 0.03, Math.sin(p * 2) * 0.025, m);
+    // boiar: só depois de ficar parado; qualquer movimento desfaz logo (vira de volta para nadar)
+    this.floatT = s.speed < 0.2 ? this.floatT + dt : 0;
+    const want = this.floatT > 2.2 ? 1 : 0;
+    this.floatMix = lerp(this.floatMix, want, 1 - Math.exp(-dt * (want ? 1.1 : 4)));
+    const fl = this.floatMix;
+    if (fl > 0.001) {
+      const t = this.t, sc = Math.sin(t * 1.6), wv = Math.sin(t * 0.9);
+      const fp = {
+        SP: [0, 1, -0.04], HD: [0, 0.97, 0.22 + 0.04 * Math.sin(t * 1.1)],
+        LA: [0.9, 0.3, -0.12], LF: [0.88, 0.4 + 0.12 * sc, -0.05 + 0.18 * sc], RA: [-0.9, 0.3, -0.12], RF: [-0.88, 0.4 + 0.12 * sc, -0.05 + 0.18 * sc],
+        LU: [0.2, -0.98, 0.04], LL: [0.22, -0.97, -0.02 + 0.05 * wv], RU: [-0.2, -0.98, 0.04], RL: [-0.22, -0.97, -0.02 - 0.05 * wv],
+      };
+      for (const key of ORDER) { const a = out[key], b = fp[key]; out[key] = [a[0] + (b[0] - a[0]) * fl, a[1] + (b[1] - a[1]) * fl, a[2] + (b[2] - a[2]) * fl]; }
+      this.breath *= 1 - fl;
+      this.swimRoll = lerp(this.swimRoll, Math.sin(t * 0.7) * 0.07 + Math.sin(t * 1.3 + 1) * 0.03, fl);
+      this.swimProne = lerp(this.swimProne, -0.88, fl);
+      this.swimSink = lerp(this.swimSink, -0.03 + Math.sin(t * 1.4) * 0.025, fl);
+    }
     return out;
   }
 }

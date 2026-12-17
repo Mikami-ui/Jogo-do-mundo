@@ -1,3 +1,4 @@
+import {localWind} from './winds.js';
 // Atlas — explorador do mundo real em 3D.
 import { snowOffset } from './climate.js';
 import * as THREE from 'three';
@@ -195,7 +196,7 @@ const PLACES = [
 ];
 
 // ---------------- ajustes ----------------
-const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', planes: true, char: 'm', full: true, boost: 1, bld: true, dist: '1', lbl: true, snd: true, inv: false, blur: true, sens: 1 };
+const DEFAULTS = { now: true, hour: 12, ts: '1', season: 'auto', weather: 'live', quality: 'auto', img: 'esri', chao: 'cores', relevo: 'auto', suit: '#1c3f9e', acc: '#ff6a1a', helmet: '#eeeeee', trail: '#ffffff', ui: '#2fe37a', planes: true, char: 'm', full: true, boost: 1, bld: true, dist: '1', lbl: true, snd: true, inv: false, blur: true, sens: 1 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('jdm-settings') || '{}') }; } catch (e) { /* sem storage */ }
 const saveS = () => { try { localStorage.setItem('jdm-settings', JSON.stringify(S)); } catch (e) { /* ok */ } };
@@ -238,7 +239,7 @@ const G = {
   uFlat: { value: S.chao === 'foto' ? 0 : 1 }, uFlatD: { value: new THREE.Vector2(1500, 5000) }, // chão em cores lisas até 1,5 km, foto a partir de 5 km
   uLights: { value: null }, uLightsBox: { value: new THREE.Vector4() }, uLightsOn: { value: 0 }, // luzes das cidades à noite (foto noturna da NASA)
   uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uSouth: { value: 0 }, // lua no céu (posição real; a fase sai da luz do sol)
-  uCirrus: { value: 0 }, uCloudOff: { value: new THREE.Vector2() }, // cirros (véus altos) e quanto o vento levou as nuvens (m)
+  uCirrusOff: { value: new THREE.Vector2() }, uCirrus: { value: 0 }, uCloudOff: { value: new THREE.Vector2() }, // cirros (véus altos) e quanto o vento levou as nuvens (m)
   uWindS: { value: 3 }, uWet: { value: 0 }, // vento do lugar (m/s) e chão molhado de chuva (0–1)
   uFrozen: { value: 0 }, // lagos e rios congelados (0–1): a água do mapa e o chão-água do relevo
   // cor da água (linear): mar azul claro; água doce (lago, lagoa, rio) verde de lagoa
@@ -681,6 +682,42 @@ async function playHere() {
 $('btn-menu').onclick = () => toggleMenu();
 $('menu-close').onclick = () => toggleMenu(false);
 $('btn-cam').onclick = () => toast(rig.next());
+// Detalhe do relevo (configurações): 10 m ou 5 m. Sem escolha do jogador, vale a do aparelho: computador e celular
+// forte (8 GB e 8 núcleos ou mais) começam em 5 m; os demais, e o modo seguro, em 10 m. Tocou numa opção, ela fica salva
+// até ele trocar. ?relevo=5m|10m força só nesta visita (medições). Nas prévias (window.ATLAS_RELEVO5M) há também um
+// botão rápido na barra de cima, ligado à mesma opção.
+const relevoAuto = () => {
+  if (safeMode) return '10';
+  if (!matchMedia('(pointer: coarse)').matches) return '5';
+  return (navigator.deviceMemory || 0) >= 8 && (navigator.hardwareConcurrency || 0) >= 8 ? '5' : '10';
+};
+if (S.relevo === 'auto') { try { const o = localStorage.getItem('jdm-relevo5m'); if (o === '1' || o === '0') { S.relevo = o === '1' ? '5' : '10'; saveS(); } } catch (e) { /* ok */ } }
+const relevoQ = new URLSearchParams(location.search).get('relevo');
+const relevoNow = () => (relevoQ === '5m' ? '5' : relevoQ === '10m' ? '10' : S.relevo === '5' || S.relevo === '10' ? S.relevo : relevoAuto());
+let relevoBtn = null;
+function applyRelevo() {
+  const r = relevoNow();
+  terrain.setFineRes(r === '5' ? 2 : 1);
+  $('set-relevo').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === r));
+  $('set-relevo-v').textContent = S.relevo === 'auto' ? 'Escolhido automaticamente para este aparelho: ' + r + ' m.' : '';
+  if (relevoBtn) { relevoBtn.textContent = r + ' m'; relevoBtn.title = 'Detalhe do relevo: ' + r + ' m (toque para trocar)'; relevoBtn.style.borderColor = r === '5' ? 'var(--acc)' : ''; }
+}
+function setRelevo(v) {
+  S.relevo = v; saveS(); applyRelevo();
+  toast(v === '5' ? 'Relevo 5 m: só onde há laser (Europa, EUA, Japão…). No Brasil não muda.' : 'Relevo 10 m', 3.5);
+}
+for (const v of ['10', '5']) {
+  const b = document.createElement('button'); b.textContent = v + ' m'; b.dataset.v = v;
+  b.onclick = () => setRelevo(v);
+  $('set-relevo').appendChild(b);
+}
+if (typeof window !== 'undefined' && window.ATLAS_RELEVO5M) {
+  relevoBtn = document.createElement('button');
+  relevoBtn.id = 'btn-relevo'; relevoBtn.className = 'ib'; relevoBtn.style.cssText = 'width:auto;padding:0 10px;font:600 13px/1 system-ui,sans-serif;color:#fff';
+  relevoBtn.onclick = () => setRelevo(relevoNow() === '5' ? '10' : '5');
+  $('topbar').prepend(relevoBtn);
+}
+applyRelevo();
 $('menu').addEventListener('click', (e) => { if (e.target.id === 'menu') toggleMenu(false); });
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   if (!b.classList.contains('on')) { sound.init(); sound.uiTab(); }
@@ -1179,7 +1216,7 @@ async function go(p) {
   $('wmap-act').classList.add('hidden');
   $('wmap-info').textContent='Arraste para girar. Aproxime com dois dedos e toque para escolher um destino.';
   frame.set(p.lat, p.lon);
-  terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.cellKey = ''; game.stop(true);
+  terrain.reset(); buildings.clear(); world.clear(); effects.clear(); clouds.resetOrigin(); game.stop(true);
   player.x = 0; player.z = 0;
   player.y = p.alt ?? (Math.abs(p.lat)>=MERC_LAT ? iceHeight(p.lat,p.lon)+650 : 1500);
   follow = null; watchPlane = null;
@@ -1233,19 +1270,22 @@ function seasonal(lat, doy) {
 }
 
 // ---------------- laço principal ----------------
-const clock = new THREE.Clock();
+let previousFrame;
 const tmpV = new THREE.Vector3(), fwdV = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 let stepAcc = 0, prevYaw = 0, lastStroke = -1;
 const menuT = Math.floor(Date.now() / 86400000) * 86400000 + 11.5 * 3600000; // 11h30 no Mont Blanc (fuso ~UTC)
 let hudT = 0, fps = 60;
 // um erro num quadro não pode apagar a tela para sempre: é mostrado na tela e o jogo tenta seguir
-function loop() {
+function loop(stamp) {
   requestAnimationFrame(loop);
-  try { tick(); } catch (e) { reportError(e); }
+  // O início da execução pode atrasar mesmo em quadros igualmente espaçados.
+  // Usar a linha do tempo do navegador evita alternar passos longos e curtos.
+  const dt = Math.min(Math.max(0, stamp - (previousFrame ?? stamp)) / 1000, 0.1);
+  previousFrame = stamp;
+  try { tick(dt); } catch (e) { reportError(e); }
 }
-function tick() {
+function tick(dt) {
   const t0 = performance.now();
-  const dt = Math.min(clock.getDelta(), 0.1);
   fps = lerp(fps, 1 / Math.max(dt, 1e-3), 0.05);
   autoQuality(dt, fps);
   G.uTime.value += dt;
@@ -1328,7 +1368,9 @@ function tick() {
   // rebase da origem para manter precisão
   if (Math.hypot(player.x, player.z) > 20000) {
     const ox = player.x, oz = player.z;
+    const mx=frame.localToMx(ox);
     prevYaw += frame.rebase(player, rig);
+    clouds.shift(ox,oz,player.y,mx);
     for (const tr of [effects.trailL, effects.trailR]) for (const p of tr.pts) { p.x -= ox; p.z -= oz; }
     for (let i = 0; i < effects.NP; i++) { effects.pw[i * 3] -= ox; effects.pw[i * 3 + 2] -= oz; }
     game.shift(ox, oz);
@@ -1446,7 +1488,13 @@ function tick() {
   globe.update(ll.lat, ll.lon, camAlt, C, frame, viewTurn,
     playing && S.weather==='live' && Math.abs(simUtc+hourOffsetMs-Date.now())<1800000);
   sky.update(camera);
-  { const wd2 = (weather.windDir + 180) * DEG, ws2 = weather.wind / 3.6; clouds.update(dt, C, { x: Math.sin(wd2) * ws2, z: -Math.cos(wd2) * ws2 }); deck.update(dt, C, weather.cov ?? 0, weather.base ?? 2000, clouds.mat.uniforms.uDark.value); }
+  {
+    const dir=(weather.windDir+180)*DEG, speed=weather.wind/3.6;
+    const surface={x:Math.sin(dir)*speed,z:-Math.cos(dir)*speed};
+    const winds=weather.live?weather.upperWinds:null;
+    clouds.update(dt,C,surface,localWind(winds,weather.base+300),localWind(winds,10400));
+    deck.update(dt,C,weather.cov??0,weather.base??2000,clouds.mat.uniforms.uDark.value);
+  }
   G.uCirrus.value = smooth(0.08, 0.45, weather.cov) * (1 - smooth(0.75, 0.97, weather.cov)) * 0.85; // véus altos com céu parcialmente nublado
   buildings.snowRoof = world.snowRoof = env.snowy;
   // casas, água e nomes: OpenFreeMap; se indisponível, prédios pelo Overpass
@@ -1492,6 +1540,7 @@ function tick() {
   avatar.animate(dt, {
     turn: yawRate, mode: player.mode, speed: flying ? player.speed : player.hspeed, vy: player.vy, air: player.mode === 'walk' && !player.onGround,
     turbo: player.mode === 'fly' && !player.hover ? player.boostAmt : 0, hover: player.hover, landing: clamp(player.landT / 0.3, 0, 1),
+    descend: player.mode === 'fly' && player.landing, agl: player.agl,
   });
   avatar.root.visible = rig.mode !== 2 && !rig.near;
   // braçada: a mão entra na água → respingo nela e som no ritmo do nado
@@ -1580,7 +1629,10 @@ function updateHUD(ll, pll, camAlt, doy) {
   }
   const air = player.y > 90000 ? '' : ` · ${Math.round(env.tempAir)} °C no ar`;
   $('loc-wx').textContent = `${t} · ${seasonName(pll.lat, doy)} · ${weather.desc || ''}${weather.live ? (weather.forecast ? ' (previsão)' : ' (ao vivo)') : ''} · ${Math.round(weather.temp)} °C no solo${air} · vento ${Math.round(weather.wind)} km/h · nuvens ${Math.round(weather.cover)}%`;
-  if (camAlt>=20000) $('loc-wx').textContent = globe.weather.label+' · '+t;
+  if (camAlt>=20000) {
+    const modis=globe.weather.enabled && globe.modis;
+    $('loc-wx').textContent=modis?.texture ? modis.label : (modis ? modis.label+' · ' : '')+globe.weather.label+' · '+t;
+  }
   // bússola
   const hd = (((player.yaw+frame.turnTo(pll)) / DEG) % 360 + 360) % 360;
   const strip = $('compass-strip');
@@ -1616,7 +1668,7 @@ resize();
 G.uSunDir.value.set(0.3, 0.6, -0.5).normalize();
 globe.loadTextures(S.img);
 $('boot').textContent = 'Versão ' + (typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev');
-loop();
+requestAnimationFrame(loop);
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0); rig.mode = 1;
 document.addEventListener('visibilitychange', () => { if (sound.ctx) { if (document.hidden) sound.ctx.suspend?.(); else sound.ctx.resume?.(); } }); // sem som com o jogo em segundo plano
