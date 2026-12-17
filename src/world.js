@@ -26,6 +26,16 @@ const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i
 // cumeeiras (23–25 m): o corpo do prédio sumia e sobravam lajes finas voando, com árvores da foto no lugar dos telhados.
 // Para cada contorno com partes: se nenhuma parte dentro dele chega ao chão, devolve a base da parte mais baixa (o contorno
 // entra do chão até ali). Contorno sem parte dentro (nesta célula) ou com parte no chão: fica como antes (só as partes).
+// Quarteirão com prédio que passa da borda dele (o Pentágono tem 470 m; o quarteirão, ~380 m): a caixa de todos os
+// contornos (coordenadas da célula), ou null se tudo cabe no quadrado do quarteirão. A malha é montada pela distância até
+// essa caixa: de longe apareciam só as cumeeiras dos quarteirões vizinhos, sem o corpo do prédio.
+export function chunkReach(ch, half) {
+  let x0 = ch.cx - half, x1 = ch.cx + half, z0 = ch.cz - half, z1 = ch.cz + half;
+  for (const r of ch.recs) for (const p of r.rings[0]) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1]; }
+  return x0 < ch.cx - half || x1 > ch.cx + half || z0 < ch.cz - half || z1 > ch.cz + half ? [x0, z0, x1, z1] : null;
+}
+// distância da origem (câmera) até a caixa [x0, z0, x1, z1] deslocada por (ox, oz) e escalada por s
+export const boxDist = (b, ox, oz, s) => Math.hypot(Math.max(ox + b[0] * s, 0, -(ox + b[2] * s)), Math.max(oz + b[1] * s, 0, -(oz + b[3] * s)));
 export function partFloors(B, P) {
   const res = new Map(); if (!B || !P) return res;
   const pts = [];
@@ -384,6 +394,7 @@ export class World {
       }
     };
     if (c.layers.ov) { addB(c.layers.ov.building, true); addB(c.layers.ov.building_part, true); } else addB(c.layers.building, false);
+    for (const ch of c.chunks) ch.bb = chunkReach(ch, sizeL / CG / 2);
     const surroundings=border.recs.length ? [...c.chunks,border] : c.chunks;
     const buildRecGrid = () => { c.recGrid = new Map();
     for (const ch of surroundings) for (const r of ch.recs) {
@@ -1216,9 +1227,10 @@ export class World {
           if (ch.tset) ch.tset.on = on;
         }
         if (!ch.recs.length) continue;
-        if (!ch.mesh && !ch.empty && d < this.bDist && d < bd) { bd = d; best = [c, ch, d < 90]; }
-        else if (ch.mesh && !ch.fine && d < 60 && d < bd) { bd = d; best = [c, ch, true]; } // chegou perto: refaz com os detalhes finos
-        else if (ch.mesh && d > this.bDist * 1.5 + 150) { for (const m of [ch.mesh, ch.roof]) if (m) { this.group.remove(m); m.geometry.dispose(); c.meshes.splice(c.meshes.indexOf(m), 1); } this.physics?.removeGroup(ch.pg); ch.mesh = ch.roof = null; ch.fp = null; ch.pg = null; }
+        const dB = ch.bb ? boxDist(ch.bb, ox, oz, s) : d; // prédio maior que o quarteirão: até a borda do prédio (chunkReach)
+        if (!ch.mesh && !ch.empty && dB < this.bDist && dB < bd) { bd = dB; best = [c, ch, dB < 90]; }
+        else if (ch.mesh && !ch.fine && dB < 60 && dB < bd) { bd = dB; best = [c, ch, true]; } // chegou perto: refaz com os detalhes finos
+        else if (ch.mesh && dB > this.bDist * 1.5 + 150) { for (const m of [ch.mesh, ch.roof]) if (m) { this.group.remove(m); m.geometry.dispose(); c.meshes.splice(c.meshes.indexOf(m), 1); } this.physics?.removeGroup(ch.pg); ch.mesh = ch.roof = null; ch.fp = null; ch.pg = null; }
       }
     }
     if (best) {

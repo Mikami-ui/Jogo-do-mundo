@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { partFloors } from '../../src/world.js';
+import { partFloors, chunkReach, boxDist } from '../../src/world.js';
+import { toPolygons } from '../../src/mvt.js';
 
 // recorte do tile z14 do Overture (release 2026-12-16) em volta do Pentágono: contornos com partes e as partes
 const PT = JSON.parse(readFileSync(new URL('./auditoria/imagens/pentagono-overture.json', import.meta.url)));
@@ -38,4 +39,28 @@ test('partFloors: parte no chão, parte no pátio (furo) e parte fora não dão 
   assert.equal(partFloors(layer([outline]), layer([{ props: { is_underground: true, min_height: 0 }, geom: [sq(1200, 1200, 1300, 1300)] }, alto(2500, 2500, 9)])).get(outline), 9);
   // contorno sem has_parts nunca entra aqui
   assert.equal(partFloors(layer([{ props: { height: 10 }, geom: outline.geom }]), layer([alto(1200, 1200, 20)])).size, 0);
+});
+
+test('Pentágono pela lista de lugares: o quarteirão do corpo (470 m, maior que o quarteirão) monta a malha pela borda do prédio', () => {
+  // tile z14 a 38,87° N: ~1905 m de lado, quarteirões (CG = 5) de ~381 m; a câmera do lugar fica a ~620 m do centro
+  const sizeL = 40075016.686 * Math.cos(38.871 * Math.PI / 180) / 2 ** 14, CG = 5, half = sizeL / CG / 2;
+  const pent = PT.building.features.find((f) => f.props.height === 23 && f.props.class === 'government');
+  const sc = sizeL / PT.building.extent;
+  const rings = toPolygons(pent.geom).map((p) => [p.outer.map((q) => [q[0] * sc, q[1] * sc])]);
+  let cx = 0, cz = 0; for (const p of rings[0][0]) { cx += p[0]; cz += p[1]; } cx /= rings[0][0].length; cz /= rings[0][0].length;
+  const ch = { cx: (Math.floor(cx / sizeL * CG) + 0.5) * sizeL / CG, cz: (Math.floor(cz / sizeL * CG) + 0.5) * sizeL / CG, recs: [{ rings: rings[0] }] };
+  const bb = chunkReach(ch, half);
+  assert.ok(bb, 'o Pentágono passa da borda do quarteirão');
+  assert.ok(bb[2] - bb[0] > 2 * half || bb[3] - bb[1] > 2 * half || bb[0] < ch.cx - half);
+  // câmera a 620 m do centro do prédio, rumo 215° (vindo de sudoeste), na origem; célula deslocada para isso
+  const az = 215 * Math.PI / 180, camX = cx + 620 * Math.sin(az), camZ = cz - 620 * Math.cos(az);
+  const ox = -camX, oz = -camZ; // s = 1 (mesma escala)
+  const dQuad = Math.hypot(Math.max(Math.abs(ox + ch.cx) - half, 0), Math.max(Math.abs(oz + ch.cz) - half, 0));
+  const dPred = boxDist(bb, ox, oz, 1);
+  assert.ok(dPred < 380, `borda do prédio a ${dPred.toFixed(0)} m: dentro do alcance médio (380 m)`);
+  assert.ok(dPred <= dQuad);
+  // quarteirão de casinhas: nada passa da borda, a conta fica a de antes
+  assert.equal(chunkReach({ cx: 100, cz: 100, recs: [{ rings: [[[60, 60], [90, 60], [90, 90]]] }] }, 50), null);
+  assert.equal(boxDist([-10, -10, 10, 10], 0, 0, 1), 0);
+  assert.equal(boxDist([0, 0, 10, 10], 30, 40, 1), 50);
 });

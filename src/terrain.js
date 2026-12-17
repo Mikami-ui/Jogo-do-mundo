@@ -195,13 +195,17 @@ void main(){
 // Crystal City). A sombra é quase preta ou com o azul estourado sobre o verde (ruído do JPEG no escuro) e, na média de
 // ~32 m em volta (mipmap da foto), se mistura com telhados e asfalto claros e deixa de ser azul; o mar e a lagoa
 // continuam azuis. Cores lineares (a foto é sRGB). Medido em fotos reais da Esri: tests/geo/auditoria/imagens/agua-foto.py
-export const AGUA_FOTO = { pxBR: 2.2, pxBG: 0.85, pxBGmax: 2.0, pxLum: [0.006, 0.22], areaM: 32, arBR: 1.6, arBG: 0.8, arBGmax: 2.0, arLum: [0.006, 0.22] };
+// Nos centros de arranha-céus (Tóquio, Osaka, Miami, Jacarta) a sombra é tão larga que a área de ~32 m inteira fica
+// azul-escura: aí olha também a média de ~128 m (lgUp níveis de mip acima), que já pega telhado e rua e deixa de ser
+// azul; o mar, a baía e a lagoa continuam azuis nessa escala. Varredura de 91 lugares: agua-mundo.py
+export const AGUA_FOTO = { pxBR: 2.2, pxBG: 0.85, pxBGmax: 2.0, pxLum: [0.006, 0.22], areaM: 32, arBR: 1.6, arBG: 0.8, arBGmax: 2.0, arLum: [0.006, 0.22], lgUp: 2, lgBR: 1.3 };
 const LUM = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-// p = cor do pixel, a = cor média da área em volta (mesma regra do shader, para os testes)
-export function fotoAgua(p, a, W = AGUA_FOTO) {
+// p = cor do pixel, a = cor média da área em volta, a2 = média da área maior (mesma regra do shader, para os testes)
+export function fotoAgua(p, a, a2, W = AGUA_FOTO) {
   const l = LUM(p), la = LUM(a);
   return p[2] > p[0] * W.pxBR && p[2] > p[1] * W.pxBG && p[2] < p[1] * W.pxBGmax && l > W.pxLum[0] && l < W.pxLum[1]
-    && a[2] > a[0] * W.arBR && a[2] > a[1] * W.arBG && a[2] < a[1] * W.arBGmax && la > W.arLum[0] && la < W.arLum[1];
+    && a[2] > a[0] * W.arBR && a[2] > a[1] * W.arBG && a[2] < a[1] * W.arBGmax && la > W.arLum[0] && la < W.arLum[1]
+    && a2[2] > a2[0] * W.lgBR;
 }
 const SRGB_LIN = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 const gf = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v)); // número como float do GLSL
@@ -213,7 +217,8 @@ bool fotoAguaPx(vec3 p, float l) {
 bool fotoAguaArea(vec3 a) {
   float la = dot(a, vec3(0.2126, 0.7152, 0.0722));
   return a.b > a.r * ${gf(W_.arBR)} && a.b > a.g * ${gf(W_.arBG)} && a.b < a.g * ${gf(W_.arBGmax)} && la > ${gf(W_.arLum[0])} && la < ${gf(W_.arLum[1])};
-}`;
+}
+bool fotoAguaLonge(vec3 a) { return a.b > a.r * ${gf(W_.lgBR)}; }`;
 
 const FRAG = /* glsl */`
 #include <common>
@@ -356,9 +361,12 @@ void main(){
   // faixa de areia na beira-mar: clara e amarelada na foto → é chão, não água
   if (water && uHasTex > 0.5 && raw.r > raw.b * 1.12 && rlum > 0.16) water = false;
   // mar e lagoas rasas que o relevo marca 1–4 m acima de zero: azul-escuro na foto → é água. Só se a área de ~32 m
-  // em volta também for azul-escura: sombra de prédio não é lagoa (AGUA_FOTO)
-  else if (!water && uHasTex > 0.5 && vH < 12.0 && fotoAguaPx(raw, rlum))
-    water = fotoAguaArea(mix(textureLod(uTex, tuv, clamp(log2(${gf(W_.areaM)} * uUvX.z * 256.0 / uTileSize), 0.0, 8.0)).rgb, coarse, blend));
+  // em volta também for azul-escura e a de ~128 m ainda azul: sombra de prédio não é lagoa (AGUA_FOTO)
+  else if (!water && uHasTex > 0.5 && vH < 12.0 && fotoAguaPx(raw, rlum)) {
+    float lvA = log2(${gf(W_.areaM)} * uUvX.z * 256.0 / uTileSize);
+    water = fotoAguaArea(mix(textureLod(uTex, tuv, clamp(lvA, 0.0, 8.0)).rgb, coarse, blend))
+      && fotoAguaLonge(mix(textureLod(uTex, tuv, clamp(lvA + ${gf(W_.lgUp)}, 0.0, 8.0)).rgb, coarse, blend));
+  }
   // onde o mapa de ruas diz o que é, ele manda: água turva da baía (verde-marrom na foto) continua sendo mar
   // (a cor da foto confundia com areia ou asfalto e, molhada de chuva, ficava preta) e a areia da praia é chão.
   // Cobertura contínua nos pixels mistos do mapa. Sem mapa conserva a
@@ -1678,17 +1686,25 @@ export class Terrain {
     const o = (py * 256 + px) * 4, p = n.tex.pixels;
     return [p[o], p[o + 1], p[o + 2]];
   }
-  // a foto diz que aqui é água (AGUA_FOTO: o pixel e a média de ~32 m em volta, como o shader)? null = foto não carregou
+  // a foto diz que aqui é água (AGUA_FOTO: o pixel e as médias de ~32 m e ~128 m em volta, como o shader)? null = foto não carregou
   photoWaterAt(x, z) {
     const c = this.colorAt(x, z); if (!c) return null;
     const n = this._colNode, p = n.tex.pixels, it = n.imgTile();
-    const mpp = (n.size * it.s * this.frame.k) / 256, B = 2 ** Math.max(0, Math.min(8, Math.round(Math.log2(AGUA_FOTO.areaM / mpp))));
+    const mpp = (n.size * it.s * this.frame.k) / 256, lv = Math.log2(AGUA_FOTO.areaM / mpp);
+    const B = 2 ** Math.max(0, Math.min(8, Math.round(lv))), B2 = 2 ** Math.max(0, Math.min(8, Math.round(lv + AGUA_FOTO.lgUp)));
     const ss = 256 / it.s, f = this.frame;
     const px = Math.min(255, Math.floor((n.wx - it.x * it.s) * ss + ((f.localToMx(x) - n.minX) / n.size) * ss));
     const py = Math.min(255, Math.floor((n.y - it.y * it.s) * ss + ((n.maxY - f.localToMy(z)) / n.size) * ss));
-    const x0 = px - (px % B), y0 = py - (py % B), a = [0, 0, 0];
-    for (let j = y0; j < y0 + B; j++) for (let i = x0; i < x0 + B; i++) { const o = (j * 256 + i) * 4; a[0] += SRGB_LIN[p[o]]; a[1] += SRGB_LIN[p[o + 1]]; a[2] += SRGB_LIN[p[o + 2]]; }
-    return fotoAgua([SRGB_LIN[c[0]], SRGB_LIN[c[1]], SRGB_LIN[c[2]]], a.map((v) => v / (B * B)));
+    // média de um bloco alinhado como o mipmap (a de 128 m pode ter 256 × 256 px: guardada por foto e bloco)
+    const media = (S) => {
+      const x0 = px - (px % S), y0 = py - (py % S), key = S * 65536 + y0 * 256 + x0;
+      if (n._lgPix !== p) { n._lgPix = p; n._lg = new Map(); }
+      let a = n._lg.get(key); if (a) return a;
+      a = [0, 0, 0];
+      for (let j = y0; j < y0 + S; j++) for (let i = x0; i < x0 + S; i++) { const o = (j * 256 + i) * 4; a[0] += SRGB_LIN[p[o]]; a[1] += SRGB_LIN[p[o + 1]]; a[2] += SRGB_LIN[p[o + 2]]; }
+      a = a.map((v) => v / (S * S)); n._lg.set(key, a); return a;
+    };
+    return fotoAgua([SRGB_LIN[c[0]], SRGB_LIN[c[1]], SRGB_LIN[c[2]]], media(B), media(B2));
   }
   update(camera, C, camAlt, maxDist) {
     const f = ++this.frameNo;

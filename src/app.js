@@ -96,6 +96,7 @@ const PLACES = [
   M('empire', 'Empire State', 'O arranha-céu clássico de Manhattan', 'EUA', 'am'),
   M('goldengate', 'Golden Gate', 'São Francisco, EUA', 'EUA', 'am'),
   M('washington', 'Washington, D.C.', 'O Monumento a Washington e o National Mall', 'EUA', 'am'),
+  V('O Pentágono', 'A sede da Defesa dos EUA, com o Potomac e Washington ao fundo', 'EUA', 'am', 38.8710, -77.0559, 620, 190, 215, 10),
   M('arch', 'Gateway Arch', 'St. Louis, às margens do Mississippi', 'EUA', 'am'),
   V('Chicago', 'Willis Tower e os arranha-céus à beira do lago Michigan', 'EUA', 'am', 41.8789, -87.6359, 2500, 350, 100, 200),
   V('Las Vegas', 'A Strip e seus cassinos no deserto', 'EUA', 'am', 36.1147, -115.1728, 2500, 450, 225, 80),

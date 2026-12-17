@@ -1,0 +1,917 @@
+{
+ "regra": {
+  "pxBGmax": 2.0,
+  "pxLum": 0.006,
+  "arBR": 1.6,
+  "arBG": 0.8,
+  "arBGmax": 2.0,
+  "arLum": 0.006,
+  "lgBR": 1.3
+ },
+ "nome_regra": "atual",
+ "zoom": 18,
+ "area_m": 32,
+ "altura_max": 12.0,
+ "lugares": {
+  "Manhattan (Financial District)": {
+   "grupo": "sombra",
+   "lat": 40.7075,
+   "lon": -74.011,
+   "baixo_pct": 100.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 1.13,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Jersey City": {
+   "grupo": "sombra",
+   "lat": 40.719,
+   "lon": -74.034,
+   "baixo_pct": 86.3,
+   "mapa_agua_pct": 13.7,
+   "antiga_pct": 0.49,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Boston (Back Bay)": {
+   "grupo": "sombra",
+   "lat": 42.349,
+   "lon": -71.079,
+   "baixo_pct": 99.8,
+   "mapa_agua_pct": 0.2,
+   "antiga_pct": 1.55,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Miami (Brickell)": {
+   "grupo": "sombra",
+   "lat": 25.765,
+   "lon": -80.192,
+   "baixo_pct": 99.8,
+   "mapa_agua_pct": 0.2,
+   "antiga_pct": 4.47,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Miami Beach (Sunny Isles)": {
+   "grupo": "sombra",
+   "lat": 25.945,
+   "lon": -80.121,
+   "baixo_pct": 84.5,
+   "mapa_agua_pct": 15.5,
+   "antiga_pct": 7.07,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Fort Lauderdale": {
+   "grupo": "sombra",
+   "lat": 26.12,
+   "lon": -80.142,
+   "baixo_pct": 99.2,
+   "mapa_agua_pct": 0.8,
+   "antiga_pct": 9.77,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Nova Orleans (CBD)": {
+   "grupo": "sombra",
+   "lat": 29.951,
+   "lon": -90.071,
+   "baixo_pct": 100.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 1.82,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Washington (Crystal City)": {
+   "grupo": "sombra",
+   "lat": 38.857,
+   "lon": -77.051,
+   "baixo_pct": 21.5,
+   "mapa_agua_pct": 0.3,
+   "antiga_pct": 28.98,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "São Francisco (Financial)": {
+   "grupo": "sombra",
+   "lat": 37.793,
+   "lon": -122.397,
+   "baixo_pct": 100.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.25,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Vancouver (centro)": {
+   "grupo": "sombra",
+   "lat": 49.286,
+   "lon": -123.122,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 0.2,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Honolulu (Waikiki)": {
+   "grupo": "sombra",
+   "lat": 21.28,
+   "lon": -157.83,
+   "baixo_pct": 99.5,
+   "mapa_agua_pct": 0.5,
+   "antiga_pct": 4.44,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Cidade do Panamá (Punta Paitilla)": {
+   "grupo": "sombra",
+   "lat": 8.98,
+   "lon": -79.518,
+   "baixo_pct": 36.9,
+   "mapa_agua_pct": 0.1,
+   "antiga_pct": 0.31,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Cartagena (Bocagrande)": {
+   "grupo": "sombra",
+   "lat": 10.4,
+   "lon": -75.556,
+   "baixo_pct": 75.0,
+   "mapa_agua_pct": 6.6,
+   "antiga_pct": 3.07,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Rio (Barra da Tijuca)": {
+   "grupo": "sombra",
+   "lat": -23.005,
+   "lon": -43.32,
+   "baixo_pct": 50.6,
+   "mapa_agua_pct": 0.2,
+   "antiga_pct": 2.65,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Rio (Copacabana)": {
+   "grupo": "sombra",
+   "lat": -22.969,
+   "lon": -43.186,
+   "baixo_pct": 4.3,
+   "mapa_agua_pct": 0.1,
+   "antiga_pct": 1.54,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Santos (orla)": {
+   "grupo": "sombra",
+   "lat": -23.97,
+   "lon": -46.33,
+   "baixo_pct": 35.3,
+   "mapa_agua_pct": 2.8,
+   "antiga_pct": 0.41,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Balneário Camboriú": {
+   "grupo": "sombra",
+   "lat": -26.99,
+   "lon": -48.635,
+   "baixo_pct": 68.2,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.98,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Recife (Boa Viagem)": {
+   "grupo": "sombra",
+   "lat": -8.125,
+   "lon": -34.901,
+   "baixo_pct": 76.4,
+   "mapa_agua_pct": 2.1,
+   "antiga_pct": 1.46,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Fortaleza (Meireles)": {
+   "grupo": "sombra",
+   "lat": -3.725,
+   "lon": -38.495,
+   "baixo_pct": 3.3,
+   "mapa_agua_pct": 42.0,
+   "antiga_pct": 0.92,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "João Pessoa (Tambaú)": {
+   "grupo": "sombra",
+   "lat": -7.115,
+   "lon": -34.826,
+   "baixo_pct": 70.2,
+   "mapa_agua_pct": 0.2,
+   "antiga_pct": 0.56,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Vitória (Praia do Canto)": {
+   "grupo": "sombra",
+   "lat": -20.296,
+   "lon": -40.293,
+   "baixo_pct": 64.7,
+   "mapa_agua_pct": 2.6,
+   "antiga_pct": 0.66,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Belém (Umarizal)": {
+   "grupo": "sombra",
+   "lat": -1.445,
+   "lon": -48.488,
+   "baixo_pct": 85.6,
+   "mapa_agua_pct": 0.4,
+   "antiga_pct": 0.06,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Porto Alegre (centro)": {
+   "grupo": "sombra",
+   "lat": -30.028,
+   "lon": -51.229,
+   "baixo_pct": 18.4,
+   "mapa_agua_pct": 17.8,
+   "antiga_pct": 1.69,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Buenos Aires (Puerto Madero)": {
+   "grupo": "sombra",
+   "lat": -34.611,
+   "lon": -58.363,
+   "baixo_pct": 46.2,
+   "mapa_agua_pct": 28.5,
+   "antiga_pct": 10.05,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Montevidéu (Pocitos)": {
+   "grupo": "sombra",
+   "lat": -34.912,
+   "lon": -56.15,
+   "baixo_pct": 1.1,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 1.16,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Havana (Vedado)": {
+   "grupo": "sombra",
+   "lat": 23.14,
+   "lon": -82.39,
+   "baixo_pct": 29.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 1.81,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Londres (Canary Wharf)": {
+   "grupo": "sombra",
+   "lat": 51.505,
+   "lon": -0.019,
+   "baixo_pct": 76.0,
+   "mapa_agua_pct": 23.6,
+   "antiga_pct": 16.36,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Roterdã (Kop van Zuid)": {
+   "grupo": "sombra",
+   "lat": 51.906,
+   "lon": 4.488,
+   "baixo_pct": 58.2,
+   "mapa_agua_pct": 41.8,
+   "antiga_pct": 2.5,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Hamburgo (HafenCity)": {
+   "grupo": "sombra",
+   "lat": 53.542,
+   "lon": 9.995,
+   "baixo_pct": 55.8,
+   "mapa_agua_pct": 8.8,
+   "antiga_pct": 10.29,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Benidorm": {
+   "grupo": "sombra",
+   "lat": 38.536,
+   "lon": -0.123,
+   "baixo_pct": 76.0,
+   "mapa_agua_pct": 24.0,
+   "antiga_pct": 12.15,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Tel Aviv": {
+   "grupo": "sombra",
+   "lat": 32.079,
+   "lon": 34.768,
+   "baixo_pct": 74.3,
+   "mapa_agua_pct": 16.2,
+   "antiga_pct": 0.07,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Dubai (Marina)": {
+   "grupo": "sombra",
+   "lat": 25.08,
+   "lon": 55.14,
+   "baixo_pct": 83.8,
+   "mapa_agua_pct": 14.8,
+   "antiga_pct": 1.2,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Dubai (Downtown)": {
+   "grupo": "sombra",
+   "lat": 25.195,
+   "lon": 55.275,
+   "baixo_pct": 67.2,
+   "mapa_agua_pct": 30.4,
+   "antiga_pct": 0.4,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.2
+  },
+  "Abu Dhabi (Corniche)": {
+   "grupo": "sombra",
+   "lat": 24.476,
+   "lon": 54.348,
+   "baixo_pct": 87.8,
+   "mapa_agua_pct": 0.5,
+   "antiga_pct": 0.59,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Doha (West Bay)": {
+   "grupo": "sombra",
+   "lat": 25.322,
+   "lon": 51.528,
+   "baixo_pct": 86.8,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 1.62,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Kuwait (centro)": {
+   "grupo": "sombra",
+   "lat": 29.375,
+   "lon": 47.98,
+   "baixo_pct": 5.9,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.48,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Jidá (Corniche)": {
+   "grupo": "sombra",
+   "lat": 21.55,
+   "lon": 39.13,
+   "baixo_pct": 85.4,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.29,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Mumbai (Worli)": {
+   "grupo": "sombra",
+   "lat": 19.01,
+   "lon": 72.818,
+   "baixo_pct": 23.6,
+   "mapa_agua_pct": 8.8,
+   "antiga_pct": 0.5,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Calcutá (centro)": {
+   "grupo": "sombra",
+   "lat": 22.565,
+   "lon": 88.35,
+   "baixo_pct": 61.8,
+   "mapa_agua_pct": 0.9,
+   "antiga_pct": 0.05,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Daca (Gulshan)": {
+   "grupo": "sombra",
+   "lat": 23.793,
+   "lon": 90.414,
+   "baixo_pct": 1.7,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.01,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Bangcoc (Sathorn)": {
+   "grupo": "sombra",
+   "lat": 13.722,
+   "lon": 100.53,
+   "baixo_pct": 63.5,
+   "mapa_agua_pct": 1.1,
+   "antiga_pct": 4.73,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Ho Chi Minh (Distrito 1)": {
+   "grupo": "sombra",
+   "lat": 10.775,
+   "lon": 106.702,
+   "baixo_pct": 31.9,
+   "mapa_agua_pct": 0.1,
+   "antiga_pct": 1.93,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Singapura (Marina Bay)": {
+   "grupo": "sombra",
+   "lat": 1.281,
+   "lon": 103.853,
+   "baixo_pct": 29.9,
+   "mapa_agua_pct": 11.7,
+   "antiga_pct": 4.48,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Jacarta (Sudirman)": {
+   "grupo": "sombra",
+   "lat": -6.21,
+   "lon": 106.82,
+   "baixo_pct": 34.6,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 15.14,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Manila (Makati)": {
+   "grupo": "sombra",
+   "lat": 14.555,
+   "lon": 121.023,
+   "baixo_pct": 7.9,
+   "mapa_agua_pct": 0.1,
+   "antiga_pct": 0.46,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Hong Kong (Central)": {
+   "grupo": "sombra",
+   "lat": 22.282,
+   "lon": 114.159,
+   "baixo_pct": 24.6,
+   "mapa_agua_pct": 0.9,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Hong Kong (Tsim Sha Tsui)": {
+   "grupo": "sombra",
+   "lat": 22.299,
+   "lon": 114.172,
+   "baixo_pct": 2.0,
+   "mapa_agua_pct": 2.3,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Shenzhen (Futian)": {
+   "grupo": "sombra",
+   "lat": 22.537,
+   "lon": 114.055,
+   "baixo_pct": 94.2,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.7,
+   "nova_pct": 0.18,
+   "mantem_pct": 26.1
+  },
+  "Xangai (Lujiazui)": {
+   "grupo": "sombra",
+   "lat": 31.238,
+   "lon": 121.505,
+   "baixo_pct": 37.0,
+   "mapa_agua_pct": 1.1,
+   "antiga_pct": 5.03,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Tianjin (Binhai)": {
+   "grupo": "sombra",
+   "lat": 39.023,
+   "lon": 117.7,
+   "baixo_pct": 93.9,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.15,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Tóquio (Shiodome)": {
+   "grupo": "sombra",
+   "lat": 35.663,
+   "lon": 139.76,
+   "baixo_pct": 100.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 7.4,
+   "nova_pct": 1.36,
+   "mantem_pct": 18.3
+  },
+  "Osaka (Umeda)": {
+   "grupo": "sombra",
+   "lat": 34.703,
+   "lon": 135.496,
+   "baixo_pct": 99.0,
+   "mapa_agua_pct": 1.0,
+   "antiga_pct": 6.05,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Busan (Haeundae)": {
+   "grupo": "sombra",
+   "lat": 35.16,
+   "lon": 129.16,
+   "baixo_pct": 77.4,
+   "mapa_agua_pct": 0.5,
+   "antiga_pct": 1.31,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Gold Coast (Surfers Paradise)": {
+   "grupo": "sombra",
+   "lat": -28.0,
+   "lon": 153.43,
+   "baixo_pct": 87.0,
+   "mapa_agua_pct": 13.0,
+   "antiga_pct": 8.59,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Melbourne (Docklands)": {
+   "grupo": "sombra",
+   "lat": -37.816,
+   "lon": 144.946,
+   "baixo_pct": 73.2,
+   "mapa_agua_pct": 26.8,
+   "antiga_pct": 1.11,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Lagos (Victoria Island)": {
+   "grupo": "sombra",
+   "lat": 6.43,
+   "lon": 3.42,
+   "baixo_pct": 94.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.14,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Placas solares (Holanda, Midden-Groningen)": {
+   "grupo": "escuro",
+   "lat": 53.188,
+   "lon": 6.796,
+   "baixo_pct": 100.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.11,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Placas solares (Bélgica, Kallo)": {
+   "grupo": "escuro",
+   "lat": 51.262,
+   "lon": 4.273,
+   "baixo_pct": 46.2,
+   "mapa_agua_pct": 53.8,
+   "antiga_pct": 2.09,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.1
+  },
+  "Placas solares (Flórida, Babcock)": {
+   "grupo": "escuro",
+   "lat": 26.81,
+   "lon": -81.73,
+   "baixo_pct": 79.1,
+   "mapa_agua_pct": 20.9,
+   "antiga_pct": 0.06,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Placas solares (Alemanha, Weesow)": {
+   "grupo": "escuro",
+   "lat": 52.651,
+   "lon": 13.688,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Estufas (Westland, Holanda)": {
+   "grupo": "escuro",
+   "lat": 51.99,
+   "lon": 4.22,
+   "baixo_pct": 98.1,
+   "mapa_agua_pct": 1.9,
+   "antiga_pct": 1.67,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Sombra de morro (Rio, Botafogo)": {
+   "grupo": "escuro",
+   "lat": -22.948,
+   "lon": -43.184,
+   "baixo_pct": 52.2,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.2,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Sombra de morro (Hong Kong, Pok Fu Lam)": {
+   "grupo": "escuro",
+   "lat": 22.263,
+   "lon": 114.136,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 9.3,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Sombra de penhasco (Funchal)": {
+   "grupo": "escuro",
+   "lat": 32.645,
+   "lon": -16.92,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 0.8,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Lava (Havaí, Kona)": {
+   "grupo": "escuro",
+   "lat": 19.73,
+   "lon": -156.04,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Mangue (Florida Everglades)": {
+   "grupo": "escuro",
+   "lat": 25.2,
+   "lon": -80.85,
+   "baixo_pct": 83.3,
+   "mapa_agua_pct": 16.7,
+   "antiga_pct": 0.94,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Mar de Copacabana": {
+   "grupo": "agua",
+   "lat": -22.978,
+   "lon": -43.183,
+   "baixo_pct": 0.9,
+   "mapa_agua_pct": 99.1,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Biscayne": {
+   "grupo": "agua",
+   "lat": 25.77,
+   "lon": -80.17,
+   "baixo_pct": 26.3,
+   "mapa_agua_pct": 73.7,
+   "antiga_pct": 8.92,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Mar aberto (Recife)": {
+   "grupo": "agua",
+   "lat": -8.0,
+   "lon": -34.7,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Sepetiba": {
+   "grupo": "agua",
+   "lat": -22.98,
+   "lon": -43.85,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Lagoa dos Patos": {
+   "grupo": "agua",
+   "lat": -30.6,
+   "lon": -51.35,
+   "baixo_pct": 82.4,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.01,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Todos-os-Santos": {
+   "grupo": "agua",
+   "lat": -12.9,
+   "lon": -38.58,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Laguna de Veneza": {
+   "grupo": "agua",
+   "lat": 45.43,
+   "lon": 12.36,
+   "baixo_pct": 91.9,
+   "mapa_agua_pct": 8.1,
+   "antiga_pct": 0.21,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Mar de Wadden": {
+   "grupo": "agua",
+   "lat": 53.35,
+   "lon": 5.5,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "IJsselmeer": {
+   "grupo": "agua",
+   "lat": 52.75,
+   "lon": 5.3,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Lago Pontchartrain": {
+   "grupo": "agua",
+   "lat": 30.15,
+   "lon": -90.1,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Tampa": {
+   "grupo": "agua",
+   "lat": 27.75,
+   "lon": -82.6,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Galveston": {
+   "grupo": "agua",
+   "lat": 29.5,
+   "lon": -94.85,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Porto de Sydney": {
+   "grupo": "agua",
+   "lat": -33.85,
+   "lon": 151.23,
+   "baixo_pct": 2.1,
+   "mapa_agua_pct": 97.3,
+   "antiga_pct": 1.61,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Moreton": {
+   "grupo": "agua",
+   "lat": -27.3,
+   "lon": 153.25,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Porto de Hong Kong": {
+   "grupo": "agua",
+   "lat": 22.29,
+   "lon": 114.18,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Tóquio": {
+   "grupo": "agua",
+   "lat": 35.55,
+   "lon": 139.85,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Estreito de Singapura": {
+   "grupo": "agua",
+   "lat": 1.23,
+   "lon": 103.85,
+   "baixo_pct": 21.1,
+   "mapa_agua_pct": 67.2,
+   "antiga_pct": 0.01,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Manila": {
+   "grupo": "agua",
+   "lat": 14.55,
+   "lon": 120.93,
+   "baixo_pct": 8.4,
+   "mapa_agua_pct": 91.6,
+   "antiga_pct": 100.0,
+   "nova_pct": 100.0,
+   "mantem_pct": 100.0
+  },
+  "Canal de Dubai (Creek)": {
+   "grupo": "agua",
+   "lat": 25.255,
+   "lon": 55.32,
+   "baixo_pct": 30.6,
+   "mapa_agua_pct": 69.4,
+   "antiga_pct": 1.17,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Baía de Doha": {
+   "grupo": "agua",
+   "lat": 25.3,
+   "lon": 51.54,
+   "baixo_pct": 10.9,
+   "mapa_agua_pct": 89.1,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Lagoa de Lagos": {
+   "grupo": "agua",
+   "lat": 6.47,
+   "lon": 3.4,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Lago Chilika": {
+   "grupo": "agua",
+   "lat": 19.7,
+   "lon": 85.35,
+   "baixo_pct": 0.0,
+   "mapa_agua_pct": 100.0,
+   "antiga_pct": 0.0,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Delta do Mekong": {
+   "grupo": "agua",
+   "lat": 10.03,
+   "lon": 105.78,
+   "baixo_pct": 100.0,
+   "mapa_agua_pct": 0.0,
+   "antiga_pct": 0.21,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  },
+  "Rio Chao Phraya": {
+   "grupo": "agua",
+   "lat": 13.725,
+   "lon": 100.51,
+   "baixo_pct": 57.6,
+   "mapa_agua_pct": 16.9,
+   "antiga_pct": 3.22,
+   "nova_pct": 0.0,
+   "mantem_pct": 0.0
+  }
+ }
+}

@@ -257,3 +257,70 @@ O pedido veio com quatro capturas do jogo: o Pentágono e Pentagon City (Washing
 - **Parobé, foto borrada:** é o limite da fonte. A Esri tem ali a foto Vivid de 2025 (0,31 m), mas o serviço só vai até o zoom 18, com cerca de 0,5 m por pixel; no 19 devolve o quadro "sem dados". A 20–60 m do chão, a foto aparece ampliada 15 vezes ou mais na tela e fica borrada. O jogo já usa o zoom 18 ali, em todos os pedaços em volta.
 - **Parobé, casas sem 3D:** o galpão em L ao lado da RS-239 não está no OpenStreetMap nem nas detecções do Microsoft e do Google no Overture. Perto dele só há barracos de 11–18 m² detectados por satélite. Sem contorno não há como levantar o prédio. Mapear o galpão no OpenStreetMap o traria para o jogo quando o OpenFreeMap e o Overture forem atualizados.
 - **Testes:** 128 de 128, incluindo os novos de água pela foto e de prédios com partes.
+
+## Água × sombra no mundo todo e o Pentágono na lista (17/12/2026, ramo de desenvolvimento e prévia `/teste-imagens/`)
+
+### Varredura de 91 lugares
+
+- **O que mede** (`imagens/agua-mundo.py`, saída `agua-mundo.json`):
+  - foto Esri no zoom 18, 4 × 4 tiles (~500 m) por lugar;
+  - só o chão abaixo de 12 m (onde a regra age), pelo relevo do jogo (Mapterhorn z13, Terrarium onde ele não tem);
+  - só fora da água do mapa (OSM, camada `water` do z14 do OpenFreeMap). Ali o jogo já pinta água sem olhar a foto; o que a regra pinta fora disso é a mancha azul em terra.
+- **Lugares:**
+  - 57 centros de cidade baixa com prédio alto, nas Américas, Europa, Oriente Médio, Ásia, Oceania e África;
+  - 10 superfícies escuras: placas solares, estufas, mangue, lava, sombra de morro e de penhasco;
+  - 24 águas: mar, baía, lagoa, canal e rio.
+- **Resultado com a regra do Pentágono (pixel + ~32 m):** a média das cidades caiu de 3,41% para 0,50%. Ainda sobravam manchas nos centros de arranha-céus, onde a sombra é tão larga que a área de 32 m inteira fica azul-escura:
+
+  | Lugar | Regra antiga | Regra do Pentágono |
+  |---|---:|---:|
+  | Tóquio (Shiodome) | 7,4% | 3,2% |
+  | Jacarta (Sudirman) | 15,1% | 3,8% |
+  | Fort Lauderdale | 9,8% | 2,3% |
+  | Osaka (Umeda) | 6,1% | 2,2% |
+  | Miami (Brickell) | 4,5% | 1,3% |
+
+  Canary Wharf e Hamburgo também apareciam, mas parte do que sobrava ali era a borda de cais e canal.
+
+### Correção: a média de ~128 m também tem de ser azul
+
+- **Regra** (`AGUA_FOTO.lgUp`/`lgBR` em `src/terrain.js`): além do pixel e da média de ~32 m, a média de ~128 m (dois níveis de mipmap acima) tem de ter azul > 1,3 × vermelho.
+  - Nessa escala, a sombra do arranha-céu já se mistura com telhado e rua e deixa de ser azul.
+  - O mar, a baía e a lagoa continuam azuis.
+  - O mesmo número vale no shader do chão (uma leitura de textura a mais, só nos pixels que já passaram no teste do pixel) e no teste do jogador (`photoWaterAt`, com a média guardada por foto e bloco).
+- **Mundo, depois:**
+
+  | Grupo | Regra antiga | Regra do Pentágono | Agora |
+  |---|---:|---:|---:|
+  | Cidades (média) | 3,41% | 0,50% | 0,03% |
+  | Cidades (pior) | 29,0% (Crystal City) | 6,9% (Canary Wharf) | 1,4% (Tóquio) |
+  | Superfícies escuras (média) | 0,51% | 0,00% | 0,00% |
+
+  Água fora do mapa que a foto acerta (Baía de Manila, 8% do quadro): 100% continua água.
+- **Água perdida:** toda a que a média de 128 m deixa de pegar (beira de ilha e de cais na Baía de Biscayne e no mar de Copacabana) está dentro da água do mapa, onde o jogo já pinta água. Conferido pixel a pixel.
+- **O que sobra:** em Tóquio, um bloco de ~120 m de sombra na praça de Shiodome, com a mesma cor média da água de Benidorm e do IJsselmeer. Só pela cor não dá para separar sem perder água de verdade.
+- **No jogo** (celular simulado, 915 × 412, qualidade média), regra do jogador numa grade de ±150 m:
+
+  | Lugar | Água |
+  |---|---:|
+  | Fort Lauderdale | 0% |
+  | Crystal City | 0% |
+  | Tóquio (Shiodome) | 3,4% |
+  | Mar de Copacabana | 100% |
+  | Baía de Manila | 100% |
+
+  Na foto do chão em Tóquio, a maior parte das manchas azuis em volta da estação sumiu (`imagens/figs/agua-toquio-antes-depois.jpg`, antes à esquerda). Figuras da varredura: `figs/agua-mundo-falsos.jpg` e `figs/agua-mundo-agua.jpg` (esquerda regra antiga, direita a de agora; magenta = água pela foto, azul-esverdeado = água do mapa).
+- **Testes** (`tests/geo/imagens.test.mjs`):
+  - `agua-foto.json` ganhou cinco centros de arranha-céus e a Baía de Manila, a cor de ~128 m de cada amostra e a marca de água do mapa;
+  - o teste confere que só com os 32 m a sombra larga passava (≥ 20%) e agora não passa (≤ 3%);
+  - confere que a água perdida está toda dentro da água do mapa;
+  - um segundo teste lê o resumo da varredura (`agua-mundo.json`) e confere que a regra dela é a do jogo.
+
+### O Pentágono na lista de lugares
+
+- **Onde:** aba Américas, entre Washington, D.C. e Gateway Arch: "O Pentágono — A sede da Defesa dos EUA, com o Potomac e Washington ao fundo".
+- **Vista:** de 620 m a sudoeste, 190 m acima do chão. Mostra o prédio inteiro com a lagoa, o Potomac e o obelisco ao fundo.
+- **Prédio maior que o quarteirão:** chegando pela lista, o Pentágono aparecia de novo só com as cumeeiras.
+  - **Causa:** o jogo monta a malha 3D de cada quarteirão (~380 m) quando a câmera chega a 380 m da borda dele. O corpo do Pentágono (470 m) pertence ao quarteirão do centro, que ficava longe demais; as cumeeiras, de quarteirões mais perto, eram montadas.
+  - **Correção** (`chunkReach`/`boxDist` em `src/world.js`): o quarteirão que tem prédio passando da borda usa a distância até a borda do prédio. Os outros quarteirões continuam com a conta de antes.
+  - **Teste:** `tests/geo/predios.test.mjs`, com o contorno real do Overture.

@@ -136,23 +136,48 @@ test('sem foto própria: troca a emprestada pela de um ancestral mais próximo a
   assert.equal(filho.texWait, false);
 });
 
-// Água pela cor da foto (AGUA_FOTO): a sombra azul-escura dos prédios virava lagoa (Pentágono, Crystal City). Amostras de
-// pixels reais da Esri que a regra antiga transformava em água, com a cor média de ~32 m em volta (agua-foto.py).
+// Água pela cor da foto (AGUA_FOTO): a sombra azul-escura dos prédios virava lagoa (Pentágono, Crystal City; na varredura
+// do mundo, Tóquio, Osaka, Miami, Fort Lauderdale, Jacarta). Amostras de pixels reais da Esri que a regra antiga
+// transformava em água, com a cor média de ~32 m e de ~128 m em volta e 1 se o mapa (OSM) já tem água ali (agua-foto.py).
 const AF = JSON.parse(readFileSync(new URL('./auditoria/imagens/agua-foto.json', import.meta.url)));
 test('água pela foto: sombra de prédio não vira lagoa; mar e baía azuis continuam água', () => {
-  const taxa = (L) => L.amostras.filter(([p, a]) => fotoAgua(p, a)).length / L.amostras.length;
+  const taxa = (L, f = fotoAgua) => L.amostras.filter(([p, a, a2]) => f(p, a, a2)).length / L.amostras.length;
   let somb = 0, ns = 0;
   for (const [nome, L] of Object.entries(AF.lugares)) {
     if (!L.amostras.length) continue;
     const t = taxa(L);
-    if (L.tipo === 'sombra') { assert.ok(t <= 0.2, `${nome}: ${t}`); somb += t; ns++; } else assert.ok(t >= 0.9, `${nome}: ${t}`);
+    if (L.tipo === 'sombra') { assert.ok(t <= 0.15, `${nome}: ${t}`); somb += t; ns++; continue; }
+    // água: no geral quase tudo fica; e fora da água do mapa (onde só a foto decide, como na Baía de Manila) tudo
+    assert.ok(t >= 0.8, `${nome}: ${t}`);
+    const fora = L.amostras.filter((s) => !s[3]);
+    if (fora.length >= 10) assert.ok(fora.filter(([p, a, a2]) => fotoAgua(p, a, a2)).length / fora.length >= 0.9, `${nome} fora do mapa`);
   }
-  assert.ok(ns >= 6 && somb / ns <= 0.05, `sombra média ${somb / ns}`);
-  // os lugares do relato: quase nada sobra
-  for (const n of ['pentagon-city', 'pentagono', 'crystal-city']) assert.ok(taxa(AF.lugares[n]) <= 0.03, n);
+  assert.ok(ns >= 11 && somb / ns <= 0.02, `sombra média ${somb / ns}`);
+  // os lugares do relato: nada sobra
+  for (const n of ['pentagon-city', 'pentagono', 'crystal-city']) assert.ok(taxa(AF.lugares[n]) <= 0.01, n);
+  // a média de ~128 m é o que limpa a sombra larga dos arranha-céus; e a água que ela deixa de pegar está toda dentro
+  // da água do mapa (beira de ilha e de cais), onde o jogo já pinta água sem olhar a foto
+  const so32 = (p, a) => fotoAgua(p, a, [0, 0, 1]);
+  const big = ['toquio-shiodome', 'osaka-umeda', 'fort-lauderdale', 'miami-brickell', 'jacarta-sudirman'];
+  assert.ok(big.reduce((s, n) => s + taxa(AF.lugares[n], so32), 0) / big.length >= 0.2, 'só com os 32 m a sombra larga passava');
+  assert.ok(big.reduce((s, n) => s + taxa(AF.lugares[n]), 0) / big.length <= 0.03);
+  for (const L of Object.values(AF.lugares)) if (L.tipo === 'agua') for (const [p, a, a2, m] of L.amostras) if (so32(p, a) && !fotoAgua(p, a, a2)) assert.equal(m, 1);
   // a regra antiga (só o pixel) pegava as sombras: o teste mede a diferença de verdade
   const antiga = ([r, g, b]) => b > r * 2.2 && b > g * 0.85 && 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.22;
   for (const L of Object.values(AF.lugares)) assert.ok(L.amostras.every(([p]) => antiga(p)));
   assert.ok(AF.lugares['crystal-city'].antiga_pct > 20 && AF.lugares['crystal-city'].nova_pct < 1);
   assert.equal(AF.area_m, AGUA_FOTO.areaM);
+});
+
+// Varredura do mundo (agua-mundo.py, 91 lugares, só o chão < 12 m fora da água do mapa): o que a regra ainda pinta de água
+// em cidade, placa solar, estufa, mangue e sombra de morro; e a água fora do mapa que ela continua pegando
+const AM = JSON.parse(readFileSync(new URL('./auditoria/imagens/agua-mundo.json', import.meta.url)));
+test('água pela foto no mundo: sombra e superfície escura quase não viram água; regra igual à do jogo', () => {
+  const L = Object.values(AM.lugares), g = (t) => L.filter((r) => r.grupo === t);
+  assert.ok(L.length >= 90 && g('sombra').length >= 50 && g('escuro').length >= 8 && g('agua').length >= 20);
+  assert.deepEqual({ lgBR: AM.regra.lgBR, arBR: AM.regra.arBR, pxBGmax: AM.regra.pxBGmax }, { lgBR: AGUA_FOTO.lgBR, arBR: AGUA_FOTO.arBR, pxBGmax: AGUA_FOTO.pxBGmax });
+  const media = (R, k) => R.reduce((s, r) => s + r[k], 0) / R.length;
+  assert.ok(media(g('sombra'), 'antiga_pct') > 3 && media(g('sombra'), 'nova_pct') < 0.1, 'cidades');
+  for (const r of [...g('sombra'), ...g('escuro')]) assert.ok(r.nova_pct < 2, JSON.stringify(r));
+  assert.ok(AM.lugares['Baía de Manila'].nova_pct > 99, 'água que o mapa não tem continua água');
 });
