@@ -1,7 +1,8 @@
 # ANADEM no Brasil · comparação com o relevo atual
 
-**Decisão:** o relevo do jogo principal continua o mesmo (Mapterhorn; no Brasil é o Copernicus GLO-30). O ANADEM entra
-**só nas prévias** e **só onde a melhora foi comprovada** contra uma referência independente:
+**Decisão:** o relevo base continua o Mapterhorn (no Brasil é o Copernicus GLO-30). O ANADEM entra **só onde a melhora
+foi comprovada** contra uma referência independente. Publicado no jogo oficial em 17/12/2026 (tiles em `/anadem/` no
+site; a prévia `/teste-anadem-brasil/` usa a mesma pasta; `?relevo=atual` volta ao relevo de sempre para comparar):
 
 * São Paulo, com o laser da Prefeitura (seções 1, 4 e 5);
 * 38 regiões de 0,5° × 0,5° (cerca de 55 × 55 km cada), com o laser de satélite GEDI da NASA:

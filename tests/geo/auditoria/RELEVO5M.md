@@ -1,7 +1,8 @@
 # Relevo de 10 m × 5 m (parte 2)
 
-Prévia: `/teste-relevo-5m/` (botão **10 m / 5 m** na barra de cima, padrão 10 m). O jogo principal não muda: o botão só
-aparece quando a página define `window.ATLAS_RELEVO5M`.
+Prévia: `/teste-relevo-5m/` (botão **10 m / 5 m** na barra de cima). O botão da barra só aparece quando a página define
+`window.ATLAS_RELEVO5M`. A opção "Detalhe do relevo" nas configurações (seção abaixo) foi publicada no jogo oficial em
+17/12/2026.
 
 ## Opção nas configurações
 
