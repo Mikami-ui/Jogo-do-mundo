@@ -1,3 +1,4 @@
+import HUD from '../hud.css';
 // Interface: o HTML e o CSS do jogo vêm embutidos no próprio game.js e são montados aqui.
 // Assim a página (index.html) é só uma casca e uma versão antiga dela, guardada no aparelho, nunca quebra o jogo.
 import HTML from '../ui.html';
@@ -7,7 +8,7 @@ import MENU from '../menu.css';
 export function mountUI() {
   for (const id of ['hud', 'start', 'menu', 'flash', 'boot0']) document.getElementById(id)?.remove();
   document.querySelectorAll('link[rel="stylesheet"][href$="style.css"], style#jdm-css').forEach((e) => e.remove());
-  const st = document.createElement('style'); st.id = 'jdm-css'; st.textContent = CSS + MENU; document.head.appendChild(st);
+  const st = document.createElement('style'); st.id = 'jdm-css'; st.textContent = CSS + MENU + HUD; document.head.appendChild(st);
   if (!document.getElementById('c')) { const c = document.createElement('canvas'); c.id = 'c'; document.body.prepend(c); }
   if (!document.querySelector('link[href*="Barlow+Condensed"]')) {
     const l = document.createElement('link'); l.rel = 'stylesheet';

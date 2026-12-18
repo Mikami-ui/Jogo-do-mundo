@@ -34,8 +34,8 @@ export function portrait(renderer, canvas) {
     }
     const pose = poses.get(kind);
     const height = HEROES[kind].h;
-    const y = height * .62 - 1;
-    camera.position.set(0, y, height * 1.55);
+    const y = height * .51 - 1;
+    camera.position.set(0, y, height * 2.1);
     camera.lookAt(0, y, 0);
     const size = Math.min(600, renderer.domElement.width, renderer.domElement.height);
     const side = size / renderer.getPixelRatio();

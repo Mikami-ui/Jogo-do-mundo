@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, lerp } from './geo.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { shapeArmor, robotHardware } from './armorVariants.js';
 import { buildSuit } from './suits.js';
 
 const CDN = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/';
@@ -163,7 +165,10 @@ export class Hero {
   }
   async build(kind) {
     const def = HEROES[kind];
-    const gltf = await loadFirst(def.urls);
+    // Compartilhar as texturas da armadura, preservando esqueletos e cores independentes.
+    const base = await (this.armorSource ||= loadFirst(HEROES.m.urls.slice(0,1)));
+    const gltf = base ? {scene:clone(base.scene),animations:base.animations}
+      : await loadFirst(kind === 'm' ? def.urls.slice(1) : def.urls);
     if (!gltf) return null;
     const model = gltf.scene;
     const body = new THREE.Group(); body.add(model);
@@ -174,7 +179,8 @@ export class Hero {
     });
     if (!bones.Hips || !bones.HeadTop_End || !bones.LeftToeBase) return null;
     const mats = { suit: [], acc: [], tint: [], visor: [] };
-    if (kind !== 'm') buildSuit(model, bones, kind === 'r', mats);
+    if (!base && kind !== 'm') buildSuit(model, bones, kind === 'r', mats);
+    else if (kind !== 'm') shapeArmor(model,kind);
     // animações de chão: as do próprio modelo ou as do robô adaptadas ao esqueleto (antes de girar e escalar o modelo)
     const pick = (list) => { const o = {}; for (const n of ['idle', 'walk', 'run']) o[n] = list.find((a) => a.name.toLowerCase() === n); return o; };
     let clips = pick(gltf.animations);
@@ -191,16 +197,17 @@ export class Hero {
     model.scale.setScalar(sc); model.position.y = -1.0 - foot * sc + 0.02;
     model.updateMatrixWorld(true);
     // materiais
-    if (kind === 'm') model.traverse((o) => {
+    if (base || kind === 'm') model.traverse((o) => {
       if (!o.isMesh) return;
-      const m = o.material;
+      const m = o.material = o.material.clone();
       if (/visor/i.test(m.name + o.name)) { m.metalness = 0.6; m.roughness = 0.2; mats.visor.push(m); return; }
-      m.metalness = def.tint === 'armor' ? 0.35 : Math.min(m.metalness ?? 0, 0.1); m.roughness = def.tint === 'armor' ? 0.45 : 0.62;
-      const glsl = TINT_GLSL[def.tint] || TINT_GLSL.pants;
+      m.metalness = .35; m.roughness = .45;
+      const glsl = TINT_GLSL.armor;
       m.onBeforeCompile = (sh) => { sh.uniforms.uSuit = this.uSuit; sh.fragmentShader = 'uniform vec3 uSuit;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + glsl); };
       m.customProgramCacheKey = () => 'hero-' + def.tint;
       mats.tint.push(m);
     });
+    if (base && kind === 'r') robotHardware(bones,mats);
     // pose de descanso de cada membro: rotação e direção no espaço do pai
     const rest = {};
     for (const k of ORDER) {

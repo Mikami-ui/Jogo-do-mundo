@@ -67,6 +67,12 @@ with sync_playwright() as pw:
       window.requestAnimationFrame=cb=>setTimeout(()=>raf(cb),180);
       localStorage.setItem('jdm-settings','{"weather":"snow"}');
       localStorage.setItem('atlas-relevo-jdm-settings','{"quality":"baixa","full":false,"weather":"live"}');""")
+    if '--hud' in sys.argv:
+        # Em SwiftShader, suspender o loop 3D apenas durante a edição do layout.
+        p.add_init_script("""window.renderQueue=[];
+          const request=window.requestAnimationFrame.bind(window);
+          window.requestAnimationFrame=cb=>window.renderQueue ? window.renderQueue.push(cb) : request(cb);
+          window.resumeGame=()=>{const queue=window.renderQueue;window.renderQueue=null;queue.forEach(request)};""")
     p.goto('http://localhost/Jogo-do-mundo/teste-relevo/'+('?vias=amplas' if wide else ''),wait_until='domcontentloaded')
     p.wait_for_function('!!window.__jdm || document.body.innerText.includes("Não foi possível carregar o jogo")')
     print('Abertura',p.evaluate("document.body.innerText.slice(0,120)"),errors,flush=True)
@@ -75,6 +81,45 @@ with sync_playwright() as pw:
     assert not calls
     p.wait_for_timeout(1300)
     p.screenshot(path=out/'inicio.png')
+    if '--hud' in sys.argv:
+        p.evaluate("__jdm.openTab('controles')")
+        p.tap('#edit-hud')
+        control = p.locator('[data-control=t-boost]')
+        r = control.bounding_box()
+        p.mouse.move(r['x']+r['width']/2,r['y']+r['height']/2)
+        p.mouse.down()
+        p.mouse.move(196,260,steps=4)
+        p.mouse.up()
+        p.locator('#hud-size').fill('130')
+        p.screenshot(path=out/'editor.png')
+        moved = control.bounding_box()
+        assert abs(moved['width']/r['width']-1.3)<.02 and abs(moved['x']+moved['width']/2-196)<2,moved
+        p.tap('#hud-save')
+        assert p.evaluate("JSON.parse(localStorage.getItem('atlas-relevo-atlas-hud-v1')).horizontal['t-boost'].scale")==1.3
+        p.tap('#edit-hud')
+        p.tap('#hud-reset')
+        p.tap('#hud-cancel')
+        p.tap('#edit-hud')
+        assert control.bounding_box()==moved
+        p.set_viewport_size({'width':390,'height':844})
+        p.wait_for_timeout(900)
+        assert control.bounding_box()['x']>240
+        p.set_viewport_size({'width':844,'height':390})
+        p.wait_for_timeout(900)
+        p.tap('#hud-reset')
+        p.tap('#hud-save')
+        print('Editor OK',errors,flush=True)
+        p.evaluate('resumeGame()')
+        p.evaluate("__jdm.go(__jdm.PLACES.find(x=>x.n==='Órbita da Terra'))")
+        p.wait_for_timeout(4000)
+        p.screenshot(path=out/'hud.png')
+        level=p.evaluate('__jdm.player.boost')
+        p.tap('#t-level')
+        assert level!=p.evaluate('__jdm.player.boost')
+        assert not errors,errors
+        print('HUD OK')
+        b.close()
+        sys.exit()
     if '--menu' in sys.argv:
         def click(selector):
             p.locator(selector).tap()

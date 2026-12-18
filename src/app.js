@@ -1,3 +1,4 @@
+import { setupHUD, hudIcon } from './hud.js';
 import { portrait } from './portrait.js';
 import { setupMenu } from './menu.js';
 import {localWind} from './winds.js';
@@ -358,11 +359,13 @@ function setLbl(id, txt) {
   const first = b.dataset.l == null; b.dataset.l = txt;
   let sp = b.querySelector('.tl'); if (!sp) { b.textContent = ''; sp = document.createElement('span'); sp.className = 'tl'; b.appendChild(sp); }
   sp.textContent = txt;
+  b.querySelector('svg')?.remove();
+  b.insertAdjacentHTML('afterbegin', hudIcon(txt));
   if (!first) { b.classList.remove('lbl'); void b.offsetWidth; b.classList.add('lbl'); }
 }
 let lastShift = -1e9, lastTurbo = -1e9, lastTouch = 0;
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  if (document.body.classList.contains('editing-hud') || e.target.tagName === 'INPUT') return;
   if ((!playing || menuOpen) && ['Tab', 'Space'].includes(e.code)) return;
   if (!keys.has(e.code)) pressed.add(e.code);
   if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) { const n = e.timeStamp; if (n - lastShift < 320) pressed.add('dash'); lastShift = n; } // Shift duas vezes: investida (hora do toque, não de quando o quadro tratou)
@@ -576,7 +579,12 @@ $('start').addEventListener('pointerdown', () => { sound.init(); if (!playing) s
 let heroCard = null;
 function setChar(k, quiet) {
   if (!HEROES[k]) k = 'm';
+  S.suits ??= {};
+  S.suits[S.char] = S.suit;
+  S.suit = S.suits[k] ?? ({ m: DEFAULTS.suit, f: '#b3202a', r: '#d9dde3' })[k];
   S.char = k; saveS();
+  avatar.setColors(S.suit, S.acc, S.helmet);
+  document.querySelectorAll('.sw[data-key="suit"] button').forEach(b => b.classList.toggle('on', b.dataset.c === S.suit));
   document.querySelectorAll('.hcard').forEach((c) => { c.classList.toggle('on', c.dataset.k === k); c.classList.remove('loading'); });
   $('hero-name').textContent = HEROES[k].name;
   $('st-hero-name').textContent = HEROES[k].name;
@@ -1636,7 +1644,8 @@ function updateHUD(ll, pll, camAlt, doy) {
   mach.textContent = m >= 0.3 && player.y < 100000 ? 'MACH ' + m.toFixed(2) : player.y >= 100000 ? 'ÓRBITA' : '';
   mach.classList.toggle('super', m >= 1);
   const aoff = altOffset(pll.lat, pll.lon), alt = player.y - aoff; // bacia do Cáspio: o relevo foi subido, a altitude mostrada não
-  $('spd-alt').textContent = 'ALT ' + (alt > 10000 ? NUM.format(Math.round(alt / 100) / 10) + ' km' : NUM.format(Math.round(alt)) + ' m') + ' · ' + NUM.format(Math.round(Math.max(player.agl, 0))) + ' m do solo';
+  $('spd-alt').textContent = 'ALT ' + (alt > 10000 ? NUM.format(Math.round(alt / 100) / 10) + ' km' : NUM.format(Math.round(alt)) + ' m');
+  $('clearance').textContent = alt > 100000 ? '' : NUM.format(Math.round(Math.max(player.agl, 0))) + ' m do solo';
   $('loc-name').textContent = Math.abs(pll.lat)>89.9 ? (pll.lat>0?'Polo Norte':'Polo Sul') : place.name || '—';
   $('loc-sub').textContent = place.sub || '';
   const ns = pll.lat >= 0 ? 'N' : 'S', ew = pll.lon >= 0 ? 'L' : 'O';
@@ -1666,17 +1675,17 @@ function updateHUD(ll, pll, camAlt, doy) {
   const touch = isTouch, md = player.mode;
   if (navigator.onLine === false) hint = 'Sem internet · o mapa e o relevo carregam quando a conexão voltar';
   else if (arriving) hint = 'Carregando o terreno…';
-  else if (md === 'fly') hint = player.landing ? 'Pousando…' : player.hover ? (touch ? 'Analógico: mover · arraste a direita: olhar · TURBO: voar rápido · POUSAR: descer' : 'WASD: mover · mouse: olhar · Shift: turbo · F: pousar · Espaço/Q: subir/descer') : player.speed > 250 ? (touch ? 'Voa para onde você olha · FREIO: parar · PLANAR: wingsuit' : 'Voa para onde você olha · S: frear · X: planar · 1–6: boost') : '';
+  else if (md === 'fly') hint = player.landing ? 'Pousando…' : player.hover ? (touch ? 'Analógico: mover · arraste a direita: olhar · TURBO: voar rápido · POUSAR: descer' : 'WASD: mover · mouse: olhar · Shift: turbo · F: pousar · Espaço/Q: subir/descer') : player.speed > 250 ? (touch ? 'Voa para onde você olha · FREAR: parar · PLANAR: wingsuit' : 'Voa para onde você olha · S: frear · X: planar · 1–6: boost') : '';
   else if (md === 'glide') hint = touch ? 'Planando · analógico: virar e mergulhar · TURBO: voltar a voar' : 'Planando · A/D: virar · W/S: mergulhar/frear · Shift: voltar a voar';
   else if (md === 'swim') hint = touch ? 'Nadando · TURBO: nadar rápido · VOAR: sair da água' : 'Nadando · Shift: nadar rápido · F: voar';
   else hint = player.hspeed < 0.3 ? (touch ? 'Analógico: andar · TURBO: correr (2 toques: investida) · PULAR (2×: mortal) · VOAR' : 'WASD: andar · Shift: correr (2×: investida) · Espaço: pular (2×: mortal) · F: voar · G: acenar') : '';
   setHint(hint);
   setLbl('t-fly', md === 'fly' ? (player.landing ? 'CANCELAR' : 'POUSAR') : 'VOAR');
-  setLbl('t-a', md === 'fly' ? 'FREIO' : 'PULAR'); $('t-a').style.visibility = md === 'glide' ? 'hidden' : 'visible';
+  setLbl('t-a', md === 'fly' ? 'FREAR' : 'PULAR'); $('t-a').style.visibility = md === 'glide' ? 'hidden' : 'visible';
   setLbl('t-x', md === 'fly' ? 'PLANAR' : 'ACENAR'); $('t-x').style.visibility = md === 'fly' || md === 'walk' ? 'visible' : 'hidden';
   setLbl('t-boost', md === 'walk' ? 'CORRER' : 'TURBO');
   $('spd-boost').textContent = `BOOST ${player.boost + 1} · ${BOOSTS[player.boost].name.toUpperCase()}`;
-  $('obj').textContent = objectives.pending ? `◆ ${objectives.pending} objetivo${objectives.pending > 1 ? 's' : ''} por perto · ${objectives.total} concluído${objectives.total === 1 ? '' : 's'}` : objectives.total ? `◆ ${objectives.total} objetivos concluídos` : '';
+  $('obj').textContent = objectives.pending ? `◆ ${objectives.pending} objetivo${objectives.pending > 1 ? 's' : ''} por perto · ${objectives.total} concluído${objectives.total === 1 ? '' : 's'}` : objectives.total ? `◆ ${objectives.total} ${objectives.total === 1 ? 'objetivo concluído' : 'objetivos concluídos'}` : '';
   const L = terrain.loading;
   $('loading').textContent = L > 3 ? `carregando terreno… ${L}` : '';
 }
@@ -1692,5 +1701,7 @@ requestAnimationFrame(loop);
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0); rig.mode = 1;
 document.addEventListener('visibilitychange', () => { if (sound.ctx) { if (document.hidden) sound.ctx.suspend?.(); else sound.ctx.resume?.(); } }); // sem som com o jogo em segundo plano
 setupMenu(PLACES);
+document.querySelectorAll('#tbtns button').forEach(b => setLbl(b.id, b.textContent));
+setupHUD();
 const drawPortrait = portrait(renderer, $('portrait'));
 window.__jdm = { goPlace, planes, wmap, flyToPlane, follow: () => follow, sound, setChar, showView, playHere, player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };

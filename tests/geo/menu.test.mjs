@@ -51,3 +51,33 @@ for (const kind of ['f','r']) test('Traje '+kind+': esqueleto, poses e cores', a
     }
   }
 });
+
+test('Armaduras usam uma base compartilhada com esqueletos e geometria independentes',async t=>{
+  const bytes=readFileSync(new URL('../../assets/hero-m.glb',import.meta.url));
+  let loads=0;
+  globalThis.self=globalThis;
+  t.after(()=>{ delete globalThis.self; });
+  t.mock.method(GLTFLoader.prototype,'loadAsync',function(url){
+    if(url!=='assets/hero-m.glb') throw new Error('Sem rede');
+    loads++;
+    this.register(()=>({name:'SemTexturas',loadTexture:async()=>null}));
+    return this.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
+  });
+  const hero=new Hero(null,'m');
+  const meshes=[];
+  for(const k of ['m','f','r']){
+    hero.setKind(k);
+    await hero.cache[k];
+    assert.equal(hero.C.kind,k);
+    const parts=[];
+    hero.C.model.traverse(o=>{if(o.isSkinnedMesh) parts.push(o);});
+    assert.ok(parts.length);
+    meshes.push(parts[0]);
+    hero.setColors('#1c3f9e','#ff6a1a','#eeeeee');
+    assert.ok(hero.C.mats.visor.some(m=>m.emissive.getHexString()==='ff6a1a'));
+    if(k==='r') assert.ok(hero.C.mats.suit.length);
+  }
+  assert.equal(loads,1);
+  assert.equal(new Set(meshes.map(m=>m.skeleton)).size,3);
+  assert.equal(new Set(meshes.map(m=>m.geometry)).size,3);
+});

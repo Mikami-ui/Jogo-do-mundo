@@ -1,0 +1,60 @@
+#hud #topbar, #hud #tbtns { display:contents; pointer-events:none }
+#hud-bounds { position:fixed; inset:var(--sat) var(--sar) var(--sab) var(--sal); pointer-events:none }
+:is(#hud,#hud-editor) button.hud-key {
+  position:absolute; translate:-50% -50%; width:var(--size); height:var(--size);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  color:white; text-transform:uppercase; letter-spacing:.035em;
+  font:600 max(9px,calc(var(--size)*.18))/1 'Barlow Condensed',sans-serif;
+  padding:0; gap:calc(var(--size)*.035); pointer-events:auto; touch-action:none;
+  border:0; background:rgba(25,25,28,.78); border-radius:50%; backdrop-filter:none;
+  box-shadow:0 2px 8px #0002; text-shadow:0 1px 4px #0009;
+}
+.hud-key svg { width:39%; height:39%; filter:drop-shadow(0 1px 2px #0006) }
+:is(#hud,#hud-editor) button.hud-key.ib { background:transparent; box-shadow:none; font-size:max(10px,calc(var(--size)*.24)); text-shadow:0 1px 4px black,0 0 8px #000b }
+.ib.hud-key svg { width:50%; height:50%; filter:drop-shadow(0 1px 3px black) }
+#hud button.hud-key:is(.down,:active) { background:rgba(var(--acc-rgb),.65); transform:scale(.9) }
+#compass { width:min(480px,39vw); height:25px }
+#compass-strip { font-size:clamp(11px,1.25vw,16px); text-shadow:0 1px 4px black }
+#obj { max-width:28vw; color:#e2ffff }
+#obj::first-letter { color:#5ce5d3 }
+#loc { max-width:30vw }
+#clearance:not(:empty) { font-size:11px; margin-top:3px }
+#loc-coord,#loc-wx,#loc-sub { color:#fff; opacity:.93 }
+#spd { left:50%; right:auto; translate:-50% 0; display:flex; align-items:baseline; white-space:nowrap; text-shadow:0 1px 5px black; bottom:calc(16px + var(--sab)) }
+#spd-num { font:700 clamp(15px,1.8vw,24px)/1 'Barlow Condensed',sans-serif }
+#spd-alt,#spd-mach,#spd-unit { font:600 clamp(11px,1.3vw,17px)/1 'Barlow Condensed',sans-serif; color:white; letter-spacing:.04em; min-height:0 }
+#spd-alt::before,#spd-mach:not(:empty)::before { content:'·'; margin:0 .65em }
+#spd-boost { position:absolute; bottom:125%; width:100%; text-align:center; color:white; font-size:10px }
+#hud:has(#touch:not(.hidden)) #spd-boost { display:none }
+#hint { bottom:auto; top:calc(48px + var(--sat)); max-width:46vw; white-space:normal; text-align:center }
+#act { bottom:calc(56px + var(--sab)) }
+@media (orientation:portrait) {
+  #loc { max-width:90vw; bottom:calc(38px + var(--sab)) }
+  #spd { bottom:calc(10px + var(--sab)) }
+  #compass { width:50vw; top:var(--sat) }
+  #hint { top:calc(24vh + var(--sat)); max-width:90vw }
+  #act { bottom:calc(42vh + var(--sab)) }
+}
+#edit-hud,#hud-tools button { border:1px solid #ffffff50; border-radius:7px; color:white; background:#193047; font:600 14px Inter,sans-serif; padding:10px 14px }
+#edit-hud { margin:12px 0; background:#52edb6; color:#07182a }
+.editing-hud :is(#start,#menu,#hud) { visibility:hidden; pointer-events:none }
+#hud-editor { position:fixed; inset:0; z-index:100; background:#06132566; touch-action:none; user-select:none }
+#hud-editor .hud-key { cursor:move }
+#hud-editor .selected { outline:2px solid #52edb6; outline-offset:2px }
+#hud-tools { position:absolute; left:calc(8px + var(--sal)); top:calc(6px + var(--sat)); display:flex; align-items:center; gap:6px; flex-wrap:wrap; background:#08172af5; padding:8px; border-radius:12px; color:white; max-width:min(66vw,560px); z-index:2; font:600 13px Inter,sans-serif }
+#hud-tools.bottom { top:auto; bottom:calc(8px + var(--sab)) }
+#hud-size { width:104px; accent-color:#52edb6 }
+#hud-tools #hud-save { color:#08172a; background:#52edb6 }
+#hud-save:disabled { opacity:.4 }
+#hud-tools button { font-size:12px; padding:9px }
+@media (orientation:portrait) { #hud-tools { max-width:92vw; top:calc(85px + var(--sat)) } }
+#btn-relevo { position:absolute; right:calc(12px + var(--sar)); top:calc(88px + var(--sat)); pointer-events:auto }
+.hud-key .tl { display:block; white-space:nowrap; transform:scaleX(.82) }
+#hud-tools input { min-height:32px }
+#hud-tools #hud-flip { font-size:18px; line-height:1 }
+#hud-editor .hud-key { animation:none }
+#hud-editor .hud-key.selected { background:#122b3cde }
+/* Objetivos e avisos temporários têm prioridade sobre dicas repetidas. */
+#hud:has(#toast.show, #goal.show) #hint { visibility:hidden }
+#hud #spd-mach.super { color:white }
+#hud #spd-mach.super:not(:empty)::before { color:var(--acc) }
