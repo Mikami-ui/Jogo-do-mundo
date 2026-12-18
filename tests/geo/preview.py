@@ -61,6 +61,52 @@ with sync_playwright() as pw:
     assert not calls
     p.wait_for_timeout(1300)
     p.screenshot(path=out/'inicio.png')
+    if '--menu' in sys.argv:
+        def click(selector):
+            p.locator(selector).tap()
+            p.wait_for_timeout(420)
+        def capture(name):
+            print(name,errors,flush=True)
+            p.screenshot(path=out/(name+'.png'))
+            assert not errors
+        click('#earth-next')
+        assert p.locator('#st-north').is_visible()
+        click('#earth-prev')
+        click('#st-places')
+        capture('lugares')
+        assert p.locator('#featured button').count()==3
+        for section in ['voos','desafios','personagem','ajustes','controles']:
+            click('.tabs [data-tab='+section+']')
+            capture(section)
+            for page in p.locator('#tab-'+section+' .subnav button').all():
+                page.tap()
+                assert page.get_attribute('aria-pressed')=='true'
+            if section=='personagem':
+                old=p.locator('#hero-name').inner_text()
+                click('#hero-next')
+                assert p.locator('#hero-name').inner_text()!=old
+                click('#hero-prev')
+                assert p.locator('#hero-name').inner_text()==old
+        click('#menu-close')
+        click('#st-opts')
+        click('#tab-ajustes .subnav button:first-child')
+        click('[data-page=Mundo] .row:nth-child(2) .setting')
+        click('#set-ts [data-v="60"]')
+        assert float(p.evaluate('__jdm.S.ts'))==60
+        p.set_viewport_size({'width':390,'height':844})
+        p.wait_for_timeout(600)
+        capture('vertical')
+        click('#menu-close')
+        click('#st-hero')
+        assert p.locator('#tab-personagem').is_visible()
+        click('#menu-close')
+        click('#st-places')
+        click('#featured button:first-child')
+        p.wait_for_function('!document.querySelector("#hud").classList.contains("hidden")')
+        assert not errors,errors
+        print('Menu OK')
+        b.close()
+        sys.exit()
     def tap(selector):
         box=p.locator(selector).bounding_box()
         p.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)

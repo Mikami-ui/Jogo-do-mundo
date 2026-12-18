@@ -1,3 +1,4 @@
+import { setupMenu } from './menu.js';
 import {localWind} from './winds.js';
 // Atlas — explorador do mundo real em 3D.
 import { snowOffset } from './climate.js';
@@ -361,11 +362,12 @@ function setLbl(id, txt) {
 let lastShift = -1e9, lastTurbo = -1e9, lastTouch = 0;
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
+  if ((!playing || menuOpen) && ['Tab', 'Space'].includes(e.code)) return;
   if (!keys.has(e.code)) pressed.add(e.code);
   if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) { const n = e.timeStamp; if (n - lastShift < 320) pressed.add('dash'); lastShift = n; } // Shift duas vezes: investida (hora do toque, não de quando o quadro tratou)
   keys.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
-  if (e.code === 'KeyM' || e.code === 'Escape') { if (playing) toggleMenu(); }
+  if (e.code === 'KeyM' || e.code === 'Escape') { if (playing || menuOpen) toggleMenu(); }
   if (!playing) return;
   if (/^Digit[1-6]$/.test(e.code)) setBoost(+e.code.slice(5) - 1);
   if (e.code === 'KeyC') toast(rig.next());
@@ -552,10 +554,11 @@ function showView(id, back) {
   startView = id;
 }
 let startView = 'v-main';
-$('st-places').onclick = () => showView('v-places');
-$('st-hero').onclick = () => showView('v-hero');
+$('st-places').onclick = () => openTab('lugares');
+$('st-hero').onclick = () => openTab('personagem');
 $('st-opts').onclick = () => { sound.init(); openTab('ajustes'); };
 $('st-play').onclick = () => playHere();
+$('menu-play').onclick = () => { toggleMenu(false); playHere(); };
 $('st-north').onclick = () => goPlace(PLACES.find(p=>p.lat===90));
 $('st-south').onclick = () => goPlace(PLACES.find(p=>p.lat===-90));
 $('st-globe').onclick = () => {
@@ -574,6 +577,7 @@ function setChar(k, quiet) {
   if (!HEROES[k]) k = 'm';
   S.char = k; saveS();
   document.querySelectorAll('.hcard').forEach((c) => { c.classList.toggle('on', c.dataset.k === k); c.classList.remove('loading'); });
+  $('hero-name').textContent = HEROES[k].name;
   $('st-hero-name').textContent = HEROES[k].name;
   if (avatar.C?.kind !== k) { heroCard = k; document.querySelectorAll(`.hcard[data-k="${k}"]`).forEach((c) => c.classList.add('loading')); }
   avatar.setKind(k);
@@ -729,6 +733,9 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
 let menuCloseT = 0;
 function toggleMenu(v = !menuOpen) {
   if (v === menuOpen) return;
+  if (!playing && !v) startView = 'v-main';
+  $('start').inert = v;
+  $('menu-play').classList.toggle('hidden', playing);
   menuOpen = v; const m = $('menu');
   clearTimeout(menuCloseT);
   if (!v) { clearTimeout(focusTimer); planes.setFocus(null); }
@@ -984,9 +991,11 @@ function openTab(name) { toggleMenu(true); document.querySelector(`.tabs button[
 $('minimap').onclick = () => { if (playing) openTab('mapa'); };
 // desafios
 function renderChallenges() {
+  $('ch-rings').disabled = !playing;
+  $('ch-rings').querySelector('small').textContent = playing ? '12 anéis · Passe por todos no menor tempo.' : 'Entre no jogo para iniciar o percurso de 12 anéis.';
   $('ch-stop').classList.toggle('hidden', !game.mode);
   const ll = here(), el = $('ch-races'); el.innerHTML = '';
-  const cs = world.cities().map((c) => { const p = frame.toLocal(...game.ll(c)); return { c, d: Math.hypot(p.x - player.x, p.z - player.z) }; }).filter((o) => o.d > 6000 && o.d < 500000).sort((a, b) => a.d - b.d).slice(0, 6);
+  const cs = !playing ? [] : world.cities().map((c) => { const p = frame.toLocal(...game.ll(c)); return { c, d: Math.hypot(p.x - player.x, p.z - player.z) }; }).filter((o) => o.d > 6000 && o.d < 500000).sort((a, b) => a.d - b.d).slice(0, 6);
   if (!cs.length) el.innerHTML = '<button disabled>Nenhuma cidade carregada por perto ainda — voe um pouco e volte aqui.</button>';
   for (const o of cs) { const b = document.createElement('button'); b.textContent = `Corrida até ${o.c.name} · ${Math.round(o.d / 1000)} km`; b.onclick = () => { game.startRace(o.c); toggleMenu(false); }; el.appendChild(b); }
   const st = game.stats, n = (v) => Math.round(v).toLocaleString('pt-BR');
@@ -1003,6 +1012,7 @@ function renderChallenges() {
 $('ch-rings').onclick = () => { if (playing) { game.startRings(); toggleMenu(false); } };
 $('ch-stop').onclick = () => { game.stop(); renderChallenges(); };
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+  if (!playing) startView = b.dataset.tab === 'personagem' ? 'v-hero' : 'v-main';
   expandMap(false);
   $('menu').classList.toggle('map-open', b.dataset.tab==='mapa');
   if (b.dataset.tab === 'mapa') requestAnimationFrame(() => {
@@ -1383,7 +1393,10 @@ function tick(dt) {
     if (startView === 'v-hero') rig.yaw += (((player.yaw + Math.PI + Math.sin(G.uTime.value * 0.4) * 0.5 - rig.yaw) % 6.2832 + 9.4248) % 6.2832 - 3.1416) * (1 - Math.exp(-dt * 2.5));
     else rig.yaw += dt * 0.1;
     rig.pitch = lerp(rig.pitch, startView === 'v-hero' ? -0.02 : -0.1, 1 - Math.exp(-dt * 2));
-    if (w > 560) camera.setViewOffset(w, h, -w * (startView === 'v-places' ? 0.3 : 0.2), 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.22, w, h);
+    // Enquadra o modelo real para conferir as cores, sem mover o jogador.
+    if (startView === 'v-hero' && w > 560 && w > h) {
+      camera.setViewOffset(w, h, w * .24, h * .46, w * .33, h * .33);
+    } else if (w > 560) camera.setViewOffset(w, h, -w * (startView === 'v-places' ? 0.3 : 0.2), 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.22, w, h);
   }
   const C = rig.update(dt, player, terrain);
   const camAlt = C.y;
@@ -1606,6 +1619,11 @@ function tick(dt) {
   hudT -= dt; toastT -= dt;
   if (toastT > 0 && !player.landing && player.mode !== 'fly' && $('toast').textContent === 'Pousando…') toastT = 0; // já pousou: tira o aviso
   if (toastT <= 0) $('toast').classList.remove('show');
+  if (menuOpen && !playing && hudT <= 0) {
+    hudT = .1;
+    // A iluminação da abertura é fixa e não representa o horário escolhido.
+    $('set-hour-v').textContent = S.now ? 'Agora' : fmtTime(S.hour * 3600000 - utcOffsetSec() * 1000);
+  }
   if (playing && hudT <= 0) { hudT = 0.1; updateHUD(ll, pll, camAlt, doy); }
 }
 
@@ -1674,4 +1692,5 @@ requestAnimationFrame(loop);
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0); rig.mode = 1;
 document.addEventListener('visibilitychange', () => { if (sound.ctx) { if (document.hidden) sound.ctx.suspend?.(); else sound.ctx.resume?.(); } }); // sem som com o jogo em segundo plano
+setupMenu();
 window.__jdm = { goPlace, planes, wmap, flyToPlane, follow: () => follow, sound, setChar, showView, playHere, player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };

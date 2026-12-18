@@ -45,17 +45,21 @@
   <div class="st-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="st-col">
     <section class="view on" id="v-main">
-      <div class="brand"><span class="dot"></span>GLOBO 2 · TERRA 3D</div>
-      <h1 class="logo"><em class="w2">Atlas</em></h1>
-      <p class="lead">Voe pelo planeta inteiro com relevo real, satélite, clima ao vivo e hora do dia — até a órbita.</p>
+      <h1 aria-label="Atlas"><svg viewBox="0 0 300 60" fill="currentColor" aria-hidden="true">
+        <path d="M0 59 34 1 69 59H54L34 24 21 47H40L47 59ZM74 4H122V16H105V59H91V16H74ZM138 4H152V47H175V59H138ZM185 59 216 1 248 59H233L227 48H205L199 59ZM211 37H222L216 25Z" fill-rule="evenodd"/>
+        <path d="M292 17Q265 4 264 18C264 27 296 24 295 43Q292 64 258 50" fill="none" stroke="currentColor" stroke-width="12"/>
+      </svg></h1>
       <div class="mlist">
         <button id="st-play" class="mbtn primary"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span><b>Jogar</b><small id="st-play-sub">Começar no céu de onde você está</small></span><i class="shine"></i></button>
-        <div id="st-earth" aria-label="Explorar a Terra">
-          <button id="st-globe">Globo 3D</button><button id="st-north">Polo Norte</button><button id="st-south">Polo Sul</button>
-        </div>
         <button id="st-places" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.3 3.6 8.5s-1 6.1-3.6 8.5M12 3.5C9.4 5.9 8.4 8.8 8.4 12s1 6.1 3.6 8.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><b>Escolher lugar</b><small>Busca e lugares famosos</small></span></button>
         <button id="st-hero" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="6.5" r="3" fill="currentColor"/><path d="M6 21v-5.5c0-3 2.6-5 6-5s6 2 6 5V21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><span><b>Personagem</b><small id="st-hero-name">Masculino</small></span></button>
         <button id="st-opts" class="mbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><b>Ajustes</b><small>Gráficos, som e controles</small></span></button>
+      </div>
+      <div id="st-earth" aria-label="Explorar a Terra">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="16" cy="16" r="14"/><ellipse cx="16" cy="16" rx="7" ry="14"/><path d="M2 16H30M5 7Q16 13 27 7M5 25Q16 19 27 25"/></svg>
+        <button id="earth-prev" aria-label="Destino anterior">‹</button>
+        <div aria-live="polite"><button id="st-globe">Globo 3D</button><button class="hidden" id="st-north">Polo Norte</button><button class="hidden" id="st-south">Polo Sul</button></div>
+        <button id="earth-next" aria-label="Próximo destino">›</button>
       </div>
       <div id="boot">Carregando motor 3D…</div>
     </section>
@@ -90,7 +94,7 @@
 <div id="menu" class="hidden">
   <div class="menu-panel">
     <div class="menu-head">
-      <div class="tabs">
+      <div class="tabs"><strong class="wordmark">ATLAS</strong>
         <button data-tab="lugares" class="on">Lugares</button>
         <button data-tab="mapa">Mapa</button>
         <button data-tab="voos">Voos</button>
@@ -103,10 +107,11 @@
     </div>
     <div class="tab" id="tab-lugares">
       <div class="search">
-        <input id="menu-q" type="search" placeholder="Buscar qualquer lugar do mundo" autocomplete="off">
+        <input id="menu-q" type="search" placeholder="Buscar cidade ou lugar" autocomplete="off">
         <button id="menu-go">Buscar</button>
       </div>
       <div id="menu-results" class="results"></div>
+      <div id="featured"></div>
       <div class="label">Meus favoritos</div>
       <button id="fav-add" class="ghost">★ Salvar o lugar onde estou</button>
       <div id="fav-list" class="results"></div>
@@ -138,7 +143,7 @@
         <input id="fl-q" type="search" placeholder="Buscar voo, matrícula ou modelo (ex.: GLO1404, PR-XMA, A388)" autocomplete="off">
         <button id="fl-go">Buscar</button>
       </div>
-      <div class="fl-quick">
+      <details><summary>Filtrar por modelo</summary><div class="fl-quick">
         <button data-types="A388">Airbus A380</button>
         <button data-types="B748,B744">Boeing 747</button>
         <button data-types="B77W,B772,B773,B77L">Boeing 777</button>
@@ -155,28 +160,37 @@
         <button data-types="GLF6,GLEX,FA7X,E55P">Jatinhos</button>
         <button data-types="AS50,H125,A139,R44">Helicópteros</button>
       </div>
+      </details>
       <div id="fl-results" class="flist"></div>
       <div class="label"><span id="fl-lbl">Perto de você</span> <span id="fl-n"></span></div>
       <div id="fl-list" class="flist"></div>
       <p class="note">Toque num voo para ir até ele e voar em formação ao lado, na mesma velocidade. Mexa no analógico (ou WASD), no TURBO ou no FREIO para sair da formação. No mapa, toque num aviãozinho para ir até ele. Dados abertos de ADS-B: adsb.fi e adsb.lol (diretamente ou por um repassador público, com a posição de consulta arredondada) e OpenSky Network — podem atrasar alguns segundos ou falhar de vez em quando.</p>
     </div>
     <div class="tab hidden" id="tab-desafios">
-      <div class="label" style="margin-top:4px">Desafios</div>
+      <section data-page="Percursos">
       <div class="chal">
-        <button id="ch-rings" class="place"><span class="tag">TEMPO</span><b>Percurso de anéis</b><small>12 anéis à sua frente, acompanhando o relevo. Passe por todos no menor tempo.</small></button>
+        <button id="ch-rings" class="place"><span class="hoops" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b>Percurso de anéis</b><small>12 anéis à sua frente, acompanhando o relevo. Passe por todos no menor tempo.</small></button>
         <button id="ch-stop" class="place hidden"><span class="tag">ATIVO</span><b>Encerrar desafio</b><small>Cancela o desafio ou o destino atual.</small></button>
       </div>
       <div class="label">Corrida até uma cidade</div>
       <div id="ch-races" class="results"></div>
-      <div class="label">Objetivos do cenário</div>
+      </section>
+      <section data-page="Objetivos">
       <div id="ch-obj" class="stats"></div>
       <p class="note">Losangos laranja marcam objetivos em casas, troncos de árvores, postes, bancos, placas, pedras e muros. Chegue perto a pé e use <kbd>E</kbd> (ou toque no botão) para concluir; os concluídos ficam verdes e salvos.</p>
-      <div class="label">Recordes</div>
+      </section>
+      <section data-page="Recordes">
       <div id="ch-stats" class="stats"></div>
       <div class="label">Monumentos descobertos <span id="ch-found-n"></span></div>
       <div id="ch-found" class="found"></div>
+      </section>
     </div>
     <div class="tab hidden" id="tab-personagem">
+      <div class="picker">
+        <button id="hero-prev" aria-label="Personagem anterior">‹</button>
+        <span id="hero-name" aria-live="polite"></span>
+        <button id="hero-next" aria-label="Próximo personagem">›</button>
+      </div>
       <div class="heroes">
         <button class="hcard" data-k="m"><svg viewBox="0 0 60 100" class="sil"><circle cx="30" cy="12" r="8"/><path d="M14 26q16-6 32 0l4 30-7 1-3-20v24l3 36h-9l-4-30-4 30h-9l3-36V37l-3 20-7-1z"/></svg><b>Masculino</b><small>Armadura</small></button>
         <button class="hcard" data-k="f"><svg viewBox="0 0 60 100" class="sil"><circle cx="30" cy="12.5" r="8"/><path d="M36 9q10 3 9 17q-4-6-9-8z"/><path d="M19 26q11-4 22 0l5 28-6 1-4-19 1 14q6 6 7 14l-3 34h-8l-3-28-3 28h-8l-3-34q1-8 7-14l1-14-4 19-6-1z"/></svg><b>Feminino</b><small>Armadura</small></button>
@@ -187,16 +201,19 @@
       <div class="row"><label>Asas do wingsuit</label><div class="ctl sw" id="sw-helmet" data-key="helmet" data-opts="#eeeeee,#20232b,#c9a227,#b3202a,#1c3f9e"></div></div>
       <div class="row"><label>Rastro de vapor</label><div class="ctl sw" id="sw-trail" data-key="trail" data-opts="#ffffff,#ff6a1a,#19d3ff,#ff3d9a,#9dff2a,#ffd21a"></div></div>
       <div class="row"><label>Cor dos botões e menus</label><div class="ctl sw" data-key="ui" data-opts="#2fe37a,#22d3e6,#3b8cff,#9b5cff,#ff4fa3,#ff4d4d,#ff8a1f,#ffd21a"></div></div>
+      <button class="ghost" id="menu-play">Jogar</button>
       <p class="note">O personagem e as cores mudam na hora — feche o menu para ver. A cor do traje pinta a armadura dos dois personagens.</p>
     </div>
     <div class="tab hidden" id="tab-ajustes">
-      <div class="row"><label>Cor dos botões e menus</label><div class="ctl sw" id="sw-ui" data-key="ui" data-opts="#2fe37a,#22d3e6,#3b8cff,#9b5cff,#ff4fa3,#ff4d4d,#ff8a1f,#ffd21a"></div></div>
-      <div class="row"><label>Hora do dia</label>
+      <section data-page="Mundo">
+      <div class="row"><label>Hora local</label>
         <div class="ctl"><label class="chk"><input type="checkbox" id="set-now" checked> Agora (hora real local)</label>
         <input type="range" id="set-hour" min="0" max="24" step="0.25" value="12"><span id="set-hour-v" class="val">12:00</span></div></div>
       <div class="row"><label>Passagem do tempo</label><div class="ctl seg" id="set-ts" data-opts="1:Real,60:60×,600:600×"></div></div>
       <div class="row"><label>Estação do ano</label><div class="ctl seg" id="set-season" data-opts="auto:Auto,spring:Primavera,summer:Verão,autumn:Outono,winter:Inverno"></div></div>
       <div class="row"><label>Clima</label><div class="ctl seg" id="set-weather" data-opts="live:Ao vivo,clear:Limpo,cloudy:Nublado,rain:Chuva,snow:Neve,storm:Tempestade,fog:Neblina"></div></div>
+      </section>
+      <section data-page="Gráficos">
       <div class="row"><label>Qualidade gráfica</label><div class="ctl seg" id="set-quality" data-opts="auto:Automática,baixa:Baixa,media:Média,alta:Alta"></div></div>
       <div class="row"><label>Distância das casas, prédios e árvores</label><div class="ctl seg" id="set-dist" data-opts="0.5:50%,0.75:75%,1:Padrão,1.5:150%,2:200%"></div></div>
       <div class="row"><label>Imagens de satélite</label><div class="ctl"><div class="seg" id="set-img" data-opts="esri:Esri (detalhada),s2:Sentinel-2,misto:Esri + Sentinel-2" style="display:flex;flex-wrap:wrap"></div>
@@ -204,19 +221,35 @@
       <div class="row"><label>Chão de perto</label><div class="ctl seg" id="set-chao" data-opts="cores:Cores lisas,foto:Foto de satélite"></div></div>
       <div class="row"><label>Detalhe do relevo</label><div class="ctl"><div class="seg" id="set-relevo" style="display:flex;flex-wrap:wrap"></div>
         <p class="note"><b>10 m</b>: o relevo detalhado de sempre, leve para qualquer celular. <b>5 m</b>: o dobro do detalhe perto de você (paredões, rochas, trilhas); baixa cerca de 4× mais dados de relevo e usa até 12 MB a mais de memória. Só muda onde há mapeamento a laser (Europa, EUA, Japão, Austrália…); no Brasil os dois ficam iguais. <span id="set-relevo-v"></span></p></div></div>
+      </section>
+      <section data-page="Som">
+        <label class="chk"><input type="checkbox" id="set-snd" checked> Som</label>
+      </section>
+      <section data-page="Interface">
+      <div class="row"><label>Cor dos botões e menus</label><div class="ctl sw" id="sw-ui" data-key="ui" data-opts="#2fe37a,#22d3e6,#3b8cff,#9b5cff,#ff4fa3,#ff4d4d,#ff8a1f,#ffd21a"></div></div>
       <div class="row"><label>Opções</label><div class="ctl">
         <label class="chk"><input type="checkbox" id="set-bld" checked> Casas, prédios, lagos e rios 3D</label>
         <label class="chk"><input type="checkbox" id="set-lbl" checked> Nomes de bairros, cidades e picos</label>
         <label class="chk"><input type="checkbox" id="set-planes" checked> Aviões reais ao vivo (voos de verdade perto de você)</label>
-        <label class="chk"><input type="checkbox" id="set-snd" checked> Som</label>
         <label class="chk"><input type="checkbox" id="set-inv"> Inverter eixo vertical</label>
         <label class="chk"><input type="checkbox" id="set-blur" checked> Desfoque de velocidade</label>
         <label class="chk"><input type="checkbox" id="set-full" checked> Tela cheia automática no celular (o Chrome mostra um aviso por alguns segundos)</label>
         <button class="ghost btn-install hidden">Instalar o Atlas como app — abre em tela cheia, sem o aviso do Chrome</button>
       </div></div>
       <div class="row"><label>Sensibilidade</label><div class="ctl"><input type="range" id="set-sens" min="0.3" max="2.5" step="0.1" value="1"></div></div>
+      </section>
     </div>
     <div class="tab hidden" id="tab-controles">
+      <section data-page="Celular">
+        <dl class="gestures">
+          <div><dt>Mover</dt><dd>Analógico esquerdo</dd></div>
+          <div><dt>Girar câmera</dt><dd>Arraste à direita</dd></div>
+          <div><dt>Acelerar</dt><dd>Segure Turbo</dd></div>
+          <div><dt>Investida</dt><dd>Toque duas vezes em Turbo</dd></div>
+        </dl>
+      <p class="note">No celular: o <b>analógico</b> (lado esquerdo) escolhe a direção; <b>arrastar o lado direito</b> gira a visão — voando, você vai para onde olha. Segure <b>TURBO</b> para acelerar até a velocidade do <b>BOOST</b> escolhido (toque nele para trocar), <b>POUSAR</b> desce até o chão, <b>PLANAR</b> abre o wingsuit. No chão, <b>CORRER</b> e <b>PULAR</b> (toque de novo no ar para o <b>pulo duplo com mortal</b>); <b>toque duas vezes no TURBO</b> para a <b>investida</b>. Pousando de cima, o personagem faz o <b>pouso de super-herói</b>. Na água ele nada sozinho.</p>
+      </section>
+      <section data-page="Teclado">
       <div class="keys">
         <div><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd><span>Mover na direção da câmera (andar, nadar, voar)</span></div>
         <div>mouse / <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd><span>Girar a visão (clique na tela para usar o mouse). Voando, você vai para onde olha</span></div>
@@ -233,7 +266,7 @@
         <div><kbd>R</kbd><span>Começar percurso de anéis</span></div>
         <div><kbd>M</kbd> / <kbd>Esc</kbd><span>Menu</span> · <kbd>T</kbd><span>Avançar 1 hora</span></div>
       </div>
-      <p class="note">No celular: o <b>analógico</b> (lado esquerdo) escolhe a direção; <b>arrastar o lado direito</b> gira a visão — voando, você vai para onde olha. Segure <b>TURBO</b> para acelerar até a velocidade do <b>BOOST</b> escolhido (toque nele para trocar), <b>POUSAR</b> desce até o chão, <b>PLANAR</b> abre o wingsuit. No chão, <b>CORRER</b> e <b>PULAR</b> (toque de novo no ar para o <b>pulo duplo com mortal</b>); <b>toque duas vezes no TURBO</b> para a <b>investida</b>. Pousando de cima, o personagem faz o <b>pouso de super-herói</b>. Na água ele nada sozinho.</p>
+      </section>
       <p class="note">Fontes: relevo <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a> (Copernicus GLO-30 © DLR e.V. 2010-2014 e Airbus Defence and Space GmbH 2014-2018, União Europeia e ESA, e fontes nacionais) e Terrain Tiles (Mapzen/AWS) · <span id="cred-img2"></span> · luzes noturnas NASA Black Marble · clima Open-Meteo · nomes, casas, lagos e rios © colaboradores do OpenStreetMap (OpenFreeMap) · altura dos prédios que o mapa não mede: GlobalBuildingAtlas (Zhu et al. 2025, TUM; CC BY-NC 4.0, via Source Cooperative).</p>
     </div>
   </div>
