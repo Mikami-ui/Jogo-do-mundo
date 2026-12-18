@@ -1,6 +1,6 @@
 /* Início sobre o cenário 3D */
 .st-dots, #v-main .mbtn svg, #v-main .shine, #v-main .mbtn small,
-#v-main .primary::after, .wordmark, #tab-personagem .heroes { display:none }
+#v-main .primary::after, .wordmark { display:none }
 .st-bg {background:linear-gradient(90deg,#09111f 0%,#09111ffa 26%,#09111f77 47%,transparent 72%)}
 .st-col {width:min(100%, max(400px,48vw))}
 #v-main {
@@ -36,7 +36,6 @@
   color:#f9fbff; --dim:#ced7e2;--line:#dce7ff4a; --unit:clamp(15px,min(2vw,4.25vh),28px);
   font-size:var(--unit)
 }
-#menu:not(.map-open):has(#tab-personagem:not(.hidden)) {background:linear-gradient(90deg,#0b1b31f7 25%,#102337ee 49%,#10233720 72%)}
 #menu:not(.map-open) .menu-panel {
   display:grid;grid-template-columns:calc(23.5% + var(--sal)) minmax(0,1fr);grid-template-rows:100%;
   width:100vw;height:100dvh;max-height:none;background:none;padding:0;border:none;border-radius:0;
@@ -48,7 +47,7 @@
   padding:calc(5vh + var(--sat)) 0 var(--sab) calc(3.7vw + var(--sal));scrollbar-width:none
 }
 #menu:not(.map-open) .wordmark {display:block;letter-spacing:.32em;font-size:1.45em;margin-bottom:7vh}
-#menu:not(.map-open) .tabs button, .subnav button, .setting, #featured button {
+#menu:not(.map-open) .tabs button, .subnav button, .setting {
   border:0;box-shadow:none;border-radius:0;background:none;color:inherit;font:500 1em/1.2 Inter,system-ui,sans-serif;
   text-align:left;position:relative;flex:none;min-height:max(41px,9vh);padding:0 .9em
 }
@@ -73,13 +72,9 @@
 .tab .search button {order:-1;width:44px;font-size:0;position:relative}
 .tab .search button:before,.tab .search button:after {content:'';position:absolute;top:calc(50% - 12px);left:7px;width:16px;height:16px;border:2px solid white;border-radius:100%}
 .tab .search button:after {top:calc(50% + 7px);left:22px;width:11px;height:2px;border:0;background:white;transform:rotate(45deg)}
-#featured button,.setting,.gestures div,.picker {display:flex;align-items:center;gap:2vw;width:100%;padding:0;min-height:max(48px,11vh)}
-#featured button,.gestures div,.picker {border-bottom:1px solid var(--line)}
-#featured button {padding:2vh 0}
-#featured svg {width:36%;border-radius:3px}
-#featured b {font-size:1.24em}
-#featured small {display:block;color:var(--dim);margin-top:.25em}
-#featured button:after,.fl:after,.setting:after {content:'';width:.5em;height:.5em;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 .35em 0 auto;flex:none}
+.setting,.gestures div {display:flex;align-items:center;gap:2vw;width:100%;padding:0;min-height:max(48px,11vh)}
+.gestures div {border-bottom:1px solid var(--line)}
+#menu-places .place:after,.fl:after,.setting:after {content:'';width:.5em;height:.5em;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 .35em 0 auto;flex:none}
 .setting:after,.fl:after {margin-left:0}
 .setting[aria-expanded=true]:after {transform:rotate(135deg)}
 .setting>span,.gestures dd {margin-left:auto;text-align:right}
@@ -95,8 +90,7 @@
 #tab-voos .fl b {font:700 1em Inter,system-ui,sans-serif}
 #tab-voos .fl small {font-size:max(12px,.78em)}
 #tab-voos .fl-ic {color:white;background:none}
-#menu .tab :is(.fl,.results button,#featured button,.setting,.subnav button):hover {background:#ffffff10}
-#tab-personagem .row,.picker,#tab-personagem .note {max-width:53%;grid-template-columns:1fr;gap:1em;padding-block:3vh}
+#menu .tab :is(.fl,.results button,#menu-places .place,.setting,.subnav button):hover {background:#ffffff10}
 .picker {padding:0;font-weight:650;justify-content:space-between}
 #tab-personagem .sw {gap:.6em;padding:4px}
 #tab-personagem .sw button {width:clamp(29px,3.5vw,52px);height:auto;aspect-ratio:1}
@@ -139,8 +133,78 @@
   #menu:not(.map-open) .tabs button.on:before {top:auto;bottom:0;width:100%;height:3px}
   #menu:not(.map-open) #menu-close {top:calc(4px + var(--sat))}
   #menu:not(.map-open) .tab {padding:4vh 4vw calc(4vh + var(--sab))}
-  #tab-personagem .row,.picker,#tab-personagem .note {max-width:none}
-  #featured b {font-size:1em}
   .subnav {gap:1vw}
   .subnav button {font-size:14px}
+}
+
+/* Catálogo compacto. O mesmo botão continua responsável pela viagem. */
+#tab-lugares h2 {margin-bottom:1vh}
+#tab-lugares .search {margin-bottom:5px}
+.place-actions,.place-actions .ghost,#tab-lugares .pchips {display:flex;align-items:center;gap:.5em}
+.place-actions {flex-wrap:wrap}
+.place-actions .ghost,#favorites .ghost {
+  padding:4px 6px;min-height:38px;background:none;color:var(--dim);border:0;
+  font-size:clamp(13px, .77em, 18px);margin:0
+}
+.place-actions .ghost[aria-expanded=true],.place-actions .ghost:hover,#favorites .ghost {color:var(--acc)}
+#tab-lugares .pchips {flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;margin:4px 0}
+#tab-lugares .pchips button {white-space:nowrap;min-height:36px;font-size:clamp(13px,.73em,18px)}
+#credits a {display:inline-block;color:var(--acc);font-size:.8em;margin:0 1em .75em 0}
+#menu-places {display:flex;flex-direction:column;gap:0}
+#menu-places .place {
+  display:grid;grid-template-columns:clamp(88px,15vw,230px) 1fr 20px;
+  grid-template-rows:auto auto;column-gap:clamp(10px,2vw,30px);align-items:center;
+  border:0;border-radius:0;border-bottom:1px solid var(--line);
+  background:none;box-shadow:none;transform:none;animation:none;
+  padding:clamp(5px,1vh,10px) 0;min-height:60px
+}
+#menu-places .place .tag {display:none}
+#menu-places .place b {grid-area:1/2;font:650 1em/1.22 Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;align-self:end}
+#menu-places .place small {grid-area:2/2;align-self:start;margin-top:3px;font-size:clamp(12px,.75em,19px)}
+#menu-places .place:after {grid-column:3;grid-row:1/3}
+.place-photo {
+  grid-area:1/1/3/2;position:relative;display:grid;place-items:center;overflow:hidden;
+  background:linear-gradient(125deg,#2b546e,#182b43);border-radius:4px;aspect-ratio:2.3;
+  font-size:clamp(10px,.6em,15px);letter-spacing:.08em;color:#dfebf7;text-align:center
+}
+.place-photo img {position:absolute;width:100%;height:100%;object-fit:cover;inset:0}
+.place-photo img:not([src]) {display:none}
+
+/* O retrato fica parado enquanto a lista de cores rola. */
+#menu:not(.map-open) #tab-personagem {
+  display:grid;grid-template-columns:minmax(0,55fr) minmax(0,45fr);grid-template-rows:auto minmax(0,1fr);
+  padding:calc(5vh + var(--sat)) var(--sar) 0 4vw;overflow:hidden;background:#112439
+}
+#tab-personagem h2 {grid-area:1/1/2/3;margin-bottom:1vh}
+.outfit {grid-area:2/1;overflow:auto;padding:0 1em calc(2vh + var(--sab)) 4px;scrollbar-width:thin}
+.portrait {grid-area:2/2;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;min-height:0;overflow:hidden}
+#portrait {width:125%;max-height:100%;object-fit:contain;mask-image:linear-gradient(transparent,black 5%,black 87%,transparent)}
+#tab-personagem .picker {min-height:44px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+#hero-name {font-size:1em;border:0;background:none;flex:1;font-weight:650;min-height:44px}
+#hero-name:after {content:'⌄';padding-left:.4em;color:var(--acc)}
+#tab-personagem .heroes[hidden] {display:none}
+#tab-personagem .heroes {margin-top:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#tab-personagem .hcard b {font-size:clamp(11px,1.4vw,18px)}
+#tab-personagem .hcard small {font-size:10px}
+#tab-personagem .row {grid-template-columns:1fr;gap:.6em;padding:1.7vh 0}
+#tab-personagem .sw button {width:clamp(29px,3.25vw,52px)}
+#tab-personagem .sw {gap:clamp(10px,.7em,18px)}
+#menu-play {margin-top:12px;min-height:42px}
+@media (orientation:portrait), (max-width:560px) {
+  #menu:not(.map-open) #tab-personagem {grid-template-columns:1fr;grid-template-rows:auto 29vh minmax(0,1fr);padding:2vh 4vw 0}
+  .portrait {grid-area:2/1}
+  .outfit {grid-area:3/1;padding-right:5px}
+  #portrait {width:29vh;height:29vh}
+  #menu-places .place {grid-template-columns:26% 1fr 12px}
+  .place-photo {aspect-ratio:1.55}
+  .place-actions {gap:0}
+}
+
+#tab-lugares #start-geo {margin:0}
+@media (orientation:landscape) and (max-height:500px) {
+  #tab-lugares .search {margin-bottom:0}
+  #tab-lugares .pchips {margin:0}
+  #tab-lugares .place-actions {gap:1em}
+  #menu:not(.map-open) #tab-lugares {padding-top:calc(3vh + var(--sat))}
+  #menu-places .place {padding:4px 0;grid-template-columns:clamp(90px,13vw,150px) 1fr 15px}
 }

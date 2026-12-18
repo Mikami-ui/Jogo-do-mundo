@@ -9,7 +9,7 @@ root,out=map(Path,sys.argv[1:3])
 wide='--amplas' in sys.argv
 out.mkdir(exist_ok=True,parents=True)
 now=datetime(2025,3,21,13,0,tzinfo=timezone.utc)
-errors=[]; calls=[]; coverage=[]
+photos=[]; errors=[]; calls=[]; coverage=[]
 
 def serve(route):
     url=urlparse(route.request.url)
@@ -18,6 +18,16 @@ def serve(route):
         path=url.path.removeprefix('/Jogo-do-mundo/teste-relevo/') or 'index.html'
         assert '..' not in path and (root/path).is_file(),path
         return route.fulfill(path=root/path)
+    if url.hostname=='en.wikipedia.org':
+        titles=parse_qs(url.query)['titles'][0].split('|')
+        photos.extend(titles)
+        # Resposta sintética para validar a associação e a reserva sem depender da rede.
+        pages=[dict(title=t,pageimage='teste.jpg',thumbnail=dict(
+            source='https://upload.wikimedia.org/wikipedia/commons/teste.jpg'))
+            for t in titles if t!='Mount Everest']
+        return route.fulfill(headers=cors,json={'query':{'pages':pages}})
+    if url.hostname=='upload.wikimedia.org':
+        return route.fulfill(headers=cors,path=root/'assets/icon-180.png')
     if url.hostname=='api.open-meteo.com':
         q=parse_qs(url.query)
         if q.get('current')==['cloud_cover']:
@@ -74,7 +84,18 @@ with sync_playwright() as pw:
         click('#earth-prev')
         click('#st-places')
         capture('lugares')
-        assert p.locator('#featured button').count()==3
+        assert p.locator('#menu-places button').count()==p.evaluate('__jdm.PLACES.length')==150
+        p.wait_for_selector('#menu-places img[src*="wikimedia"]')
+        assert p.locator('#menu-places .place small').first.bounding_box()['width']>100
+        assert p.locator('#menu-places .place-photo').count()==150
+        assert p.locator('#credits a').count()>0
+        assert 'Sugarloaf Mountain' in photos and 0<len(photos)<25
+        click('#toggle-favs')
+        assert p.locator('#fav-add').is_visible()
+        click('#toggle-favs')
+        click('#tab-lugares .pchips [data-reg=br]')
+        assert p.locator('#menu-places .place:visible').count()==p.evaluate("__jdm.PLACES.filter(x=>x.reg==='br').length")
+        click('#tab-lugares .pchips [data-reg=""]')
         for section in ['voos','desafios','personagem','ajustes','controles']:
             click('.tabs [data-tab='+section+']')
             capture(section)
@@ -82,10 +103,25 @@ with sync_playwright() as pw:
                 page.tap()
                 assert page.get_attribute('aria-pressed')=='true'
             if section=='personagem':
+                def portrait():
+                    return p.locator('#portrait').evaluate('c=>c.toDataURL()')
+                click('#hero-name')
+                assert p.locator('#models button:visible').count()==3
+                click('#models [data-k=m]')
+                assert not p.locator('#models').is_visible()
+                before=portrait()
+                click('#sw-suit button:nth-child(2)')
+                p.wait_for_function('s=>document.querySelector("#portrait").toDataURL()!==s',arg=before)
+                capture('vermelho')
                 old=p.locator('#hero-name').inner_text()
                 click('#hero-next')
                 assert p.locator('#hero-name').inner_text()!=old
-                click('#hero-prev')
+                p.wait_for_function("__jdm.avatar.C.kind==='f'")
+                capture('feminino')
+                click('#hero-next')
+                p.wait_for_function("__jdm.avatar.C.kind==='r'")
+                capture('robo')
+                click('#hero-next')
                 assert p.locator('#hero-name').inner_text()==old
         click('#menu-close')
         click('#st-opts')
@@ -101,9 +137,16 @@ with sync_playwright() as pw:
         assert p.locator('#tab-personagem').is_visible()
         click('#menu-close')
         click('#st-places')
-        click('#featured button:first-child')
+        p.locator('#menu-places .place').filter(has_text="Rio de Janeiro").first.tap()
         p.wait_for_function('!document.querySelector("#hud").classList.contains("hidden")')
         assert not errors,errors
+        p.wait_for_timeout(1200)
+        click('#btn-menu')
+        click('.tabs [data-tab=personagem]')
+        click('#hero-prev')
+        p.wait_for_function("__jdm.avatar.C.kind==='r'")
+        capture('jogando')
+        assert p.locator('#portrait').is_visible()
         print('Menu OK')
         b.close()
         sys.exit()

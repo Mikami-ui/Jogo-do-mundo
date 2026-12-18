@@ -8,6 +8,7 @@ ESBUILD="${ESBUILD:-npx esbuild}"
 BUILD="$(date -u +%m%d-%H%M)"
 $ESBUILD src/app.js --bundle --format=esm --external:three --minify --outfile=game.js "--define:__BUILD__=\"$BUILD\"" \
   "--alias:three/addons/loaders/GLTFLoader.js=$NM/three/examples/jsm/loaders/GLTFLoader.js" \
+  "--alias:three/addons/utils/SkeletonUtils.js=$NM/three/examples/jsm/utils/SkeletonUtils.js" \
   --loader:.html=text --loader:.css=text --log-level=warning
 python3 - <<'PY'
 import hashlib, re

@@ -81,7 +81,6 @@
         <button id="start-go">Buscar</button>
       </div>
       <div id="start-results" class="results"></div>
-      <button id="start-geo" class="ghost"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0113 0C18.5 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.8" r="2.3" fill="currentColor"/></svg> Minha localização</button>
       <div class="label">Lugares em destaque</div>
       <div id="places" class="places"></div>
       <p class="credits">Relevo: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a> (Copernicus GLO-30 © DLR e.V. 2010-2014 e Airbus Defence and Space GmbH 2014-2018, fornecido pela União Europeia e ESA no programa Copernicus, e fontes nacionais) e Terrain Tiles (AWS/Mapzen) · Clima: Open-Meteo · Lugares, casas e água: © OpenStreetMap (OpenFreeMap) · Altura dos prédios sem altura no mapa: <a href="https://doi.org/10.5194/essd-17-6647-2025" target="_blank" rel="noopener">GlobalBuildingAtlas</a> (TUM, CC BY-NC 4.0) · <span id="cred-img"></span></p>
@@ -111,11 +110,16 @@
         <button id="menu-go">Buscar</button>
       </div>
       <div id="menu-results" class="results"></div>
-      <div id="featured"></div>
-      <div class="label">Meus favoritos</div>
-      <button id="fav-add" class="ghost">★ Salvar o lugar onde estou</button>
-      <div id="fav-list" class="results"></div>
-      <div class="label">Lugares em destaque</div>
+      <div class="place-actions">
+      <button id="start-geo" class="ghost"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0113 0C18.5 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.8" r="2.3" fill="currentColor"/></svg> Minha localização</button>
+        <button id="toggle-favs" class="ghost" aria-expanded="false" aria-controls="favorites">★ Favoritos</button>
+        <button id="photo-credits" class="ghost" aria-expanded="false" aria-controls="credits">Fotos</button>
+      </div>
+      <div id="favorites" hidden>
+        <button id="fav-add" class="ghost">★ Salvar o lugar onde estou</button>
+        <div id="fav-list" class="results"></div>
+      </div>
+      <div id="credits" hidden><p class="note">Fotos via Wikimedia Commons · Consulte autoria e licença nos links abaixo. Imagens de satélite © Esri, Maxar, Earthstar Geographics.</p></div>
       <div id="menu-places" class="places"></div>
     </div>
     <div class="tab hidden" id="tab-mapa">
@@ -186,12 +190,14 @@
       </section>
     </div>
     <div class="tab hidden" id="tab-personagem">
+      <div class="portrait"><canvas id="portrait" aria-label="Prévia do personagem"></canvas></div>
+      <div class="outfit">
       <div class="picker">
         <button id="hero-prev" aria-label="Personagem anterior">‹</button>
-        <span id="hero-name" aria-live="polite"></span>
+        <button id="hero-name" aria-live="polite" aria-controls="models" aria-expanded="false"></button>
         <button id="hero-next" aria-label="Próximo personagem">›</button>
       </div>
-      <div class="heroes">
+      <div class="heroes" id="models" hidden>
         <button class="hcard" data-k="m"><svg viewBox="0 0 60 100" class="sil"><circle cx="30" cy="12" r="8"/><path d="M14 26q16-6 32 0l4 30-7 1-3-20v24l3 36h-9l-4-30-4 30h-9l3-36V37l-3 20-7-1z"/></svg><b>Masculino</b><small>Armadura</small></button>
         <button class="hcard" data-k="f"><svg viewBox="0 0 60 100" class="sil"><circle cx="30" cy="12.5" r="8"/><path d="M36 9q10 3 9 17q-4-6-9-8z"/><path d="M19 26q11-4 22 0l5 28-6 1-4-19 1 14q6 6 7 14l-3 34h-8l-3-28-3 28h-8l-3-34q1-8 7-14l1-14-4 19-6-1z"/></svg><b>Feminino</b><small>Armadura</small></button>
         <button class="hcard" data-k="r"><svg viewBox="0 0 60 100" class="sil"><rect x="22" y="3" width="16" height="18" rx="7"/><path d="M13 27q17-6 34 0l4 29-7 1-3-19v25l2 35h-9l-3-30-3 30h-9l2-35V38l-3 19-7-1z"/><circle cx="30" cy="34" r="4" class="led"/></svg><b>Robô</b><small>Clássico</small></button>
@@ -202,7 +208,8 @@
       <div class="row"><label>Rastro de vapor</label><div class="ctl sw" id="sw-trail" data-key="trail" data-opts="#ffffff,#ff6a1a,#19d3ff,#ff3d9a,#9dff2a,#ffd21a"></div></div>
       <div class="row"><label>Cor dos botões e menus</label><div class="ctl sw" data-key="ui" data-opts="#2fe37a,#22d3e6,#3b8cff,#9b5cff,#ff4fa3,#ff4d4d,#ff8a1f,#ffd21a"></div></div>
       <button class="ghost" id="menu-play">Jogar</button>
-      <p class="note">O personagem e as cores mudam na hora — feche o menu para ver. A cor do traje pinta a armadura dos dois personagens.</p>
+      <p class="note">A cor do traje e as luzes mudam na hora. Veja as asas e o rastro durante o voo.</p>
+      </div>
     </div>
     <div class="tab hidden" id="tab-ajustes">
       <section data-page="Mundo">

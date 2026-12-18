@@ -1,3 +1,4 @@
+import { portrait } from './portrait.js';
 import { setupMenu } from './menu.js';
 import {localWind} from './winds.js';
 // Atlas — explorador do mundo real em 3D.
@@ -543,7 +544,7 @@ $('start-go').onclick = () => doSearch($('start-q').value, $('start-results'));
 $('start-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(e.target.value, $('start-results')); };
 $('menu-go').onclick = () => doSearch($('menu-q').value, $('menu-results'));
 $('menu-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(e.target.value, $('menu-results')); };
-$('start-geo').onclick = () => playHere();
+$('start-geo').onclick = () => { toggleMenu(false); playHere(); };
 
 // ---------------- tela inicial: menu com telas que deslizam, música e sons ----------------
 const VIEWS = ['v-main', 'v-hero', 'v-places'];
@@ -1393,10 +1394,7 @@ function tick(dt) {
     if (startView === 'v-hero') rig.yaw += (((player.yaw + Math.PI + Math.sin(G.uTime.value * 0.4) * 0.5 - rig.yaw) % 6.2832 + 9.4248) % 6.2832 - 3.1416) * (1 - Math.exp(-dt * 2.5));
     else rig.yaw += dt * 0.1;
     rig.pitch = lerp(rig.pitch, startView === 'v-hero' ? -0.02 : -0.1, 1 - Math.exp(-dt * 2));
-    // Enquadra o modelo real para conferir as cores, sem mover o jogador.
-    if (startView === 'v-hero' && w > 560 && w > h) {
-      camera.setViewOffset(w, h, w * .24, h * .46, w * .33, h * .33);
-    } else if (w > 560) camera.setViewOffset(w, h, -w * (startView === 'v-places' ? 0.3 : 0.2), 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.22, w, h);
+    if (w > 560) camera.setViewOffset(w, h, -w * (startView === 'v-places' ? 0.3 : 0.2), 0, w, h); else camera.setViewOffset(w, h, 0, -h * 0.22, w, h);
   }
   const C = rig.update(dt, player, terrain);
   const camAlt = C.y;
@@ -1611,6 +1609,7 @@ function tick(dt) {
   post.mat.uniforms.uVig.value = 0.3;
 
   renderer.info.reset();
+  if (menuOpen && !$('tab-personagem').classList.contains('hidden')) drawPortrait(avatar.C, S);
   post.render(scene, camera);
   stats.calls = renderer.info.render.calls; stats.tris = renderer.info.render.triangles; stats.ms = lerp(stats.ms, performance.now() - t0, 0.1);
   if (photoReq) { photoReq = false; takePhoto(); }
@@ -1692,5 +1691,6 @@ requestAnimationFrame(loop);
 // posição inicial atrás do menu (cenário de fundo)
 frame.set(45.905, 6.86); player.y = 2600; rig.yaw = 205 * DEG; player.launch(rig.yaw, 0, 0); rig.mode = 1;
 document.addEventListener('visibilitychange', () => { if (sound.ctx) { if (document.hidden) sound.ctx.suspend?.(); else sound.ctx.resume?.(); } }); // sem som com o jogo em segundo plano
-setupMenu();
+setupMenu(PLACES, landmarks.major, IMAGERY.esri);
+const drawPortrait = portrait(renderer, $('portrait'));
 window.__jdm = { goPlace, planes, wmap, flyToPlane, follow: () => follow, sound, setChar, showView, playHere, player, terrain, frame, go, G, S, setHour, rig, NIGHT, nightLights, clouds, PLACES, trees, weather: () => weather, applyWeather, renderer, scene, camera, post, sky, globe, buildings, world, game, landmarks, openTab, inp, avatar, setBoost, physics, objectives, quality: () => Q, fps: () => fps, stats, arriving: () => arriving, takePhoto: () => { photoReq = true; } };
