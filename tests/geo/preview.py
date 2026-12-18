@@ -162,16 +162,23 @@ with sync_playwright() as pw:
                 click('#sw-suit button:nth-child(2)')
                 p.wait_for_function('s=>document.querySelector("#portrait").toDataURL()!==s',arg=before)
                 capture('vermelho')
+                before=portrait()
                 old=p.locator('#hero-name').inner_text()
                 click('#hero-next')
                 assert p.locator('#hero-name').inner_text()!=old
                 p.wait_for_function("__jdm.avatar.C.kind==='f'")
+                p.wait_for_function('s=>document.querySelector("#portrait").toDataURL()!==s',arg=before)
+                before=portrait()
                 capture('feminino')
                 click('#hero-next')
                 p.wait_for_function("__jdm.avatar.C.kind==='r'")
+                p.wait_for_function('s=>document.querySelector("#portrait").toDataURL()!==s',arg=before)
+                before=portrait()
+                assert p.evaluate('__jdm.S.suit')=='#d9dde3'
                 capture('robo')
                 click('#hero-next')
                 assert p.locator('#hero-name').inner_text()==old
+                assert p.evaluate('__jdm.S.suit')=='#b3202a'
         click('#menu-close')
         click('#st-opts')
         click('#tab-ajustes .subnav button:first-child')
