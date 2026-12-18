@@ -152,6 +152,43 @@ const articles = {
   "Linha de Kármán": "Kármán line"
 };
 
+// Miniaturas do Commons por destino. Os dois primeiros dígitos do MD5
+// do nome do arquivo determinam o diretório do CDN. Usar o tamanho padrão.
+export const covers = {
+  "Sugarloaf Mountain": "fe/Enseada_de_Botafogo_e_Pao_de_Acucar.jpg",
+  "Mount Everest": "e7/Everest_North_Face_toward_Base_Camp_Tibet_Luca_Galuzzi_2006.jpg",
+  "Geirangerfjord": "78/Geirangerfjord_(6-2007).jpg",
+  "Grand Canyon": "af/Grand_Canyon_view_from_Pima_Point_2010.jpg",
+  "Mont Blanc": "4b/Mont_Blanc_depuis_Valmorel_2.jpg",
+  "Yosemite Valley": "33/Yosemite_Valley_from_Tunnel_View,_CA,_USA_-_May_2007.jpg",
+  "Mount Fuji": "1c/Mount_Fuji_from_Lake_Kawaguchi.jpg",
+  "Machu Picchu": "eb/Machu_Picchu,_Peru.jpg",
+  "Giza pyramid complex": "af/All_Gizah_Pyramids.jpg",
+  "The Blue Marble": "97/The_Earth_seen_from_Apollo_17.jpg",
+  "Taj Mahal": "bd/Taj_Mahal,_Agra,_India_edit3.jpg",
+  "Great Wall of China": "23/The_Great_Wall_of_China_at_Jinshanling-edit.jpg",
+  "Colosseum": "de/Colosseo_2020.jpg",
+  "Stonehenge": "3c/Stonehenge2007_07_30.jpg",
+  "Golden Gate Bridge": "bf/Golden_Gate_Bridge_as_seen_from_Battery_East.jpg",
+  "Sydney Opera House": "7c/Sydney_Opera_House_-_Dec_2008.jpg",
+  "Chichen Itza": "51/Chichen_Itza_3.jpg",
+  "Uluru": "c2/Uluru,_helicopter_view,_cropped.jpg",
+  "Neuschwanstein Castle": "f8/Schloss_Neuschwanstein_2013.jpg",
+  "Mount Kilimanjaro": "e4/Kibo_summit_of_Mt_Kilimanjaro_001.JPG",
+  "Niagara Falls": "ff/Niagara_Falls_from_Skylon_Tower_2008.JPG",
+  "Victoria Falls": "2e/Victoria_Falls_from_the_air.jpg",
+  "Monument Valley": "5a/Monument_Valley_2.jpg",
+  "Grand Prismatic Spring": "89/Grand_Prismatic_Spring_2013.jpg"
+};
+
+function preferred(title) {
+  if (!Object.hasOwn(covers,title)) return null;
+  const [hash,pageimage] = covers[title].split('/');
+  const file = encodeURIComponent(pageimage);
+  return {pageimage, thumbnail:{source:
+    `https://upload.wikimedia.org/wikipedia/commons/thumb/${hash[0]}/${hash}/${file}/500px-${file}`}};
+}
+
 // Pontos de vista específicos evitam que a foto de um detalhe represente o destino.
 const viewpoints = {
   'Grand Canyon': 'Grand Canyon Mather Point',
@@ -166,15 +203,18 @@ const viewpoints = {
   'Iguazu Falls': 'Iguazu Falls panorama'
 };
 
-export function scenicScore(photo) {
+export function scenicScore(photo, title = "") {
   const name = photo?.pageimage?.replaceAll('_',' ') || '';
   const {source,width,height} = photo?.thumbnail || {};
   if (!/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//.test(source) ||
       !/\.(jpe?g|webp)$/i.test(name) ||
-      /locator|flag of|\b(map|montage|collage|diagram|logo|stamp|portrait|detail|closeup|sign|plaque|trailhead|parking|selfie)\b|satellite|landsat|sentinel[- ]?2|orthophoto|aerial|close[ -]up/i.test(name)) return -1;
+      /locator|flag of|\b(map|montage|collage|diagram|logo|stamp|portrait|detail|closeup|plaque|trailhead|parking|selfie|soil|pavement|ground texture|flower|insect|graffiti|statue detail|road sign|fossil|coin|painting|illustration|rendering|facade detail|museum interior|floor|paving|gravel|cross section|rock sample)\b|satellite|landsat|sentinel[- ]?2|orthophoto|vertical aerial|top down|close[ -]up/i.test(name)) return -1;
   const ratio = width / height;
   if (!(ratio >= 1.12 && ratio <= 3.6)) return -1;
-  return 4 - Math.abs(ratio-1.85) + (/panoram|skyline|sunset|sunrise|view|overlook|point/i.test(name) ? 2 : 0);
+  const scene = /panoram|skyline|sunset|sunrise|view|overlook|point|vista|paisagem|landscape|dawn|dusk|golden hour/i.test(name);
+  const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const subject = title && normalize(name).includes(normalize(title));
+  return 4 - Math.abs(ratio-1.85) + (scene ? 3 : 0) + (subject ? 2 : 0);
 }
 
 // Pesquisa apenas miniaturas da área visível. A licença e o autor ficam na página do arquivo.
@@ -182,7 +222,7 @@ async function scenicAlternatives(title) {
   const query = new URLSearchParams({
     action:'query', format:'json', formatversion:'2', origin:'*', generator:'search',
     gsrnamespace:'6', gsrlimit:'8', gsrsearch:(viewpoints[title] || title) + ' filetype:bitmap',
-    prop:'imageinfo', iiprop:'url|size', iiurlwidth:'320'
+    prop:'imageinfo', iiprop:'url|size', iiurlwidth:'500'
   });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(),5000);
@@ -195,7 +235,7 @@ async function scenicAlternatives(title) {
       return {pageimage:page.title.replace(/^File:/,''), thumbnail:{
         source:info?.thumburl, width:info?.width, height:info?.height
       }};
-    }).filter(p => scenicScore(p)>=0).sort((a,b) => scenicScore(b)-scenicScore(a));
+    }).filter(p => scenicScore(p)>=0).sort((a,b) => scenicScore(b,title)-scenicScore(a,title));
   } finally { clearTimeout(timer); }
 }
 
@@ -203,7 +243,7 @@ async function scenicAlternatives(title) {
 async function thumbnails(group) {
   const query = new URLSearchParams({
     action:'query', format:'json', formatversion:'2', origin:'*', redirects:'1',
-    prop:'pageimages', piprop:'name|thumbnail', pilicense:'free', pithumbsize:'320',
+    prop:'pageimages', piprop:'name|thumbnail', pilicense:'free', pithumbsize:'500',
     pilimit:String(group.length), titles:group.map(item => item.title).join('|')
   });
   const controller = new AbortController();
@@ -243,30 +283,53 @@ export function placePhotos(places) {
       show(item).finally(() => { active--; pump(); });
     }
   }
-  async function show(item) {
-    const {photo, place, img, title} = item;
-    const load = candidates => {
-      const next = candidates.shift();
-      if (!next) {
-        if (!searched) return enqueue({...item, photo:null});
-        img.remove();
-        return;
-      }
-      img.onerror = () => load(candidates);
+  function display(item, photo) {
+    const {img, place} = item;
+    return new Promise(resolve => {
+      const finish = ok => {
+        clearTimeout(timer);
+        img.onload = img.onerror = null;
+        if (!ok) img.removeAttribute('src');
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), 7000);
+      img.onerror = () => finish(false);
       img.onload = () => {
         const link = document.createElement('a');
         link.textContent = place.n;
-        link.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(next.pageimage);
+        link.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(photo.pageimage);
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         credits.append(link);
+        img.classList.add('ready');
+        finish(true);
       };
-      img.src = next.thumbnail.source;
-    };
-    const searched = !photo || Object.hasOwn(viewpoints,title);
-    const alternatives = searched ? await scenicAlternatives(title).catch(() => []) : [];
-    if (photo && !alternatives.some(p => p.pageimage === photo.pageimage)) alternatives.push(photo);
-    load(alternatives);
+      img.src = photo.thumbnail.source;
+    });
+  }
+  async function show(item) {
+    const cover = preferred(item.title);
+    if (cover) {
+      if (await display(item, cover)) return;
+      try { await thumbnails([item]); } catch { /* tentar a busca por paisagem */ }
+    }
+    const {title,photo} = item;
+    const scenic = !photo || Object.hasOwn(viewpoints,title) || scenicScore(photo,title)<5;
+    if (!scenic && await display(item,photo)) return;
+    const alternatives = await scenicAlternatives(title).catch(() => []);
+    if (scenic && photo) alternatives.push(photo);
+    const tried = new Set([cover?.thumbnail.source]);
+    for (const candidate of alternatives) {
+      const url = candidate.thumbnail.source;
+      if (tried.has(url)) continue;
+      tried.add(url);
+      if (await display(item,candidate)) return;
+    }
+    // Uma falha temporária não deve deixar a linha sem foto para sempre.
+    if (!item.retried) {
+      rows.set(item.button,{...item, retried:true});
+      setTimeout(() => observer.observe(item.button), 15000);
+    }
   }
   async function flush() {
     if (busy || !pending.size) return;
@@ -277,8 +340,10 @@ export function placePhotos(places) {
       observer.unobserve(item.button);
       rows.delete(item.button);
     }
-    try { await thumbnails(group); } catch { /* consulta direta ao Commons */ }
-    group.forEach(enqueue);
+    const lookup = group.filter(item => !Object.hasOwn(covers,item.title));
+    group.filter(item => Object.hasOwn(covers,item.title)).forEach(enqueue);
+    try { if (lookup.length) await thumbnails(lookup); } catch { /* consulta direta ao Commons */ }
+    lookup.forEach(enqueue);
     busy = false;
     if (pending.size) setTimeout(flush, 350);
   }

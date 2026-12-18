@@ -12,11 +12,13 @@ export function shapeArmor(model, kind) {
       if (female) {
         const waist=bell((z-119)/17), shoulder=bell((z-146)/18);
         const arm=T.MathUtils.smoothstep(a,20,34);
-        const slim=1-.23*waist-.19*shoulder-.06*bell((z-64)/31);
+        const slim=1-.19*waist-.14*shoulder-.045*bell((z-64)/31);
         const shift = T.MathUtils.lerp(x*(slim-1),0,arm);
-        const depth = 1-.20*waist-.17*shoulder-.12*arm;
-        const plate = 4.7*bell((z-135)/6.5)*bell((a-7)/6)*T.MathUtils.smoothstep(y,4,12);
-        p.setXYZ(i,x+shift,y*depth+plate,z+(148-z)*arm*.15);
+        // Preservar o volume do tórax, sem comprimir também os braços
+        // na faixa de altura em que eles passam junto aos ombros.
+        const depth = T.MathUtils.lerp(1-.065*waist-.035*shoulder,.94,arm);
+        const plate = 2.6*bell((z-136)/11)*bell((a-6)/10)*T.MathUtils.smoothstep(y,2,14);
+        p.setXYZ(i,x+shift,y*depth+plate,z+(148-z)*arm*.065);
       } else {
         // Liberar espaço para o conjunto de sensores e destacar as juntas.
         const joint=Math.max(bell((z-57)/6),bell((a-44)/8)*bell((z-148)/14));

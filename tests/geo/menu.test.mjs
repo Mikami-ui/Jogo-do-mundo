@@ -81,3 +81,32 @@ test('Armaduras usam uma base compartilhada com esqueletos e geometria independe
   assert.equal(new Set(meshes.map(m=>m.skeleton)).size,3);
   assert.equal(new Set(meshes.map(m=>m.geometry)).size,3);
 });
+
+import { createHash } from 'node:crypto';
+import { covers } from '../../src/placePhotos.js';
+import { shapeArmor } from '../../src/armorVariants.js';
+import { BufferGeometry, Float32BufferAttribute } from 'three';
+
+test('Capas de destinos usam diretórios do Commons correspondentes aos nomes',()=>{
+  for(const path of Object.values(covers)) {
+    const [dir,file]=path.split('/');
+    assert.equal(createHash('md5').update(file).digest('hex').slice(0,2),dir);
+  }
+  assert.match(covers['Grand Canyon'],/Pima_Point/);
+});
+test('Fotos priorizam a vista do próprio destino e descartam detalhes do chão',()=>{
+  const rank = pageimage=>scenicScore({pageimage,thumbnail:{
+    source:'https://upload.wikimedia.org/wikipedia/commons/teste.jpg',width:500,height:280
+  }}, 'Grand Canyon');
+  assert.ok(rank('Grand_Canyon_sunset.jpg')>rank('Another_sunset.jpg'));
+  for(const name of ['soil','gravel','rock_sample','pavement','ground_texture'])
+    assert.equal(rank('Grand_Canyon_'+name+'.jpg'),-1);
+});
+test('A armadura feminina preserva a profundidade do torso e dos braços',()=>{
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute([0,-10,119, 5,-10,146, 40,-10,146],3));
+  const part={geometry:g,isSkinnedMesh:true};
+  shapeArmor({traverse:fn=>fn(part)},'f');
+  for(let i=0;i<3;i++) assert.ok(Math.abs(part.geometry.attributes.position.getY(i))>9);
+  assert.equal(g.attributes.position.getY(0),-10);
+});

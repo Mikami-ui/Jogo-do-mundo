@@ -31,6 +31,9 @@ def serve(route):
             dict(title='File:Scenic panorama.jpg',imageinfo=[dict(width=2400,height=1300,
                  thumburl='https://upload.wikimedia.org/wikipedia/commons/panorama.jpg')])]}})
     if url.hostname=='upload.wikimedia.org':
+        if 'Everest_North_Face' in url.path:
+            # Arquivo inválido. O Everest deve tentar a consulta e uma foto alternativa.
+            return route.fulfill(content_type='image/jpeg',body=b'broken')
         return route.fulfill(headers=cors,path=root/'assets/icon-180.png')
     if url.hostname=='api.open-meteo.com':
         q=parse_qs(url.query)
@@ -138,7 +141,9 @@ with sync_playwright() as pw:
         assert p.locator('#menu-places .place small').first.bounding_box()['width']>100
         assert p.locator('#menu-places .place-photo').count()==150
         assert p.locator('#credits a').count()>0
-        assert 'Sugarloaf Mountain' in photos and 0<len(photos)<25
+        p.wait_for_selector('#menu-places img.ready[src$="panorama.jpg"]')
+        assert 'Mount Everest' in photos and len(photos)<25
+        assert 'Enseada_de_Botafogo' in p.locator('#menu-places .place').filter(has_text='Rio de Janeiro').first.locator('img').get_attribute('src')
         click('#toggle-favs')
         assert p.locator('#fav-add').is_visible()
         click('#toggle-favs')

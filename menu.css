@@ -164,11 +164,11 @@
 #menu-places .place:after {grid-column:3;grid-row:1/3}
 .place-photo {
   grid-area:1/1/3/2;position:relative;display:grid;place-items:center;overflow:hidden;
-  background:linear-gradient(125deg,#2b546e,#182b43);border-radius:4px;aspect-ratio:2.3;
+  background:linear-gradient(125deg,#2b546e,#182b43);border-radius:4px;aspect-ratio:1.88;
   font-size:clamp(10px,.6em,15px);letter-spacing:.08em;color:#dfebf7;text-align:center
 }
 .place-photo img {position:absolute;width:100%;height:100%;object-fit:cover;inset:0}
-.place-photo img:not([src]) {display:none}
+.place-photo img:not(.ready) {display:none}
 
 /* O retrato fica parado enquanto a lista de cores rola. */
 #menu:not(.map-expanded) #tab-personagem {
