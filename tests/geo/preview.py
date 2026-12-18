@@ -22,10 +22,14 @@ def serve(route):
         titles=parse_qs(url.query)['titles'][0].split('|')
         photos.extend(titles)
         # Resposta sintética para validar a associação e a reserva sem depender da rede.
-        pages=[dict(title=t,pageimage='teste.jpg',thumbnail=dict(
+        pages=[dict(title=t,pageimage='teste.jpg',thumbnail=dict(width=320,height=200,
             source='https://upload.wikimedia.org/wikipedia/commons/teste.jpg'))
             for t in titles if t!='Mount Everest']
         return route.fulfill(headers=cors,json={'query':{'pages':pages}})
+    if url.hostname=='commons.wikimedia.org':
+        return route.fulfill(headers=cors,json={'query':{'pages':[
+            dict(title='File:Scenic panorama.jpg',imageinfo=[dict(width=2400,height=1300,
+                 thumburl='https://upload.wikimedia.org/wikipedia/commons/panorama.jpg')])]}})
     if url.hostname=='upload.wikimedia.org':
         return route.fulfill(headers=cors,path=root/'assets/icon-180.png')
     if url.hostname=='api.open-meteo.com':
@@ -184,6 +188,9 @@ with sync_playwright() as pw:
     assert p.evaluate('__jdm.wmap.inverted && __jdm.wmap.lat<89 && Math.abs(__jdm.wmap.lon)>179.9')
     tap('#wmap-expand')
     p.wait_for_function("!document.querySelector('#menu').classList.contains('map-expanded')")
+    p.wait_for_timeout(650)
+    p.screenshot(path=out/"aba-mapa.png")
+    assert p.locator(".tabs [data-tab=mapa]").is_visible() and p.locator("#tab-mapa h2").is_visible()
     p.locator('#wmap-scope [data-v=world]').tap()
     p.evaluate("()=>{const m=__jdm.wmap;m.center(41,-100,3);m.onFocus(41,-100)}")
     p.wait_for_function("__jdm.planes.src.A.center?.lon===-100 && __jdm.planes.partial")

@@ -1,19 +1,19 @@
 // Personagem: humanoide articulado (modelo glTF com esqueleto) com animações capturadas de movimento real
 // (parado, andando, correndo) misturadas a poses procedurais (voar, turbo, pairar, planar, nadar, pular, mortal,
 // cair, pousar, pouso de super-herói, investida, acenar).
-// Três personagens com o mesmo esqueleto (Mixamo): masculino (armadura), feminino e o robô clássico.
+// Três personagens com o mesmo esqueleto (Mixamo): masculino (armadura), feminino e o robô.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, lerp } from './geo.js';
-import { armorFemale, helmetFemale, proportionsFemale } from './armor.js';
+import { buildSuit } from './suits.js';
 
 const CDN = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/';
 export const HEROES = {
   m: { name: 'Masculino', urls: ['assets/hero-m.glb', CDN + 'Soldier.glb'], h: 1.83, tint: 'armor', pack: 0.2 },
-  f: { name: 'Feminino', urls: ['assets/hero-f.glb', CDN + 'Michelle.glb'], h: 1.7, tint: 'armorF', pack: 0.15 },
+  f: { name: 'Feminino', urls: ['assets/hero.glb', CDN + 'Xbot.glb'], h: 1.7, tint: 'eva', pack: 0.15 },
   r: { name: 'Robô', urls: ['assets/hero.glb', CDN + 'Xbot.glb'], h: 1.8, tint: 'robot', pack: 0.15 },
 };
-// animações de chão do robô, usadas por quem não tem as próprias (o modelo feminino só tem uma dança)
+// animações de chão do robô, usadas por quem não tem as próprias
 const ANIM_URLS = ['assets/anims.glb', CDN + 'Xbot.glb'];
 // membros controlados: nome do osso e o osso seguinte (define a direção do membro)
 const LIMBS = { SP: 'Spine1', HD: 'Head', LA: 'LeftArm', LF: 'LeftForeArm', RA: 'RightArm', RF: 'RightForeArm', LU: 'LeftUpLeg', LL: 'LeftLeg', RU: 'RightUpLeg', RL: 'RightLeg' };
@@ -173,8 +173,8 @@ export class Hero {
       if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; }
     });
     if (!bones.Hips || !bones.HeadTop_End || !bones.LeftToeBase) return null;
-    // personagem feminina: cabeça menor e ombros mais largos (o modelo é de desenho; com o capacete ficava cabeçuda)
-    if (def.tint === 'armorF') proportionsFemale(model, bones);
+    const mats = { suit: [], acc: [], tint: [], visor: [] };
+    if (kind !== 'm') buildSuit(model, bones, kind === 'r', mats);
     // animações de chão: as do próprio modelo ou as do robô adaptadas ao esqueleto (antes de girar e escalar o modelo)
     const pick = (list) => { const o = {}; for (const n of ['idle', 'walk', 'run']) o[n] = list.find((a) => a.name.toLowerCase() === n); return o; };
     let clips = pick(gltf.animations);
@@ -191,15 +191,10 @@ export class Hero {
     model.scale.setScalar(sc); model.position.y = -1.0 - foot * sc + 0.02;
     model.updateMatrixWorld(true);
     // materiais
-    const mats = { suit: [], acc: [], tint: [], visor: [] };
-    let AF = null; // armadura feminina (placas tiradas da própria malha)
-    if (def.tint === 'armorF') model.traverse((o) => { if (o.isSkinnedMesh && !AF) AF = armorFemale(o, bones, def.h, { suit: this.uSuit, acc: this.uAcc }); });
-    model.traverse((o) => {
+    if (kind === 'm') model.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
-      if (def.tint === 'robot') { const joints = /Joints/i.test(m.name); m.roughness = joints ? 0.35 : 0.5; m.metalness = joints ? 0.3 : 0.12; (joints ? mats.acc : mats.suit).push(m); return; }
       if (/visor/i.test(m.name + o.name)) { m.metalness = 0.6; m.roughness = 0.2; mats.visor.push(m); return; }
-      if (def.tint === 'armorF' && AF) { m.metalness = 0.3; m.roughness = 0.5; m.onBeforeCompile = AF.compile; m.customProgramCacheKey = () => 'hero-armorF'; mats.tint.push(m); return; }
       m.metalness = def.tint === 'armor' ? 0.35 : Math.min(m.metalness ?? 0, 0.1); m.roughness = def.tint === 'armor' ? 0.45 : 0.62;
       const glsl = TINT_GLSL[def.tint] || TINT_GLSL.pants;
       m.onBeforeCompile = (sh) => { sh.uniforms.uSuit = this.uSuit; sh.fragmentShader = 'uniform vec3 uSuit;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + glsl); };
@@ -235,7 +230,6 @@ export class Hero {
     const sp = bones.Spine2, at = new THREE.Matrix4().compose(wp(sp).add(new THREE.Vector3(0, 0.06, -def.pack)), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.matrixWorld.clone().invert().multiply(at).decompose(pack.position, pack.quaternion, pack.scale);
     sp.add(pack);
-    if (def.tint === 'armorF' && AF) helmetFemale(bones, mats, accMat);
     const flames = [];
     for (const n of ['LeftLeg', 'RightLeg']) {
       // chama na ponta da canela, apontando na direção da perna

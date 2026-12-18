@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Vector3, Box3 } from 'three';
+import { Hero } from '../../src/hero.js';
+import { scenicScore } from '../../src/placePhotos.js';
+
+test('Lugares favorece panoramas e descarta mapas, satélite e detalhes', () => {
+  const photo = (pageimage, width=1600) => ({pageimage, thumbnail:{
+    width, height:900, source:'https://upload.wikimedia.org/wikipedia/commons/a/aa/sample.jpg'
+  }});
+  for (const name of ['Grand Canyon map.jpg','Grand Canyon satellite.jpg','Rock close-up.jpg','Canyon.png']) {
+    assert.equal(scenicScore(photo(name)), -1);
+  }
+  assert.equal(scenicScore(photo('Canyon.jpg',600)), -1);
+  assert.ok(scenicScore(photo('Mather Point panorama.jpg')) > scenicScore(photo('Canyon.jpg')));
+  assert.equal(scenicScore(undefined), -1);
+});
+
+for (const kind of ['f','r']) test('Traje '+kind+': esqueleto, poses e cores', async t => {
+  const bytes = readFileSync(new URL('../../assets/hero.glb',import.meta.url));
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', function (url) {
+    assert.equal(url,'assets/hero.glb');
+    return this.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
+  });
+  const hero = new Hero(null,kind);
+  await hero.cache[kind];
+  assert.equal(hero.C.kind,kind);
+  const parts=hero.C.model.children.filter(o=>o.isSkinnedMesh);
+  assert.equal(parts.length,5);
+  hero.setColors('#007799','#fba300','#eeeeee');
+  assert.equal(hero.C.mats.suit[0].color.getHexString(),'007799');
+  assert.equal(hero.C.mats.visor[0].emissive.getHexString(),'fba300');
+  for(const [mode,speed] of [['walk',0],['walk',1.5],['walk',6],['fly',10],['fly',700],['glide',20],['swim',1]]) {
+    for(let i=0;i<45;i++) hero.animate(1/60,{mode,speed,vy:0,air:mode==='fly'||mode==='glide',hover:false,
+      turbo:speed>600?1:0,turn:0,landing:0,descend:false,agl:100});
+    hero.root.updateMatrixWorld(true);
+    const bounds = new Box3(), v = new Vector3();
+    for (const part of parts) {
+      for(let i=0;i<part.geometry.attributes.position.count;i++) {
+        part.getVertexPosition(i,v).applyMatrix4(part.matrixWorld);
+        bounds.expandByPoint(v);
+      }
+    }
+    const size=bounds.getSize(v);
+    assert.ok(size.length()>1 && size.length()<3,mode+' '+size.toArray());
+    if(!speed) {
+      assert.ok(size.y>1.6 && size.y<1.92,String(size.y));
+      assert.ok(size.x<.95,String(size.x));
+    }
+  }
+});

@@ -152,14 +152,51 @@ const articles = {
   "Linha de Kármán": "Kármán line"
 };
 
-function satellite(place, imagery) {
-  if (!place || Math.abs(place.lat) > 85 || !Number.isFinite(place.lon)) return '';
-  const [lat, lon] = place.tgt || [place.lat, place.lon];
-  const z = place.alt >= 100000 ? 3 : place.view || place.id ? 15 : 12;
-  const n = 2 ** z;
-  const x = Math.floor((lon + 180) / 360 * n);
-  const y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n);
-  return imagery.url(z, x, y);
+// Pontos de vista específicos evitam que a foto de um detalhe represente o destino.
+const viewpoints = {
+  'Grand Canyon': 'Grand Canyon Mather Point',
+  'Sugarloaf Mountain': 'Sugarloaf Mountain Rio de Janeiro bay',
+  'Mount Everest': 'Mount Everest from Kala Patthar',
+  'Geirangerfjord': 'Geirangerfjord Flydalsjuvet',
+  'Mont Blanc': 'Mont Blanc Chamonix panorama',
+  'Mount Fuji': 'Mount Fuji Lake Kawaguchi',
+  'Manhattan': 'Manhattan skyline',
+  'Giza pyramid complex': 'Giza pyramids panorama',
+  'Yosemite Valley': 'Yosemite Tunnel View',
+  'Iguazu Falls': 'Iguazu Falls panorama'
+};
+
+export function scenicScore(photo) {
+  const name = photo?.pageimage?.replaceAll('_',' ') || '';
+  const {source,width,height} = photo?.thumbnail || {};
+  if (!/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//.test(source) ||
+      !/\.(jpe?g|webp)$/i.test(name) ||
+      /locator|flag of|\b(map|montage|collage|diagram|logo|stamp|portrait|detail|closeup|sign|plaque|trailhead|parking|selfie)\b|satellite|landsat|sentinel[- ]?2|orthophoto|aerial|close[ -]up/i.test(name)) return -1;
+  const ratio = width / height;
+  if (!(ratio >= 1.12 && ratio <= 3.6)) return -1;
+  return 4 - Math.abs(ratio-1.85) + (/panoram|skyline|sunset|sunrise|view|overlook|point/i.test(name) ? 2 : 0);
+}
+
+// Pesquisa apenas miniaturas da área visível. A licença e o autor ficam na página do arquivo.
+async function scenicAlternatives(title) {
+  const query = new URLSearchParams({
+    action:'query', format:'json', formatversion:'2', origin:'*', generator:'search',
+    gsrnamespace:'6', gsrlimit:'8', gsrsearch:(viewpoints[title] || title) + ' filetype:bitmap',
+    prop:'imageinfo', iiprop:'url|size', iiurlwidth:'320'
+  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(),5000);
+  try {
+    const response = await fetch('https://commons.wikimedia.org/w/api.php?' + query, {signal:controller.signal});
+    if (!response.ok) return [];
+    const data = await response.json();
+    return (data.query?.pages || []).map(page => {
+      const info = page.imageinfo?.[0];
+      return {pageimage:page.title.replace(/^File:/,''), thumbnail:{
+        source:info?.thumburl, width:info?.width, height:info?.height
+      }};
+    }).filter(p => scenicScore(p)>=0).sort((a,b) => scenicScore(b)-scenicScore(a));
+  } finally { clearTimeout(timer); }
 }
 
 // Uma consulta por grupo visível. A Wikipédia pode redirecionar um título.
@@ -182,40 +219,54 @@ async function thumbnails(group) {
         if (alias.from === title) title = alias.to;
       }
       const page = q.pages.find(p => p.title === title);
-      if (!page?.pageimage || !/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//.test(page.thumbnail?.source)) continue;
-      if (!/\.(jpe?g|webp)$/i.test(page.pageimage) || /locator|flag of|\bmap\b/i.test(page.pageimage)) continue;
-      item.photo = page;
+      if (scenicScore(page)>=0) item.photo = page;
     }
   } finally { clearTimeout(timer); }
 }
 
-export function placePhotos(places, landmarks, imagery) {
+export function placePhotos(places) {
   const list = document.getElementById('menu-places');
   const credits = document.getElementById('credits');
   const pending = new Map();
   const rows = new Map();
   let busy = false;
-  function show({photo, place, img}) {
-    const fallback = () => {
-      img.onload = img.onerror = null;
-      const url = satellite(place.lm ? landmarks.find(l => l.id === place.lm) : place, imagery);
-      if (url) {
-        img.onerror = () => img.remove();
-        img.alt = 'Vista de satélite';
-        img.src = url;
-      } else img.remove();
+  const queue = [];
+  let active = 0;
+  function enqueue(item) {
+    queue.push(item);
+    pump();
+  }
+  function pump() {
+    while (queue.length && active < 2) {
+      const item = queue.shift();
+      active++;
+      show(item).finally(() => { active--; pump(); });
+    }
+  }
+  async function show(item) {
+    const {photo, place, img, title} = item;
+    const load = candidates => {
+      const next = candidates.shift();
+      if (!next) {
+        if (!searched) return enqueue({...item, photo:null});
+        img.remove();
+        return;
+      }
+      img.onerror = () => load(candidates);
+      img.onload = () => {
+        const link = document.createElement('a');
+        link.textContent = place.n;
+        link.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(next.pageimage);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        credits.append(link);
+      };
+      img.src = next.thumbnail.source;
     };
-    if (!photo) return fallback();
-    img.onerror = fallback;
-    img.onload = () => {
-      const link = document.createElement('a');
-      link.textContent = place.n;
-      link.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(photo.pageimage);
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      credits.append(link);
-    };
-    img.src = photo.thumbnail.source;
+    const searched = !photo || Object.hasOwn(viewpoints,title);
+    const alternatives = searched ? await scenicAlternatives(title).catch(() => []) : [];
+    if (photo && !alternatives.some(p => p.pageimage === photo.pageimage)) alternatives.push(photo);
+    load(alternatives);
   }
   async function flush() {
     if (busy || !pending.size) return;
@@ -226,8 +277,8 @@ export function placePhotos(places, landmarks, imagery) {
       observer.unobserve(item.button);
       rows.delete(item.button);
     }
-    try { await thumbnails(group); } catch { /* reserva por satélite */ }
-    group.forEach(show);
+    try { await thumbnails(group); } catch { /* consulta direta ao Commons */ }
+    group.forEach(enqueue);
     busy = false;
     if (pending.size) setTimeout(flush, 350);
   }

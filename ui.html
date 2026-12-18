@@ -47,7 +47,7 @@
     <section class="view on" id="v-main">
       <h1 aria-label="Atlas"><svg viewBox="0 0 300 60" fill="currentColor" aria-hidden="true">
         <path d="M0 59 34 1 69 59H54L34 24 21 47H40L47 59ZM74 4H122V16H105V59H91V16H74ZM138 4H152V47H175V59H138ZM185 59 216 1 248 59H233L227 48H205L199 59ZM211 37H222L216 25Z" fill-rule="evenodd"/>
-        <path d="M292 17Q265 4 264 18C264 27 296 24 295 43Q292 64 258 50" fill="none" stroke="currentColor" stroke-width="12"/>
+        <path d="M298 10C293 5 285 3 277 3C264 3 256 10 256 20C256 39 286 34 286 43C286 47 282 49 276 49C270 49 264 46 259 42L252 51C258 57 267 60 276 60C290 60 299 53 299 42C299 23 269 28 269 19C269 16 272 14 277 14C282 14 287 16 291 19Z"/>
       </svg></h1>
       <div class="mlist">
         <button id="st-play" class="mbtn primary"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span><b>Jogar</b><small id="st-play-sub">Começar no céu de onde você está</small></span><i class="shine"></i></button>
@@ -119,10 +119,11 @@
         <button id="fav-add" class="ghost">★ Salvar o lugar onde estou</button>
         <div id="fav-list" class="results"></div>
       </div>
-      <div id="credits" hidden><p class="note">Fotos via Wikimedia Commons · Consulte autoria e licença nos links abaixo. Imagens de satélite © Esri, Maxar, Earthstar Geographics.</p></div>
+      <div id="credits" hidden><p class="note">Fotos via Wikimedia Commons · Consulte autoria e licença nos links abaixo.</p></div>
       <div id="menu-places" class="places"></div>
     </div>
     <div class="tab hidden" id="tab-mapa">
+      <h2>Mapa</h2>
       <div id="wmap-wrap">
         <canvas id="wmap" aria-label="Globo interativo"></canvas>
         <div id="wmap-poles"><button id="wmap-n">Polo Norte</button><button id="wmap-s">Polo Sul</button></div>

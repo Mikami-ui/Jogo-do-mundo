@@ -57,7 +57,7 @@ function worldSettings() {
   }
 }
 
-export function setupMenu(places, landmarks, imagery) {
+export function setupMenu(places) {
   const destinations = [...document.querySelectorAll('#st-earth div button')];
   arrows('earth', step => {
     const index = destinations.findIndex(b => !b.classList.contains('hidden'));
@@ -101,6 +101,6 @@ export function setupMenu(places, landmarks, imagery) {
       document.getElementById('hero-name').setAttribute('aria-expanded', 'false');
     });
   }
-  placePhotos(places, landmarks, imagery);
+  placePhotos(places);
   worldSettings();
 }
