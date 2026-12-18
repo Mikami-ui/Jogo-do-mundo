@@ -190,6 +190,18 @@ with sync_playwright() as pw:
     p.wait_for_function("!document.querySelector('#menu').classList.contains('map-expanded')")
     p.wait_for_timeout(650)
     p.screenshot(path=out/"aba-mapa.png")
+    # O raio inicial é 48% da menor dimensão do canvas, com as abas abertas.
+    for w,h in [(667,320),(844,390),(390,844)]:
+        p.set_viewport_size({'width':w,'height':h})
+        p.wait_for_timeout(650)
+        size=p.locator('#wmap').bounding_box()
+        diameter=.96*min(size['width'],size['height'])
+        print('Diâmetro na aba',w,h,diameter,flush=True)
+        assert diameter>=.94*min(w,h)
+        for id in ('wmap-go','wmap-dest','wmap-expand','menu-close','wmap-me','wmap-s','wmap-n','wmap-in','wmap-out'):
+            assert p.evaluate("""id=>{const el=document.getElementById(id),b=el.getBoundingClientRect();
+              return b.bottom<=innerHeight && el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}""",id),(id,w,h)
+    p.set_viewport_size({'width':667,'height':320})
     assert p.locator(".tabs [data-tab=mapa]").is_visible() and p.locator("#tab-mapa h2").is_visible()
     p.locator('#wmap-scope [data-v=world]').tap()
     p.evaluate("()=>{const m=__jdm.wmap;m.center(41,-100,3);m.onFocus(41,-100)}")
