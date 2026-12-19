@@ -5,7 +5,9 @@ export function shapeArmor(model, kind) {
   const female = kind === 'f';
   model.traverse(o => {
     if (!o.isSkinnedMesh) return;
-    const g = o.geometry = o.geometry.clone(), p = g.attributes.position;
+    const g = o.geometry = o.geometry.clone();
+    if (female) refinePlate(g);
+    const p = g.attributes.position;
     const bell = t => Math.exp(-t*t);
     for (let i=0;i<p.count;i++) {
       const x=p.getX(i), y=p.getY(i), z=p.getZ(i), a=Math.abs(x);
@@ -18,13 +20,14 @@ export function shapeArmor(model, kind) {
         // Preservar o volume do tórax, sem comprimir também os braços
         // na faixa de altura em que eles passam junto aos ombros.
         const depth = T.MathUtils.lerp(1-.09*waist-.045*shoulder-.055*bell((z-68)/30),.92,arm);
-        // Duas curvaturas suaves na placa frontal, com transição contínua no centro.
-        const center = 9.2; // distância de cada curva ao eixo central, em cm
-        const curve = bell((x-center)/7.5) + bell((x+center)/7.5);
-        const front = T.MathUtils.smoothstep(y,4,12)*(1-T.MathUtils.smoothstep(a,12,18));
-        const t = (z-137)/11;
-        const plate = front * Math.exp(-.55*t*t - .45*t**4) * (9.6*curve + .72*(14-y));
-        p.setXYZ(i,x+shift,y*depth+plate,z+(148-z)*arm*.14);
+        // Perfil elíptico em centímetros no painel do traje original.
+        const u=(Math.sqrt(x*x+.16)-9.2)/8.6, v=(z-143)/12.5;
+        const r=Math.hypot(u,v);
+        const front=T.MathUtils.smoothstep(y,4,11)*(1-T.MathUtils.smoothstep(a,12,18));
+        const fade=front*(1-T.MathUtils.smoothstep(r,.68,1.14));
+        const cap=4.7*Math.sqrt(Math.max(0,1-.76*r*r));
+        const height=T.MathUtils.lerp(y*depth,12.1+cap+.12*(y-13),fade);
+        p.setXYZ(i,x+shift,height,z+(148-z)*arm*.14);
       } else {
         // Liberar espaço para o conjunto de sensores e destacar as juntas.
         const joint=Math.max(bell((z-57)/6),bell((a-44)/8)*bell((z-148)/14));
@@ -90,4 +93,66 @@ export function robotHardware(bones,mats) {
     }
   }
   assembly(bones.Head,[0,0,0],face);
+}
+
+// Os triângulos longos da placa original formavam uma face plana entre
+// o colar e o busto. Dividir apenas as arestas dessa região, uma vez na carga.
+function refinePlate(g) {
+  if (!g.index || !g.attributes.skinWeight) return;
+  const {position} = g.attributes;
+  const pos = Array.from(position.array), extra = [], edges = new Map(), triangles = [];
+  function lengthSq(a,b) {
+    const x=(pos[3*a]+pos[3*b])/2, y=(pos[3*a+1]+pos[3*b+1])/2, z=(pos[3*a+2]+pos[3*b+2])/2;
+    if (Math.abs(x)>17 || y<8 || z<128 || z>156) return 0;
+    return (pos[3*a]-pos[3*b])**2+(pos[3*a+1]-pos[3*b+1])**2+(pos[3*a+2]-pos[3*b+2])**2;
+  }
+  function split(a,b,c) {
+    const ab=lengthSq(a,b), bc=lengthSq(b,c), ca=lengthSq(c,a);
+    if (Math.max(ab,bc,ca)<=6.25) { triangles.push(a,b,c); return; }
+    if (bc>ab && bc>=ca) [a,b,c]=[b,c,a];
+    else if (ca>ab) [a,b,c]=[c,a,b];
+    const key=Math.min(a,b)+':'+Math.max(a,b);
+    let m=edges.get(key);
+    if (m===undefined) {
+      m=pos.length/3;
+      edges.set(key,m);
+      extra.push([a,b]);
+      for (let k=0;k<3;k++) pos.push((pos[3*a+k]+pos[3*b+k])/2);
+    }
+    split(a,m,c);
+    split(m,b,c);
+  }
+  const ix=g.index.array;
+  for (let i=0;i<ix.length;i+=3) split(ix[i],ix[i+1],ix[i+2]);
+  if (!extra.length) return;
+  // Interpolar as UVs e combinar os pesos pelo índice real de cada osso.
+  const count=pos.length/3;
+  for (const [name,attr] of Object.entries(g.attributes)) {
+    const n=attr.itemSize, data=new attr.array.constructor(count*n);
+    if (attr.isInterleavedBufferAttribute) {
+      for (let i=0;i<attr.count;i++) for(let k=0;k<n;k++)
+        data[i*n+k]=attr.array[i*attr.data.stride+attr.offset+k];
+    } else data.set(attr.array);
+    if (name==='position') data.set(pos);
+    else if (name!=='skinIndex' && name!=='skinWeight' && name!=='normal') {
+      extra.forEach(([a,b],i)=>{
+        for(let k=0;k<n;k++) data[(position.count+i)*n+k]=(data[a*n+k]+data[b*n+k])/2;
+      });
+    }
+    g.setAttribute(name,new T.BufferAttribute(data,n,attr.normalized));
+  }
+  const joints=g.attributes.skinIndex.array, weights=g.attributes.skinWeight.array;
+  extra.forEach(([a,b],i)=>{
+    const totals=new Map();
+    for (const v of [a,b]) for (let k=4*v;k<4*v+4;k++)
+      if (weights[k]) totals.set(joints[k],(totals.get(joints[k])||0)+weights[k]);
+    const top=[...totals].sort((u,v)=>v[1]-u[1]).slice(0,4);
+    const sum=top.reduce((s,p)=>s+p[1],0);
+    top.forEach(([bone,w],k)=>{
+      const j=4*(position.count+i)+k;
+      joints[j]=bone;
+      weights[j]=w/sum;
+    });
+  });
+  g.setIndex(triangles);
 }

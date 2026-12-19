@@ -75,6 +75,27 @@ test('Armaduras usam uma base compartilhada com esqueletos e geometria independe
     meshes.push(parts[0]);
     hero.setColors('#1c3f9e','#ff6a1a','#eeeeee');
     assert.ok(hero.C.mats.visor.some(m=>m.emissive.getHexString()==='ff6a1a'));
+    if(k==='f'){
+      const mesh=parts.find(o=>o.name==='vanguard_Mesh');
+      const start=meshes[0].geometry.attributes.position.count;
+      const {position,skinWeight}=mesh.geometry.attributes;
+      assert.ok(position.count>start);
+      for(const attr of Object.values(mesh.geometry.attributes)) assert.equal(attr.count,position.count);
+      for(let i=start;i<position.count;i++){
+        const sum=skinWeight.getX(i)+skinWeight.getY(i)+skinWeight.getZ(i)+skinWeight.getW(i);
+        assert.ok(Math.abs(sum-1)<1e-5);
+      }
+      const v=new Vector3();
+      for(const mode of ['walk','fly','glide']){
+        for(let i=0;i<30;i++) hero.animate(1/60,{mode,speed:mode==='walk'?2:60,vy:0,air:mode!=='walk',
+          hover:false,turbo:0,turn:0,landing:0,descend:false,agl:100});
+        hero.root.updateMatrixWorld(true);
+        for(let i=start;i<position.count;i++){
+          mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld);
+          assert.ok(v.length()<2,mode);
+        }
+      }
+    }
     if(k==='r') assert.ok(hero.C.mats.suit.length);
   }
   assert.equal(loads,1);
@@ -135,18 +156,19 @@ test('Ajuste de silhueta afina a cintura e curva a placa sem alterar a altura',(
   shapeArmor({traverse:fn=>fn(part)},'f');
   const p=part.geometry.attributes.position;
   assert.ok(p.getX(0)<11.5);
-  assert.ok(p.getY(1)>22 && p.getY(1)<24);
+  assert.ok(p.getY(1)>16 && p.getY(1)<16.7);
   assert.equal(p.getY(1),p.getY(2));
   assert.equal(p.getZ(1),137);
 });
 
 test('Peitoral feminino mantém curvas simétricas e separadas no centro',()=>{
   const g=new BufferGeometry();
-  g.setAttribute('position',new Float32BufferAttribute([-9,14,137,0,14,137,9,14,137],3));
+  g.setAttribute('position',new Float32BufferAttribute([-9,14,143,0,14,143,9,14,143],3));
   const part={geometry:g,isSkinnedMesh:true};
   shapeArmor({traverse:fn=>fn(part)},'f');
   const p=part.geometry.attributes.position;
   assert.equal(p.getY(0),p.getY(2));
   assert.equal(p.getX(0),-p.getX(2));
-  assert.ok(p.getY(2)-p.getY(1)>5);
+  assert.ok(p.getY(2)>16.8 && p.getY(2)<17.1);
+  assert.ok(p.getY(2)-p.getY(1)>3);
 });
