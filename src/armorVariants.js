@@ -19,7 +19,8 @@ export function shapeArmor(model, kind) {
         // na faixa de altura em que eles passam junto aos ombros.
         const depth = T.MathUtils.lerp(1-.09*waist-.045*shoulder-.055*bell((z-68)/30),.92,arm);
         // Duas curvaturas suaves na placa frontal, com transição contínua no centro.
-        const curve = bell((x-7.6)/7.5) + bell((x+7.6)/7.5);
+        const center = 9.2; // distância de cada curva ao eixo central, em cm
+        const curve = bell((x-center)/7.5) + bell((x+center)/7.5);
         const front = T.MathUtils.smoothstep(y,4,12)*(1-T.MathUtils.smoothstep(a,12,18));
         const t = (z-137)/11;
         const plate = front * Math.exp(-.55*t*t - .45*t**4) * (9.6*curve + .72*(14-y));

@@ -139,3 +139,14 @@ test('Ajuste de silhueta afina a cintura e curva a placa sem alterar a altura',(
   assert.equal(p.getY(1),p.getY(2));
   assert.equal(p.getZ(1),137);
 });
+
+test('Peitoral feminino mantém curvas simétricas e separadas no centro',()=>{
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute([-9,14,137,0,14,137,9,14,137],3));
+  const part={geometry:g,isSkinnedMesh:true};
+  shapeArmor({traverse:fn=>fn(part)},'f');
+  const p=part.geometry.attributes.position;
+  assert.equal(p.getY(0),p.getY(2));
+  assert.equal(p.getX(0),-p.getX(2));
+  assert.ok(p.getY(2)-p.getY(1)>5);
+});
