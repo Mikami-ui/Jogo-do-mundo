@@ -12,7 +12,7 @@ import { Terrain, IMAGERY, altOffset } from './terrain.js';
 import { Globe, Sky } from './globe.js';
 import { Clouds, Precip, CloudDeck } from './clouds.js';
 import { Avatar, Player, CameraRig, BOOSTS } from './player.js';
-import { Hero, HEROES } from './hero.js';
+import { Hero, HEROES, damp } from './hero.js';
 import { Effects } from './effects.js';
 import { Post } from './post.js';
 import { Buildings } from './buildings.js';
@@ -577,6 +577,13 @@ document.querySelectorAll('.mbtn, .hcard, .place, .tabs button').forEach((b) => 
 $('start').addEventListener('pointerdown', () => { sound.init(); if (!playing) sound.music(true); });
 // personagem
 let heroCard = null;
+let avPitch = 0, avPitchV = 0, avRoll = 0, avRollV = 0, skidSeen = 0, preVy = 0, preMode = 'walk'; // corpo inteiro com mola; pouso
+// pousou andando/correndo: o corpo afunda nos joelhos conforme a queda; correndo rápido, rola para a frente
+function landAnim() {
+  if (preMode !== 'walk') { avatar.landImpact?.(Math.min(-preVy, 12)); return; }
+  avatar.landImpact?.(-preVy);
+  if (player.hspeed > 6.5) avatar.landRoll?.();
+}
 function setChar(k, quiet) {
   if (!HEROES[k]) k = 'm';
   S.suits ??= {};
@@ -1352,11 +1359,11 @@ function tick(dt) {
         aimTarget = null;
       }
     }
-  } else if (playing && !menuOpen) { const n = dt > 0.04 ? 2 : 1; for (let i = 0; i < n; i++) player.update(dt / n, inp, terrain, world, rig); } // subpassos mantêm a física estável em aparelhos lentos
+  } else if (playing && !menuOpen) { preVy = player.vy; preMode = player.mode; const n = dt > 0.04 ? 2 : 1; for (let i = 0; i < n; i++) player.update(dt / n, inp, terrain, world, rig); } // subpassos mantêm a física estável em aparelhos lentos
   if (follow) followPlane(dt);
   for (const ev of player.events) {
     if (ev === 'boom') { sound.boom(); effects.boom(player, player.forward(fwdV)); rig.shake = 0.6; toast('Barreira do som!'); }
-    else if (ev === 'impact') { if (player.mode !== 'walk') avatar.hit?.(); sound.impact(); effects.burst(player, env.snowy ? 'snow' : 'dust', 160, 1.2); rig.shake = 0.9; }
+    else if (ev === 'impact') { if (player.mode !== 'walk') avatar.hit?.(); else landAnim(); sound.impact(); effects.burst(player, env.snowy ? 'snow' : 'dust', 160, 1.2); rig.shake = 0.9; }
     else if (ev === 'splash') { sound.impact(); effects.burst(player, 'water', 70, 1.1); rig.shake = 0.4; }
     else if (ev === 'release') { sound.whoosh(); toast('Planando'); }
     else if (ev === 'takeoff') {
@@ -1368,7 +1375,7 @@ function tick(dt) {
     else if (ev === 'bonk') { avatar.hit?.(); sound.burst(0.25, 500, 0.5); rig.shake = 0.25; }
     else if (ev === 'jump') sound.jump();
     else if (ev === 'jump2') { sound.jump2(); avatar.flip(); effects.wave(player.x, player.y - 1, player.z, UP, 2.4, 0.4); effects.sparkle(player.x, player.y - 0.8, player.z, 28, 5, 0.26); }
-    else if (ev === 'land') { sound.land(); if (player.mode === 'walk') effects.burst(player, env.snowy ? 'snow' : 'dust', 14, 0.25); }
+    else if (ev === 'land') { sound.land(); if (player.mode === 'walk') { effects.burst(player, env.snowy ? 'snow' : 'dust', 14, 0.25); landAnim(); } }
     else if (ev === 'superland') { // pouso de super-herói: joelho no chão, onda de choque e poeira
       if (player.mode === 'walk') { avatar.superLand(); sound.superland(); effects.wave(player.x, player.ground + 0.12, player.z, UP, 9, 0.7); effects.wave(player.x, player.ground + 0.1, player.z, UP, 4.5, 0.45, 0.7); effects.burst(player, env.snowy ? 'snow' : 'dust', 8, 0.2); effects.sparkle(player.x, player.ground + 0.3, player.z, 30, 7, 0.22); rig.shake = Math.max(rig.shake, 0.45); }
     } else if (ev === 'dash' || ev === 'dashAir' || ev === 'dashFly') { // investida: arrancada com anel de energia
@@ -1554,7 +1561,10 @@ function tick(dt) {
   if (avatar.root.parent !== avatarScene) avatarScene.add(avatar.root);
   avatar.root.position.set(player.x - C.x, player.y - (orbital ? camera.position.y : 0), player.z - C.z);
   const flying = (player.mode === 'fly' && !player.hover) || player.mode === 'glide';
-  avatar.root.rotation.set(flying ? player.pitch : 0, -player.yaw, player.mode === 'fly' || player.mode === 'glide' ? player.roll : 0, 'YXZ');
+  // inclinação e rolagem do corpo inteiro com mola: sem tranco ao decolar, pousar, pairar ou abrir o wingsuit
+  [avPitch, avPitchV] = damp(avPitch, avPitchV, flying ? player.pitch : 0, 12, dt);
+  [avRoll, avRollV] = damp(avRoll, avRollV, player.mode === 'fly' || player.mode === 'glide' ? player.roll : 0, 12, dt);
+  avatar.root.rotation.set(avPitch, -player.yaw, avRoll, 'YXZ');
   const yawRate = ((((player.yaw - prevYaw) % 6.2832) + 9.4248) % 6.2832 - 3.1416) / Math.max(dt, 1e-3); prevYaw = player.yaw;
   if (heroCard && avatar.C?.kind === heroCard) { heroCard = null; document.querySelectorAll('.hcard.loading').forEach((c) => c.classList.remove('loading')); }
   else if (heroCard && avatar.kind && avatar.kind !== heroCard) { heroCard = null; setChar(avatar.kind, true); } // não carregou (sem internet): ficou o robô
@@ -1565,7 +1575,11 @@ function tick(dt) {
     // analógico, TURBO, freio e a velocidade no espaço do corpo (frente/direita), para as poses guiadas
     mx: inp.mx, my: inp.my, boost: player.boostAmt, brake: player.mode === 'fly' && !player.hover ? Math.max(inp.brake ? 1 : 0, clamp((-inp.my - 0.15) / 0.85, 0, 1)) : 0,
     vf: player.vx * Math.sin(player.yaw) - player.vz * Math.cos(player.yaw), vr: player.vx * Math.cos(player.yaw) + player.vz * Math.sin(player.yaw),
+    // inércia, desequilíbrio na beirada, voo subindo e descendo, e a cabeça acompanhando a câmera
+    vx: player.vx, vz: player.vz, jumps: player.jumps, pitch: player.pitch,
+    look: playing && !menuOpen ? ((((rig.yaw - player.yaw) % 6.2832) + 9.4248) % 6.2832 - 3.1416) : 0, lookP: playing && !menuOpen ? rig.pitch + 0.1 : 0,
   });
+  if (avatar.skidN !== skidSeen) { skidSeen = avatar.skidN; if (player.mode === 'walk') effects.burst(player, env.snowy ? 'snow' : 'dust', 10, 0.22); } // poeira da derrapagem
   avatar.root.visible = rig.mode !== 2 && !rig.near;
   // braçada: a mão entra na água → respingo nela e som no ritmo do nado
   if (player.mode === 'swim' && avatar.ready && avatar.strokeN !== lastStroke) {

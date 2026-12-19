@@ -1,8 +1,10 @@
 // Animações procedurais do personagem: boiar de costas na água, queda/descida para pousar, mergulho de paraquedista,
-// corpo guiado pelo analógico na queda, pairar como os heróis de Invencível, freio, curvas e arrancada no voo.
+// corpo guiado pelo analógico na queda, pairar como os heróis de Invencível, freio, curvas e arrancada no voo,
+// trejeitos de quem está parado, cabeça acompanhando a câmera, desequilíbrio na beirada e voo subindo e mergulhando.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Hero, damp, blend, POSES } from '../../src/hero.js';
+import { Hero, damp, blend, POSES, arcAim, flailPose, FIDGETS, headLook, wobble } from '../../src/hero.js';
+import * as THREE from 'three';
 import { Player, DRIFT, DIVE_TRACK } from '../../src/player.js';
 
 // estado mínimo que as poses usam (sem carregar o modelo)
@@ -167,4 +169,82 @@ test('poses novas: membros completos e mistura sem buracos', () => {
   assert.ok(m.LU && m.LF, 'perna vem do pairar, braço da mistura');
   assert.deepEqual(blend(POSES.hover, POSES.cross, 0).LA, POSES.hover.LA);
   assert.deepEqual(blend(POSES.hover, POSES.cross, 1).LA, POSES.cross.LA);
+});
+
+test('membro que vai para o lado oposto gira por fora, sem atravessar o meio (sem virar num quadro)', () => {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), out = V(0, 0, 0);
+  // perto: o próprio alvo
+  assert.deepEqual(arcAim(V(0, -1, 0), V(0.6, -0.8, 0), out).toArray(), [0.6, -0.8, 0]);
+  // braço para baixo indo para cima (alongar): primeiro para o lado, a 90°
+  const a = arcAim(V(0.1, -1, 0).normalize(), V(0.16, 1, 0.04).normalize(), out);
+  assert.ok(Math.abs(a.length() - 1) < 1e-9);
+  assert.ok(Math.abs(a.dot(V(0.1, -1, 0).normalize())) < 1e-9, 'a 90° de onde está');
+  assert.ok(a.x > 0.9, 'por fora (para o lado do próprio braço)');
+  // oposto exato: escolhe um lado em vez de travar
+  const b = arcAim(V(0, -1, 0), V(0, 1, 0), out);
+  assert.ok(Number.isFinite(b.x) && Math.abs(b.length() - 1) < 1e-9 && Math.abs(b.y) < 1e-9);
+  // a mola com o alvo intermediário nunca dá um salto grande por quadro
+  const c = V(0.1, -1, 0).normalize(), vel = V(0, 0, 0), t = V(0.16, 1, 0.04).normalize(), prev = c.clone();
+  let worst = 0;
+  for (let i = 0; i < 90; i++) {
+    const tg = arcAim(c, t, V(0, 0, 0));
+    for (const k of ['x', 'y', 'z']) { const r = damp(c[k], vel[k], tg[k], 13, 1 / 60); c[k] = r[0]; vel[k] = r[1]; }
+    c.normalize(); worst = Math.max(worst, prev.angleTo(c)); prev.copy(c);
+  }
+  assert.ok(worst < 0.25, 'maior giro por quadro: ' + worst);
+  assert.ok(c.angleTo(t) < 0.05, 'chega lá');
+});
+
+test('saiu de uma beirada sem pular: braços girando como moinho, pernas pedalando, olhando para baixo', () => {
+  const a = flailPose(0), b = flailPose(0.25);
+  for (const key of ['SP', 'HD', 'LA', 'LF', 'RA', 'RF', 'LU', 'LL', 'RU', 'RL']) assert.ok(a[key], key);
+  finite(a); finite(b);
+  assert.ok(unit(a.HD)[2] > 0.3, 'cabeça olha para baixo e para a frente');
+  assert.ok(Math.abs(a.LA[1] - b.LA[1]) > 0.5, 'o braço gira');
+  assert.ok(Math.abs(a.LU[2] - b.LU[2]) > 0.3, 'a perna pedala');
+  assert.ok(Math.sign(a.LA[1]) !== Math.sign(a.RA[1]) || Math.abs(a.LA[1]) < 0.2, 'braços alternados');
+  assert.ok(a.om > 13, 'segue rápido');
+});
+
+test('trejeitos de quem está parado: começam e terminam sem tranco e mexem de verdade no meio', () => {
+  for (const [n, F] of Object.entries(FIDGETS)) {
+    assert.ok(F.dur > 1 && F.dur < 4, n);
+    for (const u of [0, 1]) { const r = F.at(u); assert.ok(Math.abs(r.yaw || 0) + Math.abs(r.pitch || 0) + Math.abs(r.roll || 0) + (r.w || 0) < 1e-6, n + ' parado em ' + u); }
+    const mid = [0.25, 0.5].map((u) => F.at(u));
+    assert.ok(mid.some((r) => Math.abs(r.yaw || 0) + Math.abs(r.pitch || 0) + Math.abs(r.roll || 0) + (r.w || 0) > 0.2), n + ' mexe');
+    for (const r of mid) if (r.pose) { assert.ok(r.pose.partial, n + ' é parcial (o resto segue a animação de parado)'); finite(r.pose); }
+  }
+  assert.ok(FIDGETS.alongar.at(0.5).pose.LA[1] > 0.9, 'alongar: braços para cima');
+  assert.ok(FIDGETS.relogio.at(0.5).pitch < -0.3, 'conferir o pulso: olha para baixo');
+  assert.ok(FIDGETS.baixo.at(0.5).pitch < -0.4, 'pairando: olha a cidade lá embaixo');
+});
+
+test('cabeça acompanha a câmera dos lados e volta a olhar reto com a câmera na frente', () => {
+  assert.deepEqual(headLook(0, 0), [0, 0]);
+  const [y, p] = headLook(1, 0.3);
+  assert.ok(y > 0.6 && y < 1.1 && p > 0.1, 'vira para a direita e para cima');
+  assert.ok(headLook(-1, 0)[0] < -0.6, 'para a esquerda');
+  assert.ok(Math.abs(headLook(3, 0)[0]) < 1e-9 && Math.abs(headLook(-2.5, 0.5)[1]) < 1e-9, 'câmera na frente: reto');
+  assert.ok(Math.abs(headLook(1.9, 0)[0]) <= 1.1, 'nunca torce além do pescoço');
+  assert.ok(headLook(0, -2)[1] >= -0.45 && headLook(0, 2)[1] <= 0.4);
+  // sem pulo ao passar do lado para a frente
+  let prev = headLook(1.5, 0)[0];
+  for (let r = 1.5; r <= 3.1; r += 0.02) { const y2 = headLook(r, 0)[0]; assert.ok(Math.abs(y2 - prev) < 0.06); prev = y2; }
+});
+
+test('vivo no ar: a oscilação é suave e pequena', () => {
+  let prev = wobble(0, 1.7), mx = 0;
+  for (let t = 0; t < 20; t += 1 / 60) { const v = wobble(t, 1.7); assert.ok(Math.abs(v) <= 1); mx = Math.max(mx, Math.abs(v - prev)); prev = v; }
+  assert.ok(mx < 0.06, 'sem saltos: ' + mx);
+});
+
+test('voo: subindo forte o punho vai à frente, mergulhando no turbo vão os dois', () => {
+  const d = (a, b) => ['LA', 'LF', 'RA', 'RF'].reduce((s, k) => s + Math.hypot(...unit(a[k]).map((c, i) => c - unit(b[k])[i])), 0);
+  const lvl = run(rig(), Hero.prototype.flightPose, { speed: 200, turbo: 0, pitch: 0 }, 2);
+  const up = run(rig(), Hero.prototype.flightPose, { speed: 200, turbo: 0, pitch: 0.85 }, 2);
+  assert.ok(d(up, POSES.hero) < d(lvl, POSES.hero) * 0.5, 'subindo, perto da pose de super-herói');
+  const hero = run(rig(), Hero.prototype.flightPose, { speed: 300, turbo: 1, pitch: 0 }, 2);
+  const dive = run(rig(), Hero.prototype.flightPose, { speed: 300, turbo: 1, pitch: -1 }, 2);
+  assert.ok(d(dive, POSES.turbo) < d(hero, POSES.turbo) * 0.5, 'mergulhando no turbo, os dois punhos à frente');
+  finite(up); finite(dive);
 });
