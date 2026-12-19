@@ -7,13 +7,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, lerp } from './geo.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { shapeArmor, robotHardware } from './armorVariants.js';
+import { createJetpack } from './jetpack.js';
 import { buildSuit } from './suits.js';
 
 const CDN = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/';
 export const HEROES = {
   m: { name: 'Masculino', urls: ['assets/hero-m.glb', CDN + 'Soldier.glb'], h: 1.83, tint: 'armor', pack: 0.2 },
-  f: { name: 'Feminino', urls: ['assets/hero.glb', CDN + 'Xbot.glb'], h: 1.7, tint: 'eva', pack: 0.15 },
-  r: { name: 'Robô', urls: ['assets/hero.glb', CDN + 'Xbot.glb'], h: 1.8, tint: 'robot', pack: 0.15 },
+  f: { name: 'Feminino', urls: ['assets/hero.glb', CDN + 'Xbot.glb'], h: 1.7, tint: 'eva', pack: 0.19 },
+  r: { name: 'Robô', urls: ['assets/hero.glb', CDN + 'Xbot.glb'], h: 1.8, tint: 'robot', pack: 0.19 },
 };
 // animações de chão do robô, usadas por quem não tem as próprias
 const ANIM_URLS = ['assets/anims.glb', CDN + 'Xbot.glb'];
@@ -225,14 +226,7 @@ export class Hero {
     }
     // acessórios: mochila-jato nas costas (posta no espaço do corpo, vale para qualquer esqueleto) e chamas nas pernas
     const accMat = new THREE.MeshStandardMaterial({ color: this.colors.acc, emissive: this.colors.acc, emissiveIntensity: 0.9 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.4, metalness: 0.5 });
-    const pack = new THREE.Group();
-    pack.add(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.1), dark));
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.11), accMat); strip.position.y = 0.1; pack.add(strip);
-    for (const sx of [-1, 1]) {
-      const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.1, 10), dark); noz.position.set(sx * 0.075, -0.2, 0); pack.add(noz);
-      const glow = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), accMat); glow.rotation.x = Math.PI / 2; glow.position.set(sx * 0.075, -0.251, 0); pack.add(glow);
-    }
+    const pack = createJetpack(accMat);
     body.updateMatrixWorld(true);
     const sp = bones.Spine2, at = new THREE.Matrix4().compose(wp(sp).add(new THREE.Vector3(0, 0.06, -def.pack)), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     sp.matrixWorld.clone().invert().multiply(at).decompose(pack.position, pack.quaternion, pack.scale);

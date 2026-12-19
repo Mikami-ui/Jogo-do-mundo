@@ -73,6 +73,16 @@ test('Armaduras usam uma base compartilhada com esqueletos e geometria independe
     hero.C.model.traverse(o=>{if(o.isSkinnedMesh) parts.push(o);});
     assert.ok(parts.length);
     meshes.push(parts[0]);
+    const pack=hero.C.model.getObjectByName('Jetpack');
+    assert.equal(pack.parent,hero.C.bones.Spine2);
+    const [shell,left,right]=pack.children;
+    assert.equal(left.material,hero.C.accMat);
+    assert.equal(right.material,hero.C.accMat);
+    assert.equal(left.position.x,-right.position.x);
+    assert.ok(left.position.y<-.24);
+    shell.geometry.computeBoundingBox();
+    const size=shell.geometry.boundingBox.getSize(new Vector3());
+    assert.ok(size.x>.30 && size.x<.36 && size.y>.44 && size.y<.48);
     hero.setColors('#1c3f9e','#ff6a1a','#eeeeee');
     assert.ok(hero.C.mats.visor.some(m=>m.emissive.getHexString()==='ff6a1a'));
     if(k==='f'){
