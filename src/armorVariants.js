@@ -22,12 +22,9 @@ export function shapeArmor(model, kind) {
         const center = 9.2; // distância de cada curva ao eixo central, em cm
         const curve = bell((x-center)/7.5) + bell((x+center)/7.5);
         const front = T.MathUtils.smoothstep(y,4,12)*(1-T.MathUtils.smoothstep(a,12,18));
-        const t = (z-137)/(11 + 2*T.MathUtils.smoothstep(a,center,13));
+        const t = (z-137)/11;
         const plate = front * Math.exp(-.55*t*t - .45*t**4) * (9.6*curve + .72*(14-y));
-        // Arredondar apenas o flanco externo, mantendo o centro e os braços.
-        const flank = T.MathUtils.smoothstep(a,center,14) * (1-T.MathUtils.smoothstep(a,14,20))
-          * T.MathUtils.smoothstep(y,2,10) * bell((z-137)/9);
-        p.setXYZ(i,x+shift+Math.sign(x)*1.3*flank,y*depth+plate+2.3*flank,z+(148-z)*arm*.14);
+        p.setXYZ(i,x+shift,y*depth+plate,z+(148-z)*arm*.14);
       } else {
         // Liberar espaço para o conjunto de sensores e destacar as juntas.
         const joint=Math.max(bell((z-57)/6),bell((a-44)/8)*bell((z-148)/14));

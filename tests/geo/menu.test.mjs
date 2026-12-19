@@ -150,15 +150,3 @@ test('Peitoral feminino mantém curvas simétricas e separadas no centro',()=>{
   assert.equal(p.getX(0),-p.getX(2));
   assert.ok(p.getY(2)-p.getY(1)>5);
 });
-
-test('Laterais do peitoral se curvam simetricamente, sem deslocar o eixo',()=>{
-  const g=new BufferGeometry();
-  g.setAttribute('position',new Float32BufferAttribute([-14,11,137,0,14,137,14,11,137],3));
-  const part={geometry:g,isSkinnedMesh:true};
-  shapeArmor({traverse:fn=>fn(part)},'f');
-  const p=part.geometry.attributes.position;
-  assert.equal(p.getX(1),0);
-  assert.equal(p.getX(0),-p.getX(2));
-  assert.equal(p.getY(0),p.getY(2));
-  assert.ok(p.getY(2)>18 && p.getY(2)<22);
-});
