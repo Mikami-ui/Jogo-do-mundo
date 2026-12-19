@@ -137,6 +137,10 @@ export const BOOSTS = [
 const angDiff = (a, b) => { let d = (a - b) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 const MAX_WALK_SLOPE = 1.4; // desnível por metro horizontal, como no limite de paredão das árvores
+// queda para pousar (m/s): deriva pelo analógico e mergulho do TURBO. Um paraquedista de barriga para baixo cai a
+// ~55 m/s e desliza poucos metros por segundo; de cabeça para baixo passa de 80 m/s. O mergulho do jogo (com a
+// mochila-jato empurrando) cai até 150 m/s e avança 75 m/s, uns 60° abaixo do horizonte
+export const DRIFT = 9, DIVE_TRACK = 75, DIVE_FALL = 150;
 
 export class Player {
   constructor() {
@@ -383,7 +387,15 @@ export class Player {
       } else {
         // pairando: move-se em qualquer direção relativa à câmera (para a frente segue o olhar)
         let wx = 0, wy = 0, wz = 0;
-        if (this.landing) { wy = -clamp(this.agl * 1.3 + 3, 3, 90); }
+        if (this.landing) {
+          // descendo para pousar, como um paraquedista: o analógico desloca o corpo (deriva para os lados, para a
+          // frente e para trás) e o TURBO vira mergulho, de cabeça para a frente e para baixo, rumo para onde a
+          // câmera olha. Perto do chão a deriva some e o pouso acontece no ponto escolhido
+          const near = clamp((this.agl - 4) / 36, 0, 1), dive = this.boostAmt;
+          const fw = (inp.my * DRIFT + dive * DIVE_TRACK) * near, sd = inp.mx * DRIFT * near;
+          wx = sy * fw + cy * sd; wz = -cy * fw + sy * sd;
+          wy = -clamp(this.agl * 1.3 + 3, 3, lerp(90, DIVE_FALL, dive));
+        }
         else {
           const hv = 11;
           wx = (L.x * inp.my + cy * inp.mx) * hv; wz = (L.z * inp.my + sy * inp.mx) * hv; wy = (L.y * inp.my + (inp.up || 0)) * hv;

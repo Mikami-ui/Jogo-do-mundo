@@ -1,5 +1,27 @@
 import * as T from 'three';
 
+// Molde do traje feminino num ponto do espaço de repouso (cm): o mesmo que a malha recebe abaixo. O personagem usa
+// para achar onde ficaram as juntas dos dedos (a malha da mão anda alguns centímetros em direção ao ombro).
+export function femaleShape(x, y, z) {
+  const a=Math.abs(x), bell = t => Math.exp(-t*t);
+  const waist=bell((z-115)/15), shoulder=bell((z-148)/18);
+  const arm=T.MathUtils.smoothstep(a,20,34);
+  const slim=1-.32*waist-.23*shoulder-.13*bell((z-64)/30);
+  // Aproximar os braços do tronco sem alongar a junta do ombro.
+  const shift = T.MathUtils.lerp(x*(slim-1),-x*.085,arm);
+  // Preservar o volume do tórax, sem comprimir também os braços
+  // na faixa de altura em que eles passam junto aos ombros.
+  const depth = T.MathUtils.lerp(1-.09*waist-.045*shoulder-.055*bell((z-68)/30),.92,arm);
+  // Perfil elíptico em centímetros no painel do traje original.
+  const u=(Math.sqrt(x*x+.16)-9.2)/8.6, v=(z-143)/12.5;
+  const r=Math.hypot(u,v);
+  const front=T.MathUtils.smoothstep(y,4,11)*(1-T.MathUtils.smoothstep(a,12,18));
+  const fade=front*(1-T.MathUtils.smoothstep(r,.68,1.14));
+  const cap=4.7*Math.sqrt(Math.max(0,1-.76*r*r));
+  const height=T.MathUtils.lerp(y*depth,12.1+cap+.12*(y-13),fade);
+  return [x+shift,height,z+(148-z)*arm*.14];
+}
+
 // Espaço de repouso de Vanguard em centímetros. Z aponta para cima, Y para frente.
 export function shapeArmor(model, kind) {
   const female = kind === 'f';
@@ -12,22 +34,8 @@ export function shapeArmor(model, kind) {
     for (let i=0;i<p.count;i++) {
       const x=p.getX(i), y=p.getY(i), z=p.getZ(i), a=Math.abs(x);
       if (female) {
-        const waist=bell((z-115)/15), shoulder=bell((z-148)/18);
-        const arm=T.MathUtils.smoothstep(a,20,34);
-        const slim=1-.32*waist-.23*shoulder-.13*bell((z-64)/30);
-        // Aproximar os braços do tronco sem alongar a junta do ombro.
-        const shift = T.MathUtils.lerp(x*(slim-1),-x*.085,arm);
-        // Preservar o volume do tórax, sem comprimir também os braços
-        // na faixa de altura em que eles passam junto aos ombros.
-        const depth = T.MathUtils.lerp(1-.09*waist-.045*shoulder-.055*bell((z-68)/30),.92,arm);
-        // Perfil elíptico em centímetros no painel do traje original.
-        const u=(Math.sqrt(x*x+.16)-9.2)/8.6, v=(z-143)/12.5;
-        const r=Math.hypot(u,v);
-        const front=T.MathUtils.smoothstep(y,4,11)*(1-T.MathUtils.smoothstep(a,12,18));
-        const fade=front*(1-T.MathUtils.smoothstep(r,.68,1.14));
-        const cap=4.7*Math.sqrt(Math.max(0,1-.76*r*r));
-        const height=T.MathUtils.lerp(y*depth,12.1+cap+.12*(y-13),fade);
-        p.setXYZ(i,x+shift,height,z+(148-z)*arm*.14);
+        const [nx,ny,nz]=femaleShape(x,y,z);
+        p.setXYZ(i,nx,ny,nz);
       } else {
         // Liberar espaço para o conjunto de sensores e destacar as juntas.
         const joint=Math.max(bell((z-57)/6),bell((a-44)/8)*bell((z-148)/14));

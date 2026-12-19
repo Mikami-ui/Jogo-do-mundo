@@ -1356,16 +1356,16 @@ function tick(dt) {
   if (follow) followPlane(dt);
   for (const ev of player.events) {
     if (ev === 'boom') { sound.boom(); effects.boom(player, player.forward(fwdV)); rig.shake = 0.6; toast('Barreira do som!'); }
-    else if (ev === 'impact') { sound.impact(); effects.burst(player, env.snowy ? 'snow' : 'dust', 160, 1.2); rig.shake = 0.9; }
+    else if (ev === 'impact') { if (player.mode !== 'walk') avatar.hit?.(); sound.impact(); effects.burst(player, env.snowy ? 'snow' : 'dust', 160, 1.2); rig.shake = 0.9; }
     else if (ev === 'splash') { sound.impact(); effects.burst(player, 'water', 70, 1.1); rig.shake = 0.4; }
     else if (ev === 'release') { sound.whoosh(); toast('Planando'); }
     else if (ev === 'takeoff') {
       sound.takeoff(); toast('Voando'); rig.kick = 6;
-      if (player.agl < 8) { effects.wave(player.x, player.ground + 0.15, player.z, UP, 5.5, 0.55); effects.burst(player, env.snowy ? 'snow' : 'dust', 30, 0.45); }
+      if (player.agl < 8) { avatar.takeoff?.(); effects.wave(player.x, player.ground + 0.15, player.z, UP, 5.5, 0.55); effects.burst(player, env.snowy ? 'snow' : 'dust', 30, 0.45); }
       effects.sparkle(player.x, player.y - 0.7, player.z, 26, 5, 0.3);
     }
     else if (ev === 'landing') toast('Pousando…');
-    else if (ev === 'bonk') { sound.burst(0.25, 500, 0.5); rig.shake = 0.25; }
+    else if (ev === 'bonk') { avatar.hit?.(); sound.burst(0.25, 500, 0.5); rig.shake = 0.25; }
     else if (ev === 'jump') sound.jump();
     else if (ev === 'jump2') { sound.jump2(); avatar.flip(); effects.wave(player.x, player.y - 1, player.z, UP, 2.4, 0.4); effects.sparkle(player.x, player.y - 0.8, player.z, 28, 5, 0.26); }
     else if (ev === 'land') { sound.land(); if (player.mode === 'walk') effects.burst(player, env.snowy ? 'snow' : 'dust', 14, 0.25); }
@@ -1562,6 +1562,9 @@ function tick(dt) {
     turn: yawRate, mode: player.mode, speed: flying ? player.speed : player.hspeed, vy: player.vy, air: player.mode === 'walk' && !player.onGround,
     turbo: player.mode === 'fly' && !player.hover ? player.boostAmt : 0, hover: player.hover, landing: clamp(player.landT / 0.3, 0, 1),
     descend: player.mode === 'fly' && player.landing, agl: player.agl,
+    // analógico, TURBO, freio e a velocidade no espaço do corpo (frente/direita), para as poses guiadas
+    mx: inp.mx, my: inp.my, boost: player.boostAmt, brake: player.mode === 'fly' && !player.hover ? Math.max(inp.brake ? 1 : 0, clamp((-inp.my - 0.15) / 0.85, 0, 1)) : 0,
+    vf: player.vx * Math.sin(player.yaw) - player.vz * Math.cos(player.yaw), vr: player.vx * Math.cos(player.yaw) + player.vz * Math.sin(player.yaw),
   });
   avatar.root.visible = rig.mode !== 2 && !rig.near;
   // braçada: a mão entra na água → respingo nela e som no ritmo do nado
@@ -1675,7 +1678,7 @@ function updateHUD(ll, pll, camAlt, doy) {
   const touch = isTouch, md = player.mode;
   if (navigator.onLine === false) hint = 'Sem internet · o mapa e o relevo carregam quando a conexão voltar';
   else if (arriving) hint = 'Carregando o terreno…';
-  else if (md === 'fly') hint = player.landing ? 'Pousando…' : player.hover ? (touch ? 'Analógico: mover · arraste a direita: olhar · TURBO: voar rápido · POUSAR: descer' : 'WASD: mover · mouse: olhar · Shift: turbo · F: pousar · Espaço/Q: subir/descer') : player.speed > 250 ? (touch ? 'Voa para onde você olha · FREAR: parar · PLANAR: wingsuit' : 'Voa para onde você olha · S: frear · X: planar · 1–6: boost') : '';
+  else if (md === 'fly') hint = player.landing ? (touch ? 'Pousando… · analógico: mover o corpo · TURBO: mergulhar' : 'Pousando… · WASD: mover o corpo · Shift: mergulhar') : player.hover ? (touch ? 'Analógico: mover · arraste a direita: olhar · TURBO: voar rápido · POUSAR: descer' : 'WASD: mover · mouse: olhar · Shift: turbo · F: pousar · Espaço/Q: subir/descer') : player.speed > 250 ? (touch ? 'Voa para onde você olha · FREAR: parar · PLANAR: wingsuit' : 'Voa para onde você olha · S: frear · X: planar · 1–6: boost') : '';
   else if (md === 'glide') hint = touch ? 'Planando · analógico: virar e mergulhar · TURBO: voltar a voar' : 'Planando · A/D: virar · W/S: mergulhar/frear · Shift: voltar a voar';
   else if (md === 'swim') hint = touch ? 'Nadando · TURBO: nadar rápido · VOAR: sair da água' : 'Nadando · Shift: nadar rápido · F: voar';
   else hint = player.hspeed < 0.3 ? (touch ? 'Analógico: andar · TURBO: correr (2 toques: investida) · PULAR (2×: mortal) · VOAR' : 'WASD: andar · Shift: correr (2×: investida) · Espaço: pular (2×: mortal) · F: voar · G: acenar') : '';

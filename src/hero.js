@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, lerp } from './geo.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { shapeArmor, robotHardware } from './armorVariants.js';
+import { shapeArmor, robotHardware, femaleShape } from './armorVariants.js';
 import { createJetpack } from './jetpack.js';
 import { buildSuit } from './suits.js';
 
@@ -24,13 +24,25 @@ const ORDER = ['SP', 'HD', 'LA', 'LF', 'RA', 'RF', 'LU', 'LL', 'RU', 'RL'];
 const NEXT = { SP: 'Spine2', HD: 'HeadTop_End', LA: 'LeftForeArm', LF: 'LeftHand', RA: 'RightForeArm', RF: 'RightHand', LU: 'LeftLeg', LL: 'LeftFoot', RU: 'RightLeg', RL: 'RightFoot' };
 // direções no espaço do corpo em pé: X = esquerda do personagem, Y = cabeça, Z = frente
 const mirror = (p) => { const o = { ...p }; for (const k of ['A', 'F', 'U', 'L']) if (p['L' + k] && !p['R' + k]) o['R' + k] = [-p['L' + k][0], p['L' + k][1], p['L' + k][2]]; return o; };
-const POSES = {
+export const POSES = {
   cruise: mirror({ SP: [0, 1, -0.06], HD: [0, 0.7, -0.71], LA: [0.24, -0.96, -0.12], LF: [0.18, -0.98, -0.06], LU: [0.09, -1, -0.02], LL: [0.09, -1, -0.06] }),
   turbo: mirror({ SP: [0, 1, -0.05], HD: [0, 0.62, -0.78], LA: [0.13, 1, 0.1], LF: [0.05, 1, 0.08], LU: [0.07, -1, -0.02], LL: [0.07, -1, -0.04] }),
   // voo de super-herói: um braço à frente (punho fechado), o outro junto ao corpo
   hero: { SP: [0, 1, -0.05], HD: [0, 0.66, -0.75], RA: [-0.1, 1, 0.12], RF: [-0.04, 1, 0.1], LA: [0.22, -0.96, -0.1], LF: [0.16, -0.98, -0.04], LU: [0.07, -1, -0.02], LL: [0.07, -1, -0.05], RU: [-0.05, -1, 0.06], RL: [-0.04, -0.94, -0.33] },
   glide: mirror({ SP: [0, 1, -0.1], HD: [0, 0.68, -0.73], LA: [0.86, -0.5, -0.05], LF: [0.9, -0.42, -0.02], LU: [0.33, -0.94, -0.03], LL: [0.3, -0.95, -0.08] }),
-  hover: { SP: [0, 1, 0.04], HD: [0, 1, 0.1], LA: [0.24, -0.96, 0.06], LF: [0.2, -0.88, 0.42], RA: [-0.24, -0.96, 0.06], RF: [-0.2, -0.88, 0.42], LU: [0.1, -0.95, 0.3], LL: [0.07, -0.86, -0.5], RU: [-0.12, -0.99, 0.04], RL: [-0.1, -0.98, -0.16] },
+  // pairando como os heróis de Invencível: em pé, peito aberto e queixo erguido, braços soltos ao lado do corpo com os
+  // punhos fechados, pernas penduradas com os joelhos um pouco dobrados (a direita um pouco atrás da esquerda)
+  hover: { SP: [0, 1, -0.05], HD: [0, 1, -0.08], LA: [0.2, -0.97, -0.02], LF: [0.14, -0.95, 0.24], RA: [-0.2, -0.97, -0.02], RF: [-0.14, -0.95, 0.24],
+    LU: [0.07, -1, 0.07], LL: [0.05, -0.95, -0.28], RU: [-0.05, -1, -0.06], RL: [-0.04, -0.92, -0.38] },
+  // parado no ar por uns segundos: cruza os braços (o antebraço esquerdo por cima)
+  cross: { SP: [0, 1, -0.07], HD: [0, 1, -0.13], LA: [0.05, -0.8, 0.6], LF: [-0.9, 0.36, 0.24], RA: [-0.02, -0.86, 0.5], RF: [0.93, 0.18, 0.3] },
+  // decolagem: punho direito para o céu, braço esquerdo junto ao corpo, pernas esticadas, olhando para cima
+  launch: { fast: true, SP: [0, 1, -0.08], HD: [0, 0.88, -0.48], RA: [-0.12, 1, 0.1], RF: [-0.05, 1, 0.06], LA: [0.2, -0.97, -0.1], LF: [0.15, -0.98, -0.04],
+    LU: [0.05, -1, -0.02], LL: [0.04, -0.99, -0.12], RU: [-0.05, -1, 0.03], RL: [-0.04, -0.97, -0.22] },
+  // freio no voo: o corpo se ergue contra o vento, braços abertos à frente e pernas adiante, como um paraquedista freando
+  flare: mirror({ SP: [0, 1, 0.1], HD: [0, 0.9, -0.44], LA: [0.84, 0.12, 0.52], LF: [0.72, 0.3, 0.62], LU: [0.12, -0.8, 0.58], LL: [0.1, -0.99, -0.08] }),
+  // trombada: cabeça para trás, braços protegendo o rosto, joelhos para cima
+  recoil: mirror({ fast: true, SP: [0, 1, -0.2], HD: [0, 0.9, -0.44], LA: [0.4, -0.2, 0.9], LF: [-0.2, 0.9, 0.38], LU: [0.12, -0.6, 0.79], LL: [0.1, -0.9, -0.42] }),
   fall: mirror({ SP: [0, 1, 0.12], HD: [0, 0.95, 0.3], LA: [0.72, 0.6, 0.34], LF: [0.45, 0.85, 0.28], LU: [0.26, -0.9, 0.34], LL: [0.2, -0.7, -0.68] }),
   jump: { SP: [0, 1, 0.1], HD: [0, 1, 0.05], LA: [0.5, -0.5, 0.7], LF: [0.3, 0.1, 0.95], RA: [-0.55, -0.75, -0.35], RF: [-0.4, -0.8, 0.45], LU: [0.1, -0.7, 0.7], LL: [0.08, -0.8, -0.6], RU: [-0.1, -0.98, -0.12], RL: [-0.1, -0.85, -0.52] },
   // mortal: encolhido, abraçando os joelhos
@@ -44,6 +56,30 @@ const POSES = {
   wave: { RA: [-0.62, 0.74, 0.25], RF: [-0.3, 0.95, 0.1] },
 };
 const ease = (t) => t * t * (3 - 2 * t);
+// mistura duas poses membro a membro (o membro que só uma das duas define fica como está nela)
+export const blend = (a, b, t) => {
+  const o = {};
+  for (const key of ORDER) {
+    const x = a && a[key], y = b && b[key];
+    o[key] = !x ? y && y.slice() : !y || t <= 0 ? x.slice() : t >= 1 ? y.slice() : [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t];
+  }
+  return o;
+};
+// soma um deslocamento a um membro da pose (a direção é normalizada na hora de aplicar)
+const nudge = (p, key, dx, dy, dz) => { const v = p[key]; if (v) p[key] = [v[0] + dx, v[1] + dy, v[2] + dz]; };
+// Mola criticamente amortecida (a mesma conta do SmoothDamp): sai devagar, acelera e chega devagar, sem passar do
+// ponto, estável com qualquer duração de quadro. Com a suavização exponencial antiga o membro dava um tranco no
+// primeiro quadro de cada troca de pose (um quinto do caminho de uma vez); a mola reparte o movimento.
+export const damp = (x, v, target, om, dt) => {
+  const e = om * dt, ex = 1 / (1 + e + 0.48 * e * e + 0.235 * e * e * e), ch = x - target, tp = (v + om * ch) * dt;
+  return [target + (ch + tp) * ex, (v - om * tp) * ex];
+};
+const dampV = (c, vel, target, om, dt) => {
+  for (const a of ['x', 'y', 'z']) { const r = damp(c[a], vel[a], target[a], om, dt); c[a] = r[0]; vel[a] = r[1]; }
+};
+const TAKE = 0.8, BURST = 0.7, HIT = 0.55; // duração (s): decolagem, arrancada do turbo, trombada
+// punho fechado: quanto cada falange dobra (rad); o polegar dobra menos e por cima dos dedos
+const CURL = { 1: 1.15, 2: 1.4, 3: 0.95 }, THUMB = { 1: 0.25, 2: 0.55, 3: 0.5 };
 // crawl, braço esquerdo (o direito é o espelho): [fase 0..1, braço, antebraço]. Z negativo = costas, ou seja, acima
 // da água quando o corpo está deitado; Z positivo = para o fundo
 const SWIM_KEYS = [
@@ -124,8 +160,11 @@ export class Hero {
     this.tilt = new THREE.Group(); this.root.add(this.tilt);
     this.fallback = fallback; // boneco simples, mostrado até o modelo carregar (ou se não carregar)
     if (fallback) this.root.add(fallback.root);
-    this.ready = false; this.t = 0; this.w = 0; this.prone = 0; this.cur = {}; this.phase = 0; this.waveT = 0;
+    this.ready = false; this.t = 0; this.w = 0; this.prone = 0; this.proneV = 0; this.cur = {}; this.vel = {}; this.phase = 0; this.waveT = 0;
     this.flipT = 0; this.flipDur = 0.62; this.roll = 0; this.sink = 0; this.swimMix = 0; this.swimRoll = 0; this.swimSink = 0; this.swimProne = 1; this.breath = 0; this.breathSide = 1; this.strokeN = 0; this.strokeSide = 1; this.halfK = 0; this.superT = 0; this.dashT = 0; this.rollT = 0; this.popT = 1; this.lean = 0; this.crouch = 0; this.spin = 0; this.floatT = 0; this.floatMix = 0; this.fallMix = 0; this.fallProne = 0; this.fallRoll = 0;
+    this.diveMix = 0; this.steerX = 0; this.steerY = 0; this.fallLean = 0; // queda: mergulho e corpo guiado pelo analógico
+    this.hoverT = 0; this.cross = 0; this.leanF = 0; this.leanR = 0; this.rise = 0; this.bobY = 0; this.bob = 0; this.hoverProne = 0; this.hoverLean = 0; // pairando
+    this.brakeMix = 0; this.bank = 0; this.flightProne = 1; this.burstT = 0; this.boostPrev = 0; this.takeT = 0; this.hitT = 0; this.fist = 0; this.thrust = 0;
     this.handL = new THREE.Vector3(); this.handR = new THREE.Vector3();
     this.colors = { suit: '#1c3f9e', acc: '#ff6a1a', wing: '#eeeeee' };
     this.q1 = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.mq = new THREE.Quaternion(); this.v1 = new THREE.Vector3(); this.v2 = new THREE.Vector3();
@@ -153,7 +192,7 @@ export class Hero {
       if (this.C) this.tilt.remove(this.C.body);
       this.C = C; this.tilt.add(C.body);
       this.mats = C.mats;
-      for (const k of ORDER) this.cur[k] = new THREE.Vector3(0, k === 'SP' || k === 'HD' ? 1 : -1, 0);
+      for (const k of ORDER) { this.cur[k] = new THREE.Vector3(0, k === 'SP' || k === 'HD' ? 1 : -1, 0); this.vel[k] = new THREE.Vector3(); }
       if (this.fallback) this.fallback.root.visible = false;
       const first = !this.ready;
       this.ready = true; this.popT = first ? 1 : 0;
@@ -197,6 +236,40 @@ export class Hero {
     const sc = def.h / Math.max(top - foot, 1e-3);
     model.scale.setScalar(sc); model.position.y = -1.0 - foot * sc + 0.02;
     model.updateMatrixWorld(true);
+    // punho fechado: cada falange gira em volta do eixo que a dobra para a palma. A palma sai da quiralidade da mão
+    // (direção do dedo médio × linha do mínimo ao indicador, com o sinal trocado na direita), o que vale para qualquer
+    // pose de descanso; o eixo vai para o espaço do próprio osso (uma dobradiça mantém o eixo ao girar)
+    // No traje feminino o molde aproxima os braços do tronco e a malha da mão anda uns 6 cm em direção ao ombro, mas
+    // os ossos ficam onde estavam: girando em volta da junta do osso o dedo da malha sairia do lugar (vira garra).
+    // c = onde ficou a junta na malha, no espaço do osso; o giro é feito em volta dela
+    const skins = []; model.traverse((o) => { if (o.isSkinnedMesh) skins.push(o); });
+    const shaped = !!base && kind === 'f';
+    const fingers = [];
+    for (const [S, side] of [['Left', 1], ['Right', -1]]) {
+      const H = bones[S + 'Hand'], I = bones[S + 'HandIndex1'], M = bones[S + 'HandMiddle1'], P = bones[S + 'HandPinky1'];
+      if (!H || !I || !M || !P) continue;
+      const f = wp(M).sub(wp(H)).normalize(), l = wp(I).sub(wp(P)).normalize();
+      const palm = new THREE.Vector3().crossVectors(f, l).multiplyScalar(side).normalize();
+      for (const F of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) for (const n of [1, 2, 3]) {
+        const bn = bones[S + 'Hand' + F + n], tip = bones[S + 'Hand' + F + (n + 1)];
+        if (!bn || !tip) continue;
+        const ax = new THREE.Vector3().crossVectors(wp(tip).sub(wp(bn)).normalize(), palm);
+        if (ax.lengthSq() < 1e-6) continue;
+        ax.normalize().applyQuaternion(bn.getWorldQuaternion(new THREE.Quaternion()).invert());
+        const fg = { bone: bn, axis: ax, ang: (F === 'Thumb' ? THUMB : CURL)[n] };
+        const sm = shaped && skins.find((o) => o.skeleton.bones.includes(bn));
+        if (sm) {
+          const inv = sm.skeleton.boneInverses[sm.skeleton.bones.indexOf(bn)];
+          // (bindMatrixInverse acompanha a malha a cada quadro; aqui vale a matriz do momento da amarração)
+          const j = new THREE.Vector3().setFromMatrixPosition(inv.clone().invert()).applyMatrix4(sm.bindMatrix.clone().invert());
+          const c = new THREE.Vector3(...femaleShape(j.x, j.y, j.z)).applyMatrix4(sm.bindMatrix).applyMatrix4(inv);
+          if (c.lengthSq() > 1e-12) Object.assign(fg, { c, d: new THREE.Vector3(), p0: null });
+        } else if (shaped && n > 1 && fingers.at(-1)?.c) { // falange fora da pele (sem matriz própria): a do pai, deslocada
+          Object.assign(fg, { c: fingers.at(-1).c.clone().sub(bn.position), d: new THREE.Vector3(), p0: null });
+        }
+        fingers.push(fg);
+      }
+    }
     // materiais
     if (base || kind === 'm') model.traverse((o) => {
       if (!o.isMesh) return;
@@ -245,7 +318,7 @@ export class Hero {
       bone.add(fl); flames.push(fl);
     }
     body.rotation.y = Math.PI; // o jogo usa -Z como frente
-    return { kind, body, model, bones, mats, rest, neutral, mixer, act, flames, accMat };
+    return { kind, body, model, bones, mats, rest, neutral, mixer, act, flames, accMat, fingers };
   }
   setColors(suit, acc, wing) {
     this.colors = { suit, acc, wing };
@@ -262,9 +335,13 @@ export class Hero {
   wave() { this.waveT = 2.4; }
   flip() { this.flipT = this.flipDur; }
   superLand() { this.superT = 0.75; }
+  takeoff() { this.takeT = TAKE; this.hoverT = 0; }
+  hit() { this.hitT = HIT; }
   dash(air) { if (air) this.rollT = 0.5; else this.dashT = 0.32; }
-  // s: { mode, speed (horizontal m/s), vy, air (fora do chão), turbo 0..1, hover, landing 0..1, turn (rad/s),
-  //      descend (descendo para pousar), agl (altura sobre o chão, m) }
+  // s: { mode, speed (horizontal m/s; no voo rápido e no planeio, a velocidade total), vy, air (fora do chão),
+  //      turbo 0..1 (voo rápido), boost 0..1 (TURBO apertado, em qualquer modo), hover, landing 0..1, turn (rad/s),
+  //      descend (descendo para pousar), agl (altura sobre o chão, m), mx/my (analógico: direita/frente),
+  //      vf/vr (velocidade para a frente e para a direita do corpo, m/s), brake 0..1 (freando no voo) }
   animate(dt, s) {
     this.t += dt;
     if (!this.ready) { this.fallback?.animate(dt, { fly: s.mode === 'walk' || s.mode === 'swim' ? 0 : s.hover ? 0.5 : 1, upright: s.hover, spread: s.mode === 'glide' ? 1 : 0.5, walk: s.mode === 'walk' ? s.speed : 0, boost: s.turbo, flutter: 0.5 }); if (this.fallback) { this.handL.copy(this.fallback.handL); this.handR.copy(this.fallback.handR); } return; }
@@ -272,25 +349,49 @@ export class Hero {
     const k = (r) => 1 - Math.exp(-dt * r);
     const ground = s.mode === 'walk' && !s.air;
     this.flipT = Math.max(0, this.flipT - dt); this.dashT = Math.max(0, this.dashT - dt); this.rollT = Math.max(0, this.rollT - dt);
+    this.hitT = Math.max(0, this.hitT - dt); this.burstT = Math.max(0, this.burstT - dt);
+    this.takeT = s.mode === 'fly' && !s.descend ? Math.max(0, this.takeT - dt) : 0;
     this.superT = ground || s.landing > 0.05 ? Math.max(0, this.superT - dt) : 0;
     if (ground && s.speed > 2.5) this.superT = Math.min(this.superT, 0.12); // saiu andando: levanta logo
     if (!s.air) this.flipT = 0;
-    // ---- escolhe a pose procedural e o peso dela sobre as animações de chão ----
-    let pose = null, w = 0, prone = 0;
+    // arrancada do turbo no voo rápido: as pernas dão um coice e o corpo estica
+    const tb = s.mode === 'fly' && !s.hover && !s.descend ? s.turbo : 0;
+    if (tb > 0.5 && this.boostPrev <= 0.5) this.burstT = BURST;
+    this.boostPrev = tb;
+    const hovering = s.mode === 'fly' && s.hover && !s.descend;
+    const falling = (s.mode === 'fly' && s.descend) || (s.air && s.vy < -9 && this.flipT <= 0 && s.landing <= 0.05 && this.superT <= 0);
+    // ---- escolhe a pose procedural, o peso dela sobre as animações de chão e o quanto as mãos fecham ----
+    let pose = null, w = 0, prone = 0, fist = 0;
     if (s.mode === 'fly') {
       w = 1;
-      if (s.descend) { pose = this.fallPose(dt, s); prone = this.fallProne; }
-      else if (s.hover) { pose = POSES.hover; prone = 0.1 + clamp(s.speed / 14, 0, 1) * 0.35; }
-      else { pose = s.turbo > 0.5 ? (s.speed > 600 ? POSES.turbo : POSES.hero) : POSES.cruise; prone = 1; }
-    } else if (s.mode === 'glide') { pose = POSES.glide; w = 1; prone = 1; }
+      if (s.descend) { pose = this.fallPose(dt, s); prone = this.fallProne; fist = 0.3 * this.diveMix; }
+      else if (s.hover) { pose = this.hoverPose(dt, s); prone = this.hoverProne; fist = 1 - 0.7 * this.cross; }
+      else { pose = this.flightPose(dt, s); prone = this.flightProne; fist = lerp(s.turbo > 0.5 ? 1 : 0.6, 0.1, this.brakeMix); }
+      if (this.takeT > 0) { // decolagem: por cima do pairar, entra rápido e solta devagar
+        const u = 1 - this.takeT / TAKE, e = ease(Math.min(1, u / 0.1) * Math.min(1, this.takeT / 0.45));
+        pose = blend(pose, POSES.launch, e); pose.fast = e > 0.5; prone = lerp(prone, -0.04, e); fist = 1;
+      }
+    } else if (s.mode === 'glide') { pose = this.glidePose(dt, s); w = 1; prone = 1; }
     else if (s.mode === 'swim') { pose = this.swimPose(dt, s); w = 1; prone = this.swimProne; }
-    else if (this.superT > 0) { pose = POSES.superland; w = Math.min(1, this.superT * 5); }
-    else if (s.landing > 0.05) { pose = POSES.land; w = s.landing; }
-    else if (this.flipT > 0) { pose = POSES.tuck; w = 1; }
-    else if (s.air && s.vy < -9) { pose = this.fallPose(dt, s); w = 1; prone = this.fallProne; }
-    else if (s.air) { pose = s.vy > 1.5 ? POSES.jump : POSES.fall; w = 1; }
-    else if (this.dashT > 0) { pose = POSES.dash; w = Math.min(1, this.dashT * 8); }
-    this.w = lerp(this.w, w, k(pose && pose.fast ? 16 : 9)); this.prone = lerp(this.prone, prone, k(5));
+    else if (this.superT > 0) { pose = POSES.superland; w = Math.min(1, this.superT * 5); fist = 1; }
+    else if (s.landing > 0.05) { pose = POSES.land; w = s.landing; fist = 0.5; }
+    else if (this.flipT > 0) { pose = POSES.tuck; w = 1; fist = 0.7; }
+    else if (falling) { pose = this.fallPose(dt, s); w = 1; prone = this.fallProne; fist = 0.3 * this.diveMix; }
+    else if (s.air) { pose = s.vy > 1.5 ? POSES.jump : POSES.fall; w = 1; fist = 0.4; }
+    else if (this.dashT > 0) { pose = POSES.dash; w = Math.min(1, this.dashT * 8); fist = 0.8; }
+    // trombada (parede no voo ou correndo): por cima de qualquer pose, menos nadando
+    if (this.hitT > 0 && s.mode !== 'swim') {
+      const u = 1 - this.hitT / HIT, e = Math.min(1, u / 0.12) * (1 - ease(clamp((u - 0.3) / 0.7, 0, 1)));
+      pose = pose ? blend(pose, POSES.recoil, e) : blend(POSES.recoil, null, 0); pose.fast = true;
+      w = Math.max(w, e); prone -= 0.14 * e; fist = Math.max(fist, e);
+    }
+    if (!hovering) { this.hoverT = 0; this.cross = lerp(this.cross, 0, k(6)); this.bob = lerp(this.bob, 0, k(5)); this.hoverLean = 0; }
+    if (!falling) { this.fallMix = lerp(this.fallMix, 0, k(4)); this.diveMix = lerp(this.diveMix, 0, k(4)); this.fallLean = 0; }
+    if (!falling && s.mode !== 'glide') { this.steerX = lerp(this.steerX, 0, k(5)); this.steerY = lerp(this.steerY, 0, k(5)); }
+    if (s.mode !== 'fly' || s.hover || s.descend) { this.brakeMix = lerp(this.brakeMix, 0, k(5)); this.bank = lerp(this.bank, 0, k(5)); }
+    [this.w, this.wV] = damp(this.w, this.wV || 0, w, pose && pose.fast ? 24 : 13, dt);
+    this.w = clamp(this.w, 0, 1);
+    [this.prone, this.proneV] = damp(this.prone, this.proneV, prone, pose && pose.fast ? 12 : 7.5, dt);
     // ---- animações de chão: parado / andando / correndo ----
     const sp = ground ? s.speed : 0;
     const wWalk = clamp(sp / 1.6, 0, 1) * (1 - clamp((sp - 2.2) / 2.2, 0, 1)), wRun = clamp((sp - 2.2) / 2.2, 0, 1);
@@ -299,23 +400,23 @@ export class Hero {
     if (A.walk) { A.walk.setEffectiveWeight(lerp(A.walk.getEffectiveWeight(), wWalk, k(10))); A.walk.timeScale = clamp(sp / 1.45, 0.6, 1.5); }
     if (A.run) { A.run.setEffectiveWeight(lerp(A.run.getEffectiveWeight(), wRun, k(10))); A.run.timeScale = clamp(sp / 5.2, 0.75, 1.9); }
     C.mixer.update(dt);
-    // ---- corpo inteiro: deitar no voo, inclinar ao correr e nas curvas, mortal, rolamento, agachar no pouso ----
+    // ---- corpo inteiro: deitar no voo, inclinar ao correr, nas curvas e no ar, mortal, rolamento, agachar no pouso ----
     const runLean = ground ? clamp((sp - 6) / 30, 0, 0.32) + (this.dashT > 0 ? 0.25 : 0) : 0;
-    this.lean = lerp(this.lean, ground ? clamp(-(s.turn || 0) * sp * 0.035, -0.3, 0.3) : 0, k(8));
+    this.lean = lerp(this.lean, ground ? clamp(-(s.turn || 0) * sp * 0.035, -0.3, 0.3) : falling ? this.fallLean : hovering ? this.hoverLean : 0, k(8));
     let fx = 0;
     if (this.flipT > 0) { const u = 1 - this.flipT / this.flipDur; fx = -Math.PI * 2 * ease(u); }
     this.tilt.rotation.x = -Math.PI / 2 * this.prone - runLean + fx;
     this.spin = this.rollT > 0 ? Math.PI * 2 * ease(1 - this.rollT / 0.5) : 0;
     this.tilt.rotation.z = this.lean + this.spin;
     // nado: o tronco rola em volta do próprio eixo a cada braçada e, parado, o corpo afunda até os ombros
-    // na queda o corpo balança devagar em volta do próprio eixo, como quem se equilibra no vento
-    const swimming = s.mode === 'swim', falling = (s.mode === 'fly' && s.descend) || (s.air && s.vy < -9);
-    if (!falling) this.fallMix = lerp(this.fallMix, 0, k(4));
+    // na queda o corpo balança devagar em volta do próprio eixo, como quem se equilibra no vento, e rola para o lado
+    // para onde o analógico o leva
+    const swimming = s.mode === 'swim';
     this.roll = lerp(this.roll, swimming ? this.swimRoll : falling ? this.fallRoll : 0, k(swimming ? 14 : 6));
     this.sink = lerp(this.sink, swimming ? this.swimSink : 0, k(4));
     this.tilt.rotation.y = this.roll;
     this.crouch = lerp(this.crouch, this.superT > 0 ? 0.5 : 0, k(this.superT > 0 ? 30 : 7));
-    this.tilt.position.y = -this.crouch + this.sink;
+    this.tilt.position.y = -this.crouch + this.sink + this.bob;
     // aparece com um pulinho ao trocar de personagem
     this.popT = Math.min(1, this.popT + dt * 2.6);
     const u = this.popT - 1, pop = 1 + 2.70158 * u * u * u + 1.70158 * u * u; // sai do zero e passa um pouco do tamanho
@@ -328,14 +429,21 @@ export class Hero {
       C.body.getWorldQuaternion(this.mq); // espaço do corpo (+Z = frente)
       const flut = Math.sin(this.t * 23) * 0.02 * clamp(s.speed / 60, 0, 1);
       if (pose || this.w > 0.003) for (const N of C.neutral) N.bone.quaternion.slerp(N.q, this.w);
+      const om = pose && pose.fast ? 26 : 13;
       for (const key of ORDER) {
         let target = pose && pose[key], wt = this.w;
         if (waving && (key === 'RA' || key === 'RF')) { target = key === 'RA' ? POSES.wave.RA : [-0.3 + Math.sin(this.t * 9) * 0.38, 0.9, 0.12]; wt = Math.max(wt, Math.min(1, this.waveT * 3, (2.4 - this.waveT) * 4)); }
-        if (!target || wt < 0.003) continue;
-        const c = this.cur[key];
-        this.v1.set(target[0], target[1], target[2]).normalize();
-        if (key[1] === 'A' || key[1] === 'U') this.v1.z += flut * (key[0] === 'L' ? 1 : -1);
-        c.lerp(this.v1, k(pose && pose.fast ? 22 : 9)).normalize();
+        // a pose acabou (pousou, terminou a investida, tocou o chão): o membro segura a última direção e volta para
+        // a animação de chão aos poucos, pelo peso (antes ele pulava de uma vez para a animação no mesmo quadro)
+        const hold = !target && !pose && wt >= 0.003;
+        if ((!target && !hold) || wt < 0.003) continue;
+        const c = this.cur[key], vel = this.vel[key];
+        if (hold) vel.set(0, 0, 0);
+        else {
+          this.v1.set(target[0], target[1], target[2]).normalize();
+          if (key[1] === 'A' || key[1] === 'U') this.v1.z += flut * (key[0] === 'L' ? 1 : -1);
+          dampV(c, vel, this.v1, om, dt); c.normalize();
+        }
         const R = C.rest[key];
         R.bone.parent.getWorldQuaternion(this.q1).invert();
         this.v2.copy(c).applyQuaternion(this.mq).applyQuaternion(this.q1);
@@ -343,11 +451,29 @@ export class Hero {
         R.bone.quaternion.slerp(this.q2, wt);
       }
     }
+    // punhos: fecham no pairar, no voo de super-herói, na decolagem e nos pousos; abertos na queda, no planeio, no nado
+    // e ao acenar. Por cima da animação dos dedos (que o misturador refaz a cada quadro, então não acumula)
+    [this.fist, this.fistV] = damp(this.fist, this.fistV || 0, waving ? 0 : fist, 14, dt);
+    const closing = this.fist > 0.01;
+    if (C.fingers && (closing || C.fistOn)) {
+      for (const F of C.fingers) {
+        this.q1.setFromAxisAngle(F.axis, closing ? F.ang * this.fist : 0);
+        if (F.c) { // giro em volta da junta da malha: desloca o osso de (c − R·c), no espaço do pai
+          if (F.p0 && F.bone.position.equals(F.p0)) F.bone.position.sub(F.d); // o misturador não reescreveu a posição
+          F.d.copy(F.c).sub(this.v1.copy(F.c).applyQuaternion(this.q1)).applyQuaternion(F.bone.quaternion);
+          F.bone.position.add(F.d); (F.p0 ||= new THREE.Vector3()).copy(F.bone.position);
+        }
+        F.bone.quaternion.multiply(this.q1);
+      }
+      C.fistOn = closing;
+    }
     // nado: a cabeça gira para o lado na hora de respirar
     if (s.mode === 'swim' && this.breath > 0.01 && C.bones.Head) C.bones.Head.rotateY(-this.breath * this.breathSide * 1.1 * this.w);
-    // chamas do turbo
-    for (const f of C.flames) { f.material.opacity = s.turbo * (0.55 + Math.random() * 0.4); f.scale.set(f.baseScale, f.baseScale * (0.5 + s.turbo * (1.1 + Math.random() * 0.8)), f.baseScale); f.visible = s.turbo > 0.02; }
-    C.accMat.emissiveIntensity = 0.9 + s.turbo * 1.6 + Math.sin(this.t * 3) * 0.1;
+    // chamas: turbo no voo, mergulho na queda, o empurrão da decolagem e o coice da arrancada
+    const kick = this.burstT > 0 ? Math.sin(Math.PI * (1 - this.burstT / BURST)) : 0;
+    const thrust = this.thrust = Math.max(s.turbo || 0, falling ? this.diveMix : 0, this.takeT > 0 ? 0.85 * Math.min(1, this.takeT / 0.35) : 0);
+    for (const f of C.flames) { f.material.opacity = Math.min(1, thrust * (0.55 + Math.random() * 0.4) + kick * 0.3); f.scale.set(f.baseScale, f.baseScale * (0.5 + thrust * (1.1 + Math.random() * 0.8) + kick * 1.3), f.baseScale); f.visible = thrust > 0.02 || kick > 0.02; }
+    C.accMat.emissiveIntensity = 0.9 + thrust * 1.6 + kick * 0.8 + Math.sin(this.t * 3) * 0.1;
     // membranas do wingsuit: ombro–mão–quadril de cada lado e entre as pernas
     const wOp = lerp(this.wingMat.opacity, s.mode === 'glide' ? 0.92 : s.mode === 'fly' && !s.hover && s.turbo < 0.5 ? 0.55 : 0, k(6));
     this.wingMat.opacity = wOp; this.wing.visible = wOp > 0.02;
@@ -361,17 +487,94 @@ export class Hero {
       this.wingGeo.attributes.position.needsUpdate = true; this.wingGeo.computeVertexNormals();
     }
   }
+  // Pairando, como os heróis de Invencível. Parado: o corpo sobe e desce devagar no ar, as pernas atrasam um pouco o
+  // balanço e o peito respira; depois de uns segundos parado, cruza os braços. Andando no ar, o corpo inclina para
+  // onde vai: para a frente deita um pouco e as pernas ficam para trás; para trás o tronco recua e as pernas vão à
+  // frente; para o lado tomba de leve e as pernas arrastam do outro lado. Subindo, pernas juntas e esticadas;
+  // descendo, joelhos dobrados e braços abrindo.
+  hoverPose(dt, s) {
+    const K = (r) => 1 - Math.exp(-dt * r), t = this.t;
+    const vf = s.vf || 0, vr = s.vr || 0, vy = s.vy || 0, mv = Math.hypot(vf, vr, vy);
+    this.hoverT = mv < 0.8 && !((s.boost || 0) > 0.3) ? this.hoverT + dt : 0;
+    const want = this.hoverT > 2.6 ? 1 : 0;
+    this.cross = lerp(this.cross, want, K(want ? 2.2 : 9));
+    this.leanF = lerp(this.leanF, clamp(vf / 11, -1, 1), K(3.5));
+    this.leanR = lerp(this.leanR, clamp(vr / 11, -1, 1), K(3.5));
+    this.rise = lerp(this.rise, clamp(vy / 9, -1, 1), K(3.5));
+    const calm = clamp(1 - mv / 4, 0, 1), ph = t * 2.5;
+    this.bob = lerp(this.bob, Math.sin(ph) * 0.045 * calm, K(8));
+    const lag = Math.cos(ph) * calm * 0.07, br = Math.sin(t * 1.7) * 0.015;
+    const lf = this.leanF, lr = this.leanR, up = this.rise, dn = Math.max(-up, 0), cr = ease(clamp(this.cross, 0, 1));
+    const p = blend(POSES.hover, POSES.cross, cr);
+    nudge(p, 'SP', 0, 0, br);
+    nudge(p, 'HD', -0.12 * lr, 0, -0.25 * Math.max(lf, 0));
+    nudge(p, 'LL', 0, 0, -lag); nudge(p, 'RL', 0, 0, -lag * 1.2);
+    for (const key of ['LU', 'RU']) nudge(p, key, 0.22 * lr, 0, -0.34 * lf);
+    for (const key of ['LL', 'RL']) nudge(p, key, 0.22 * lr, 0, -0.28 * lf + 0.22 * up);
+    const free = 1 - cr; // de braços cruzados, os braços ficam onde estão
+    nudge(p, 'LA', 0.28 * dn * free, 0.12 * dn * free, -0.22 * lf * free); nudge(p, 'RA', -0.28 * dn * free, 0.12 * dn * free, -0.22 * lf * free);
+    nudge(p, 'LF', 0.2 * dn * free, 0.1 * dn * free, 0); nudge(p, 'RF', -0.2 * dn * free, 0.1 * dn * free, 0);
+    this.hoverProne = 0.03 + (lf > 0 ? 0.36 : 0.2) * lf;
+    this.hoverLean = -0.12 * lr;
+    return p;
+  }
+  // Voo rápido: cruzeiro, voo de super-herói (um braço à frente) ou turbo máximo (os dois braços). Freando, o corpo se
+  // ergue contra o vento e abre braços e pernas; nas curvas a cabeça olha para dentro e as pernas abrem para fora; na
+  // arrancada do turbo as pernas dão um coice (dobram e esticam de uma vez).
+  flightPose(dt, s) {
+    const K = (r) => 1 - Math.exp(-dt * r);
+    const base = s.turbo > 0.5 ? (s.speed > 600 ? POSES.turbo : POSES.hero) : POSES.cruise;
+    this.brakeMix = lerp(this.brakeMix, clamp(s.brake || 0, 0, 1) * clamp((s.speed - 10) / 25, 0, 1), K(5));
+    this.bank = lerp(this.bank, clamp((s.turn || 0) * 0.7, -1, 1), K(4));
+    const out = blend(base, POSES.flare, ease(this.brakeMix)), b = this.bank * (1 - this.brakeMix);
+    nudge(out, 'HD', -0.32 * b, 0, 0);
+    for (const key of ['LU', 'LL', 'RU', 'RL']) nudge(out, key, 0.14 * b, 0, 0);
+    let e = 0;
+    if (this.burstT > 0) {
+      e = Math.sin(Math.PI * (1 - this.burstT / BURST)) ** 2;
+      for (const key of ['LU', 'RU']) nudge(out, key, 0, 0.15 * e, 0.42 * e);
+      for (const key of ['LL', 'RL']) nudge(out, key, 0, 0.35 * e, -0.7 * e);
+    }
+    this.flightProne = lerp(1, 0.42, ease(this.brakeMix)) - 0.06 * e;
+    return out;
+  }
+  // Wingsuit: mergulhando (analógico para a frente) os braços varrem para trás e as pernas fecham, o corpo afina;
+  // freando o mergulho, tudo abre por completo. Virando, o braço de dentro da curva baixa e a cabeça olha a curva.
+  glidePose(dt, s) {
+    const K = (r) => 1 - Math.exp(-dt * r);
+    this.steerX = lerp(this.steerX, clamp(s.mx || 0, -1, 1), K(5)); this.steerY = lerp(this.steerY, clamp(s.my || 0, -1, 1), K(5));
+    const x = this.steerX, dn = Math.max(this.steerY, 0), up = Math.max(-this.steerY, 0);
+    const out = blend(POSES.glide, null, 0);
+    for (const [A, F, sg] of [['LA', 'LF', 1], ['RA', 'RF', -1]]) {
+      out[A] = [sg * (0.86 - 0.3 * dn + 0.06 * up), -0.5 - 0.3 * dn + 0.25 * up, -0.05 - 0.12 * dn + 0.08 * up];
+      out[F] = [sg * (0.9 - 0.32 * dn + 0.05 * up), -0.42 - 0.32 * dn + 0.25 * up, -0.02 - 0.1 * dn];
+    }
+    for (const [U, L, sg] of [['LU', 'LL', 1], ['RU', 'RL', -1]]) { nudge(out, U, sg * (-0.14 * dn + 0.06 * up), 0, 0); nudge(out, L, sg * (-0.14 * dn + 0.06 * up), 0, 0); }
+    nudge(out, 'RA', 0, -0.22 * x, 0); nudge(out, 'RF', 0, -0.22 * x, 0); nudge(out, 'LA', 0, 0.22 * x, 0); nudge(out, 'LF', 0, 0.22 * x, 0);
+    nudge(out, 'HD', -0.3 * x, 0, 0);
+    return out;
+  }
   // Queda / descida para pousar. Alto e rápido: queda livre de barriga para baixo em arco (braços em W, pernas
   // dobradas para trás, cabeça erguida olhando o horizonte), com o vento sacudindo antebraços e canelas.
   // Perto do chão (ou devagar) o corpo vira em pé: olha para baixo, braços abertos se equilibrando e joelhos à frente,
   // prontos para amortecer o pouso. A mistura segue a altura sobre o chão e a velocidade de queda.
+  // TURBO: mergulho de paraquedista, o corpo inclina para a frente e para baixo (uns 50° abaixo do horizonte), braços
+  // colados para trás ao longo do corpo, pernas esticadas e juntas, cabeça erguida olhando para onde vai.
+  // Analógico: o corpo se mexe como o de um paraquedista — para a frente os braços varrem para trás e a cabeça abaixa;
+  // para trás os braços vão à frente, as pernas encolhem e o corpo se ergue (desliza de costas); para o lado o corpo
+  // rola, o braço daquele lado baixa e o outro sobe, e a cabeça olha para lá.
   fallPose(dt, s) {
-    const fast = clamp((-s.vy - 6) / 14, 0, 1), high = clamp(((s.agl ?? 1000) - 10) / 22, 0, 1);
-    this.fallMix = lerp(this.fallMix, fast * high, 1 - Math.exp(-dt * 3));
-    const f = this.fallMix, t = this.t;
+    const K = (r) => 1 - Math.exp(-dt * r);
+    const agl = s.agl ?? 1000;
+    const fast = clamp((-s.vy - 6) / 14, 0, 1), high = clamp((agl - 10) / 22, 0, 1);
+    this.fallMix = lerp(this.fallMix, fast * high, K(3));
+    this.diveMix = lerp(this.diveMix, clamp(s.boost || 0, 0, 1) * clamp((agl - 6) / 26, 0, 1), K(3.2));
+    this.steerX = lerp(this.steerX, clamp(s.mx || 0, -1, 1), K(5)); this.steerY = lerp(this.steerY, clamp(s.my || 0, -1, 1), K(5));
+    const f = this.fallMix, dv = this.diveMix, t = this.t;
+    const flat = Math.max(f, dv), sx = this.steerX, sf = Math.max(this.steerY, 0), sb = Math.max(-this.steerY, 0);
     const gust = clamp(-s.vy / 50, 0.25, 1), w1 = Math.sin(t * 17) * 0.07 * gust, w2 = Math.sin(t * 13.3 + 1.1) * 0.07 * gust;
     const b1 = Math.sin(t * 2.3), b2 = Math.sin(t * 1.9 + 0.8);
-    const dive = {
+    const box = {
       SP: [0, 1, -0.18], HD: [0, 0.78, -0.62],
       LA: [0.86, 0.42, -0.3 + w1], LF: [0.38, 0.88, -0.25 + w2], RA: [-0.86, 0.42, -0.3 + w2], RF: [-0.38, 0.88, -0.25 + w1],
       LU: [0.24, -0.96, -0.12], LL: [0.2, -0.55 + w2, -0.8], RU: [-0.24, -0.96, -0.12], RL: [-0.2, -0.55 + w1, -0.8],
@@ -382,10 +585,32 @@ export class Hero {
       RA: [-0.9 - 0.05 * b2, -0.12 + 0.14 * b2, 0.12], RF: [-0.85, 0.2 + 0.14 * b2, 0.3],
       LU: [0.14, -0.78, 0.6], LL: [0.1, -0.96, -0.25], RU: [-0.14, -0.86, 0.48], RL: [-0.1, -0.96, -0.28],
     };
-    const out = {};
-    for (const key of ORDER) { const a = prep[key], b = dive[key]; out[key] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
-    this.fallProne = lerp(0.04, 0.85, f);
-    this.fallRoll = (Math.sin(t * 1.3) * 0.07 + Math.sin(t * 0.7 + 2) * 0.04) * (0.4 + 0.6 * f);
+    // mergulho: o vento forte faz antebraços e canelas tremerem rápido e pouco
+    const g2 = clamp(-s.vy / 90, 0.3, 1), t1 = Math.sin(t * 21) * 0.05 * g2, t2 = Math.sin(t * 16.7 + 0.6) * 0.05 * g2;
+    const track = {
+      SP: [0, 1, 0.1], HD: [0, 0.74, -0.67],
+      LA: [0.32, -0.92, -0.22 + t1], LF: [0.26, -0.95, -0.16 + t2], RA: [-0.32, -0.92, -0.22 + t2], RF: [-0.26, -0.95, -0.16 + t1],
+      LU: [0.08, -1, -0.03], LL: [0.07, -1, -0.07 + t2], RU: [-0.08, -1, -0.03], RL: [-0.07, -1, -0.07 + t1],
+    };
+    // de barriga para baixo, o analógico para a frente já puxa um pouco para a pose de mergulho
+    const out = blend(blend(prep, box, f), track, ease(clamp(dv + 0.4 * sf * f * (1 - dv), 0, 1)));
+    // para trás: braços à frente, pernas encolhidas (desliza de costas)
+    const bk = sb * flat * (1 - 0.6 * dv);
+    nudge(out, 'LA', 0, -0.25 * bk, 0.75 * bk); nudge(out, 'RA', 0, -0.25 * bk, 0.75 * bk);
+    nudge(out, 'LF', 0, -0.2 * bk, 0.7 * bk); nudge(out, 'RF', 0, -0.2 * bk, 0.7 * bk);
+    nudge(out, 'LU', 0, 0.2 * bk, 0.45 * bk); nudge(out, 'RU', 0, 0.2 * bk, 0.45 * bk);
+    // para o lado: o braço daquele lado baixa, o outro sobe, a cabeça olha para lá, as pernas abrem para fora
+    const sd = sx * flat;
+    nudge(out, 'RA', 0, -0.4 * sd, 0); nudge(out, 'RF', 0, -0.35 * sd, 0); nudge(out, 'LA', 0, 0.4 * sd, 0); nudge(out, 'LF', 0, 0.35 * sd, 0);
+    nudge(out, 'HD', -0.3 * sd, 0, 0);
+    for (const key of ['LU', 'LL', 'RU', 'RL']) nudge(out, key, 0.12 * sd, 0, 0);
+    // perto do chão (em pé) o corpo só se inclina para onde vai
+    const pr = (1 - flat) * this.steerY * 0.22;
+    const boxProne = lerp(0.04, 0.85, f) + 0.16 * (sf - sb) * f + pr;
+    const diveProne = 1.48 + 0.12 * clamp(-s.vy / 110, 0, 1) + 0.06 * this.steerY;
+    this.fallProne = lerp(boxProne, diveProne, ease(dv));
+    this.fallRoll = (Math.sin(t * 1.3) * 0.07 + Math.sin(t * 0.7 + 2) * 0.04) * (0.4 + 0.6 * f) * (1 - 0.5 * dv) + 0.34 * sd;
+    this.fallLean = -0.2 * sx * (1 - flat);
     return out;
   }
   // Nado. Andando: crawl — braço entra estendido à frente, o antebraço desce (cotovelo alto) e puxa por baixo do peito
