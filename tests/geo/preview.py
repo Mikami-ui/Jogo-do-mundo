@@ -18,6 +18,8 @@ def serve(route):
         path=url.path.removeprefix('/Jogo-do-mundo/teste-relevo/') or 'index.html'
         assert '..' not in path and (root/path).is_file(),path
         return route.fulfill(path=root/path)
+    if url.hostname=='en.wikipedia.org' and url.path.startswith('/api/'):
+        return route.fulfill(headers=cors,json={'type':'disambiguation'})
     if url.hostname=='en.wikipedia.org':
         titles=parse_qs(url.query)['titles'][0].split('|')
         photos.extend(titles)

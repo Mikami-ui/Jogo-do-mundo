@@ -1,5 +1,5 @@
 // Artigos de referência por destino. A ordem do catálogo pode mudar.
-const articles = {
+export const articles = {
   "Chamonix-Mont-Blanc": "Mont Blanc",
   "Rio de Janeiro": "Sugarloaf Mountain",
   "Grand Canyon": "Grand Canyon",
@@ -203,14 +203,17 @@ const viewpoints = {
   'Iguazu Falls': 'Iguazu Falls panorama'
 };
 
-export function scenicScore(photo, title = "") {
+export function scenicScore(photo, title = "", flexible = false) {
   const name = photo?.pageimage?.replaceAll('_',' ') || '';
   const {source,width,height} = photo?.thumbnail || {};
   if (!/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//.test(source) ||
       !/\.(jpe?g|webp)$/i.test(name) ||
       /locator|flag of|\b(map|montage|collage|diagram|logo|stamp|portrait|detail|closeup|plaque|trailhead|parking|selfie|soil|pavement|ground texture|flower|insect|graffiti|statue detail|road sign|fossil|coin|painting|illustration|rendering|facade detail|museum interior|floor|paving|gravel|cross section|rock sample)\b|satellite|landsat|sentinel[- ]?2|orthophoto|vertical aerial|top down|close[ -]up/i.test(name)) return -1;
   const ratio = width / height;
-  if (!(ratio >= 1.12 && ratio <= 3.6)) return -1;
+  if (!(ratio >= 1.12 && ratio <= 3.6)) {
+    if (!flexible || !(ratio >= .4 && ratio <= 8)) return -1;
+    return 0; // só se não houver uma paisagem em formato horizontal
+  }
   const scene = /panoram|skyline|sunset|sunrise|view|overlook|point|vista|paisagem|landscape|dawn|dusk|golden hour/i.test(name);
   const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const subject = title && normalize(name).includes(normalize(title));
@@ -259,9 +262,66 @@ async function thumbnails(group) {
         if (alias.from === title) title = alias.to;
       }
       const page = q.pages.find(p => p.title === title);
-      if (scenicScore(page)>=0) item.photo = page;
+      if (scenicScore(page,title,true)>=0) item.photo = page;
     }
   } finally { clearTimeout(timer); }
+}
+
+// A API REST de resumos pode continuar disponível quando uma consulta
+// em lote falha ou atinge o limite da API de pesquisa.
+async function summaryPhoto(title) {
+  const article = encodeURIComponent(title.replaceAll(' ','_'));
+  const response = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+article,
+    {signal:AbortSignal.timeout(5000)});
+  if (!response.ok) return null;
+  const {thumbnail,originalimage,type} = await response.json();
+  if (type==='disambiguation' || !originalimage?.source) return null;
+  const pageimage = decodeURIComponent(originalimage.source.split('/').pop());
+  const photo = {pageimage,thumbnail};
+  return scenicScore(photo,title,true)>=0 ? photo : null;
+}
+
+// A imagem de capa da Wikipédia pode ser um mapa, montagem ou brasão.
+// A galeria do mesmo artigo oferece outras vistas sem trocar o destino.
+async function gallery(title) {
+  const params = new URLSearchParams({
+    action:'query',format:'json',formatversion:'2',origin:'*',redirects:'1',
+    titles:title,generator:'images',gimlimit:'40',prop:'imageinfo',iiprop:'size|url',iiurlwidth:'500'
+  });
+  const response = await fetch('https://en.wikipedia.org/w/api.php?' + params,
+    {signal:AbortSignal.timeout(6000)});
+  if (!response.ok) return [];
+  const pages = (await response.json()).query?.pages || [];
+  return pages.map(p => {
+    const info = p.imageinfo?.[0];
+    const photo = {pageimage:p.title.replace(/^File:/,''), thumbnail:{
+      source:info?.thumburl, width:info?.width, height:info?.height
+    }};
+    return {photo, score:scenicScore(photo,title,true)};
+  }).filter(p=>p.score>=0).sort((a,b)=>b.score-a.score).map(p=>p.photo);
+}
+
+// Cache separado por instalação, inclusive para a prévia. Cada entrada inclui
+// o nome do arquivo original, para preservar o crédito mesmo sem consultar a API.
+const cacheKey = title => new URL('./place-covers/'+encodeURIComponent(title),document.baseURI).href;
+async function savedPhoto(title) {
+  try {
+    const response = await caches.match(cacheKey(title),{cacheName:'atlas-places-v1'});
+    if (!response) return null;
+    const pageimage = decodeURIComponent(response.headers.get('X-Photo'));
+    return {pageimage, thumbnail:{source:URL.createObjectURL(await response.blob())}};
+  } catch { return null; }
+}
+async function remember(title,photo) {
+  if (!('caches' in window)) return;
+  try {
+    const response = await fetch(photo.thumbnail.source,{cache:'force-cache'});
+    if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) return;
+    const data = await response.blob();
+    if (data.size>512000) return;
+    const cache = await caches.open('atlas-places-v1');
+    await cache.put(cacheKey(title),new Response(data,{headers:{'X-Photo':encodeURIComponent(photo.pageimage)}}));
+  } catch { /* O navegador pode limitar a persistência. A foto já está visível. */ }
 }
 
 export function placePhotos(places) {
@@ -269,6 +329,17 @@ export function placePhotos(places) {
   const credits = document.getElementById('credits');
   const pending = new Map();
   const rows = new Map();
+  const failed = new Map();
+  function retry() {
+    if (!navigator.onLine) return;
+    for (const [button,item] of failed) {
+      rows.set(button,item);
+      observer.observe(button);
+    }
+    failed.clear();
+  }
+  window.addEventListener('online',retry);
+  document.querySelector('[data-tab="lugares"]')?.addEventListener('click',retry);
   let busy = false;
   const queue = [];
   let active = 0;
@@ -302,33 +373,39 @@ export function placePhotos(places) {
         link.rel = 'noopener noreferrer';
         credits.append(link);
         img.classList.add('ready');
+        img.classList.toggle('portrait-photo',img.naturalHeight>img.naturalWidth);
+        if (!photo.thumbnail.source.startsWith('blob:')) remember(item.title,photo);
         finish(true);
       };
       img.src = photo.thumbnail.source;
     });
   }
   async function show(item) {
-    const cover = preferred(item.title);
-    if (cover) {
-      if (await display(item, cover)) return;
-      try { await thumbnails([item]); } catch { /* tentar a busca por paisagem */ }
-    }
-    const {title,photo} = item;
-    const scenic = !photo || Object.hasOwn(viewpoints,title) || scenicScore(photo,title)<5;
-    if (!scenic && await display(item,photo)) return;
-    const alternatives = await scenicAlternatives(title).catch(() => []);
-    if (scenic && photo) alternatives.push(photo);
-    const tried = new Set([cover?.thumbnail.source]);
-    for (const candidate of alternatives) {
-      const url = candidate.thumbnail.source;
-      if (tried.has(url)) continue;
+    const {title} = item;
+    const tried = new Set();
+    async function attempt(candidate) {
+      const url = candidate?.thumbnail?.source;
+      if (!url || tried.has(url)) return false;
       tried.add(url);
-      if (await display(item,candidate)) return;
+      return display(item,candidate);
     }
-    // Uma falha temporária não deve deixar a linha sem foto para sempre.
+    const cover = preferred(title);
+    if (cover) {
+      if (await attempt(cover)) return;
+      try { await thumbnails([item]); } catch { /* tentar as outras fontes */ }
+    }
+    const {photo} = item;
+    if (photo && !Object.hasOwn(viewpoints,title) && scenicScore(photo,title)>0 && await attempt(photo)) return;
+    if (!photo && await attempt(await summaryPhoto(title).catch(()=>null))) return;
+    const alternatives = await scenicAlternatives(title).catch(() => []);
+    for (const candidate of alternatives.slice(0,3)) if (await attempt(candidate)) return;
+    if (await attempt(photo)) return;
+    const images = await gallery(title).catch(() => []);
+    for (const candidate of images.slice(0,4)) if (await attempt(candidate)) return;
+    failed.set(item.button,item);
     if (!item.retried) {
-      rows.set(item.button,{...item, retried:true});
-      setTimeout(() => observer.observe(item.button), 15000);
+      item.retried=true;
+      setTimeout(retry,15000);
     }
   }
   async function flush() {
@@ -340,8 +417,18 @@ export function placePhotos(places) {
       observer.unobserve(item.button);
       rows.delete(item.button);
     }
-    const lookup = group.filter(item => !Object.hasOwn(covers,item.title));
-    group.filter(item => Object.hasOwn(covers,item.title)).forEach(enqueue);
+    const missing = [];
+    await Promise.all(group.map(async item => {
+      const cached = await savedPhoto(item.title);
+      if (cached) {
+        const ok = await display(item,cached);
+        URL.revokeObjectURL(cached.thumbnail.source);
+        if (ok) return;
+      }
+      missing.push(item);
+    }));
+    const lookup = missing.filter(item => !Object.hasOwn(covers,item.title));
+    missing.filter(item => Object.hasOwn(covers,item.title)).forEach(enqueue);
     try { if (lookup.length) await thumbnails(lookup); } catch { /* consulta direta ao Commons */ }
     lookup.forEach(enqueue);
     busy = false;

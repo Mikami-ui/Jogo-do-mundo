@@ -110,3 +110,32 @@ test('A armadura feminina preserva a profundidade do torso e dos braços',()=>{
   for(let i=0;i<3;i++) assert.ok(Math.abs(part.geometry.attributes.position.getY(i))>9);
   assert.equal(g.attributes.position.getY(0),-10);
 });
+
+import { articles } from '../../src/placePhotos.js';
+test('Todos os 150 lugares têm referência fotográfica própria',()=>{
+  const source = readFileSync(new URL('../../src/app.js',import.meta.url),'utf8');
+  const places = source.split('const PLACES = [')[1].split('];')[0];
+  const names = [...places.matchAll(/(?:\{ n: |V\(|M\('[^']+', )'([^']+)'/g)].map(m=>m[1]);
+  assert.equal(names.length,150);
+  assert.deepEqual(names.sort(),Object.keys(articles).sort());
+  assert.equal(new Set(Object.values(articles)).size,150);
+});
+test('Foto vertical só como reserva, mapas continuam excluídos',()=>{
+  const rank = (pageimage, flexible)=>scenicScore({pageimage,thumbnail:{
+    source:'https://upload.wikimedia.org/wikipedia/commons/teste.jpg',width:320,height:480
+  }},'Big Ben',flexible);
+  assert.equal(rank('Big Ben.jpg',false),-1);
+  assert.equal(rank('Big Ben.jpg',true),0);
+  assert.equal(rank('Big Ben map.jpg',true),-1);
+});
+test('Ajuste de silhueta afina a cintura e curva a placa sem alterar a altura',()=>{
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute([16,0,115, 8,14,137, -8,14,137],3));
+  const part={geometry:g,isSkinnedMesh:true};
+  shapeArmor({traverse:fn=>fn(part)},'f');
+  const p=part.geometry.attributes.position;
+  assert.ok(p.getX(0)<11.5);
+  assert.ok(p.getY(1)>18 && p.getY(1)<21);
+  assert.equal(p.getY(1),p.getY(2));
+  assert.equal(p.getZ(1),137);
+});

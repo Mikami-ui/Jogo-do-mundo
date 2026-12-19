@@ -10,15 +10,19 @@ export function shapeArmor(model, kind) {
     for (let i=0;i<p.count;i++) {
       const x=p.getX(i), y=p.getY(i), z=p.getZ(i), a=Math.abs(x);
       if (female) {
-        const waist=bell((z-119)/17), shoulder=bell((z-146)/18);
+        const waist=bell((z-115)/15), shoulder=bell((z-148)/18);
         const arm=T.MathUtils.smoothstep(a,20,34);
-        const slim=1-.19*waist-.14*shoulder-.045*bell((z-64)/31);
-        const shift = T.MathUtils.lerp(x*(slim-1),0,arm);
+        const slim=1-.32*waist-.23*shoulder-.13*bell((z-64)/30);
+        // Aproximar os braços do tronco sem alongar a junta do ombro.
+        const shift = T.MathUtils.lerp(x*(slim-1),-x*.085,arm);
         // Preservar o volume do tórax, sem comprimir também os braços
         // na faixa de altura em que eles passam junto aos ombros.
-        const depth = T.MathUtils.lerp(1-.065*waist-.035*shoulder,.94,arm);
-        const plate = 2.6*bell((z-136)/11)*bell((a-6)/10)*T.MathUtils.smoothstep(y,2,14);
-        p.setXYZ(i,x+shift,y*depth+plate,z+(148-z)*arm*.065);
+        const depth = T.MathUtils.lerp(1-.09*waist-.045*shoulder-.055*bell((z-68)/30),.92,arm);
+        // Duas curvaturas suaves na placa frontal, com transição contínua no centro.
+        const curve = bell((x-7.6)/6.8) + bell((x+7.6)/6.8);
+        const front = T.MathUtils.smoothstep(y,4,12)*(1-T.MathUtils.smoothstep(a,12,18));
+        const plate = front * bell((z-137)/10) * (6.2*curve + .62*(14-y));
+        p.setXYZ(i,x+shift,y*depth+plate,z+(148-z)*arm*.14);
       } else {
         // Liberar espaço para o conjunto de sensores e destacar as juntas.
         const joint=Math.max(bell((z-57)/6),bell((a-44)/8)*bell((z-148)/14));
