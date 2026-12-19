@@ -135,7 +135,7 @@ test('Ajuste de silhueta afina a cintura e curva a placa sem alterar a altura',(
   shapeArmor({traverse:fn=>fn(part)},'f');
   const p=part.geometry.attributes.position;
   assert.ok(p.getX(0)<11.5);
-  assert.ok(p.getY(1)>18 && p.getY(1)<21);
+  assert.ok(p.getY(1)>22 && p.getY(1)<24);
   assert.equal(p.getY(1),p.getY(2));
   assert.equal(p.getZ(1),137);
 });

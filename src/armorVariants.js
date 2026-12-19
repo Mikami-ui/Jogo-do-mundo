@@ -19,9 +19,10 @@ export function shapeArmor(model, kind) {
         // na faixa de altura em que eles passam junto aos ombros.
         const depth = T.MathUtils.lerp(1-.09*waist-.045*shoulder-.055*bell((z-68)/30),.92,arm);
         // Duas curvaturas suaves na placa frontal, com transição contínua no centro.
-        const curve = bell((x-7.6)/6.8) + bell((x+7.6)/6.8);
+        const curve = bell((x-7.6)/7.5) + bell((x+7.6)/7.5);
         const front = T.MathUtils.smoothstep(y,4,12)*(1-T.MathUtils.smoothstep(a,12,18));
-        const plate = front * bell((z-137)/10) * (6.2*curve + .62*(14-y));
+        const t = (z-137)/11;
+        const plate = front * Math.exp(-.55*t*t - .45*t**4) * (9.6*curve + .72*(14-y));
         p.setXYZ(i,x+shift,y*depth+plate,z+(148-z)*arm*.14);
       } else {
         // Liberar espaço para o conjunto de sensores e destacar as juntas.
