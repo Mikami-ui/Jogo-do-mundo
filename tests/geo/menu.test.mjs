@@ -151,6 +151,15 @@ test('Todos os 150 lugares têm referência fotográfica própria',()=>{
   assert.deepEqual(names.sort(),Object.keys(articles).sort());
   assert.equal(new Set(Object.values(articles)).size,150);
 });
+test('Cada lugar tem uma foto real escolhida à mão (sem mapa, bandeira, logo ou montagem)',()=>{
+  const titles = new Set(Object.values(articles));
+  for(const title of titles) {
+    assert.ok(Object.hasOwn(covers,title),'sem foto: '+title);
+    assert.match(covers[title],/^[0-9a-f]{2}\/[^/]+\.(jpe?g|png)$/i,title);
+    assert.doesNotMatch(covers[title],/map|flag|logo|locator|marker|montaje|montage|collage|thickness|\.svg|\.gif/i,title);
+  }
+  for(const title of Object.keys(covers)) assert.ok(titles.has(title),'foto sem lugar: '+title);
+});
 test('Foto vertical só como reserva, mapas continuam excluídos',()=>{
   const rank = (pageimage, flexible)=>scenicScore({pageimage,thumbnail:{
     source:'https://upload.wikimedia.org/wikipedia/commons/teste.jpg',width:320,height:480

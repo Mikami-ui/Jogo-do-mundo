@@ -5,14 +5,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hero, damp, blend, POSES, arcAim, flailPose, FIDGETS, headLook, wobble } from '../../src/hero.js';
 import * as THREE from 'three';
-import { Player, DRIFT, DIVE_TRACK } from '../../src/player.js';
+import { Player, DRIFT, DIVE_TRACK, spring } from '../../src/player.js';
 
 // estado mínimo que as poses usam (sem carregar o modelo)
 const rig = () => Object.assign(Object.create(Hero.prototype), {
   t: 0, phase: 0, halfK: 0, strokeN: 0, strokeSide: 1, breath: 0, breathSide: 1,
   swimMix: 0, swimRoll: 0, swimSink: 0, swimProne: 1, floatT: 0, floatMix: 0, fallMix: 0, fallProne: 0, fallRoll: 0,
   diveMix: 0, steerX: 0, steerY: 0, fallLean: 0, hoverT: 0, cross: 0, leanF: 0, leanR: 0, rise: 0, bob: 0, hoverProne: 0, hoverLean: 0,
-  brakeMix: 0, bank: 0, flightProne: 1, burstT: 0,
+  brakeMix: 0, bank: 0, flightProne: 1, burstT: 0, twoUp: false, oneUp: false, twoMix: 0, twoV: 0, oneMix: 0, oneV: 0,
 });
 const unit = (v) => { const l = Math.hypot(...v); return v.map((c) => c / l); };
 const finite = (pose) => { for (const v of Object.values(pose)) if (Array.isArray(v)) for (const c of v) assert.ok(Number.isFinite(c)); };
@@ -247,4 +247,45 @@ test('voo: subindo forte o punho vai à frente, mergulhando no turbo vão os doi
   const dive = run(rig(), Hero.prototype.flightPose, { speed: 300, turbo: 1, pitch: -1 }, 2);
   assert.ok(d(dive, POSES.turbo) < d(hero, POSES.turbo) * 0.5, 'mergulhando no turbo, os dois punhos à frente');
   finite(up); finite(dive);
+});
+
+test('voo: um punho ou os dois, sem ficar trocando perto do limite (folga) e só uma troca por vez', () => {
+  const h = rig(), st = (speed, pitch = 0) => ({ speed, turbo: 1, pitch });
+  run(h, Hero.prototype.flightPose, st(300), 1);
+  assert.ok(!h.twoUp && h.oneMix > 0.95, 'turbo: um punho à frente');
+  run(h, Hero.prototype.flightPose, st(620), 1.5);
+  assert.ok(h.twoUp && h.twoMix > 0.95, 'muito rápido: os dois punhos');
+  // velocidade oscilando em volta de 600 não troca de novo
+  let flips = 0, prev = h.twoUp;
+  for (let i = 0; i < 600; i++) { h.t += 1 / 60; Hero.prototype.flightPose.call(h, 1 / 60, st(600 + 70 * Math.sin(i * 0.08))); if (h.twoUp !== prev) flips++; prev = h.twoUp; }
+  assert.equal(flips, 0, 'perto do limite fica como está');
+  run(h, Hero.prototype.flightPose, st(300), 1.5);
+  assert.ok(!h.twoUp && h.twoMix < 0.05, 'desacelerou bem: volta a um punho');
+  // os braços da pose final ficam esticados (antebraço na mesma linha do braço)
+  const p = run(h, Hero.prototype.flightPose, st(700), 2);
+  for (const [a, f] of [['LA', 'LF'], ['RA', 'RF']]) { const u = unit(p[a]), v = unit(p[f]); assert.ok(u[0] * v[0] + u[1] * v[1] + u[2] * v[2] > 0.99, a + ' reto'); }
+});
+
+test('voo: a curva começa e termina macia, sem parada seca, e o corpo inclina para dentro', () => {
+  const p = new Player(); Object.assign(p, { y: 2000, mode: 'fly', landing: false, hover: false, speed: 300 }); p.dir.set(0, 0, -1); p.vz = -300;
+  const cam = { yaw: 0, pitch: 0 }, inp = pad({ turbo: true, my: 1 });
+  for (let i = 0; i < 120; i++) p.update(1 / 60, inp, flat, dry, cam);
+  cam.yaw = 1.2;
+  let prev = p.yaw, prevW = 0, maxJump = 0, peak = 0, minRoll = 0;
+  for (let i = 0; i < 240; i++) {
+    p.update(1 / 60, inp, flat, dry, cam);
+    const w = (p.yaw - prev) * 60; maxJump = Math.max(maxJump, Math.abs(w - prevW)); peak = Math.max(peak, w); minRoll = Math.min(minRoll, p.roll);
+    if (i === 0) assert.ok(w < 0.3, 'não sai girando de uma vez: ' + w);
+    prev = p.yaw; prevW = w;
+  }
+  assert.ok(maxJump < 0.25, 'velocidade de giro sem saltos: ' + maxJump);
+  assert.ok(peak > 1.5, 'gira de verdade: ' + peak);
+  assert.ok(Math.abs(p.yaw - 1.2) < 0.01, 'chega na direção da câmera sem passar');
+  assert.ok(minRoll < -0.5 && Math.abs(p.roll) < 0.05, 'inclina na curva e volta a nivelar');
+});
+
+test('mola do voo e da câmera: sem passar do ponto', () => {
+  let x = 0, v = 0, peak = 0;
+  for (let i = 0; i < 200; i++) { [x, v] = spring(x, v, 1, 7, 1 / 60); peak = Math.max(peak, x); }
+  assert.ok(peak <= 1 + 1e-9 && x > 0.999);
 });

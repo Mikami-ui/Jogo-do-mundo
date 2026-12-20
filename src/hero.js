@@ -90,6 +90,7 @@ export const arcAim = (c, t, out) => {
   if (out.lengthSq() < 1e-4) out.set(c.z, 0, -c.x).lengthSq() > 1e-4 || out.set(0, c.z, -c.y); // oposto exato: por um lado
   return out.normalize();
 };
+export const PACK = 1.3; // tamanho da mochila-jato em relação ao modelo original
 const TAKE = 0.8, BURST = 0.7, HIT = 0.55; // duração (s): decolagem, arrancada do turbo, trombada
 // punho fechado: quanto cada falange dobra (rad); o polegar dobra menos e por cima dos dedos
 const CURL = { 1: 1.15, 2: 1.4, 3: 0.95 }, THUMB = { 1: 0.25, 2: 0.55, 3: 0.5 };
@@ -209,7 +210,7 @@ export class Hero {
     this.flipT = 0; this.flipDur = 0.62; this.roll = 0; this.sink = 0; this.swimMix = 0; this.swimRoll = 0; this.swimSink = 0; this.swimProne = 1; this.breath = 0; this.breathSide = 1; this.strokeN = 0; this.strokeSide = 1; this.halfK = 0; this.superT = 0; this.dashT = 0; this.rollT = 0; this.popT = 1; this.lean = 0; this.crouch = 0; this.spin = 0; this.floatT = 0; this.floatMix = 0; this.fallMix = 0; this.fallProne = 0; this.fallRoll = 0;
     this.diveMix = 0; this.steerX = 0; this.steerY = 0; this.fallLean = 0; // queda: mergulho e corpo guiado pelo analógico
     this.hoverT = 0; this.cross = 0; this.leanF = 0; this.leanR = 0; this.rise = 0; this.bobY = 0; this.bob = 0; this.hoverProne = 0; this.hoverLean = 0; // pairando
-    this.brakeMix = 0; this.bank = 0; this.flightProne = 1; this.burstT = 0; this.boostPrev = 0; this.takeT = 0; this.hitT = 0; this.fist = 0; this.thrust = 0;
+    this.brakeMix = 0; this.bank = 0; this.flightProne = 1; this.twoUp = false; this.oneUp = false; this.twoMix = 0; this.twoV = 0; this.oneMix = 0; this.oneV = 0; this.burstT = 0; this.boostPrev = 0; this.takeT = 0; this.hitT = 0; this.fist = 0; this.thrust = 0;
     this.crouchV = 0; this.footRef = -1; this.gc = 0; this.lastPartial = false; this.airT = 0; this.rollLandT = 0; this.skidT = 0; this.skidN = 0; this.spPrev = 0; this.accLean = 0; this.alive = 0; // pouso, queda, derrapagem
     this.idleT = 0; this.fidN = 0; this.fidKind = null; this.fidT = 0; this.fidNext = 6; this.live = {}; // trejeitos
     this.headYaw = 0; this.headYawV = 0; this.headPitch = 0; this.headPitchV = 0; this.headRoll = 0; this.headRollV = 0; // cabeça
@@ -339,7 +340,7 @@ export class Hero {
     }
     // tronco e ombros na pose de descanso (retos): nas poses procedurais eles saem da animação de parado, que é torta
     // (peso numa perna, um ombro mais baixo) — os braços saíam de ombros desnivelados e a mochila ficava de lado
-    const neutral = ['Hips', 'Spine', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder'].filter((n) => bones[n]).map((n) => ({ bone: bones[n], q: bones[n].quaternion.clone() }));
+    const neutral = ['Hips', 'Spine', 'Spine2', 'Neck', 'LeftShoulder', 'RightShoulder', 'LeftHand', 'RightHand'].filter((n) => bones[n]).map((n) => ({ bone: bones[n], q: bones[n].quaternion.clone() }));
     const mixer = new THREE.AnimationMixer(model);
     const act = {};
     for (const n of ['idle', 'walk', 'run']) {
@@ -350,7 +351,9 @@ export class Hero {
     const accMat = new THREE.MeshStandardMaterial({ color: this.colors.acc, emissive: this.colors.acc, emissiveIntensity: 0.9 });
     const pack = createJetpack(accMat);
     body.updateMatrixWorld(true);
-    const sp = bones.Spine2, at = new THREE.Matrix4().compose(wp(sp).add(new THREE.Vector3(0, 0.06, -def.pack)), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+    // (30% maior que o modelo original; a frente da mochila continua encostada nas costas, ela cresce para trás,
+    // para cima e para baixo)
+    const sp = bones.Spine2, at = new THREE.Matrix4().compose(wp(sp).add(new THREE.Vector3(0, 0.06, -def.pack - 0.06 * (PACK - 1))), new THREE.Quaternion(), new THREE.Vector3(PACK, PACK, PACK));
     sp.matrixWorld.clone().invert().multiply(at).decompose(pack.position, pack.quaternion, pack.scale);
     sp.add(pack);
     const flames = [];
@@ -545,6 +548,8 @@ export class Hero {
       this.inr.set(-Math.tanh(this.accB.x / 25) * io, -Math.tanh(this.accB.y / 25) * io, -Math.tanh(this.accB.z / 25) * io);
       if ((pose && !pose.partial) || (!pose && this.w > 0.003)) for (const N of C.neutral) N.bone.quaternion.slerp(N.q, this.w);
       const om = pose?.om ?? (pose && pose.fast ? 26 : 13);
+      // voando para a frente os braços ficam retos e parados (sem oscilar, tremer nem balançar nas curvas)
+      const armsStill = s.mode === 'fly' && !s.hover && !s.descend;
       for (const key of ORDER) {
         let target = pose && pose[key], wt = this.w;
         if (waving && (key === 'RA' || key === 'RF')) { target = key === 'RA' ? POSES.wave.RA : [-0.3 + Math.sin(this.t * 9) * 0.38, 0.9, 0.12]; wt = Math.max(wt, Math.min(1, this.waveT * 3, (2.4 - this.waveT) * 4)); }
@@ -561,8 +566,9 @@ export class Hero {
           // quase sem pose por cima: a mola parte de onde o membro está de verdade (na animação de chão)
           if (wt < 0.05) { c.copy(R.dir).applyQuaternion(this.q2.copy(R.q).invert().premultiply(R.bone.quaternion)).applyQuaternion(this.q1).applyQuaternion(this.q3.copy(this.mq).invert()).normalize(); vel.set(0, 0, 0); }
           this.v1.set(target[0], target[1], target[2]).normalize();
-          if (alive > 0) { const sd = SEED[key]; this.v1.x += wobble(t, sd) * alive + Math.sin(t * 29 + sd * 2) * trem; this.v1.z += wobble(t * 1.13, sd + 3) * alive + Math.sin(t * 31 + sd) * trem; }
-          if (io) this.v1.addScaledVector(this.inr, INR[key]);
+          const still = armsStill && (key[1] === 'A' || key[1] === 'F' || key === 'SP'); // (o tronco também: os ombros vão junto)
+          if (alive > 0 && !still) { const sd = SEED[key]; this.v1.x += wobble(t, sd) * alive + Math.sin(t * 29 + sd * 2) * trem; this.v1.z += wobble(t * 1.13, sd + 3) * alive + Math.sin(t * 31 + sd) * trem; }
+          if (io && !still) this.v1.addScaledVector(this.inr, INR[key]);
           dampV(c, vel, arcAim(c, this.v1.normalize(), this.v3), om, dt); c.normalize();
         }
         this.q1.invert();
@@ -676,11 +682,15 @@ export class Hero {
   // arrancada do turbo as pernas dão um coice (dobram e esticam de uma vez).
   flightPose(dt, s) {
     const K = (r) => 1 - Math.exp(-dt * r);
-    let base = s.turbo > 0.5 ? (s.speed > 600 ? POSES.turbo : POSES.hero) : POSES.cruise;
-    // subindo forte, o punho vai à frente; mergulhando no turbo, os dois punhos
-    const pc = s.pitch || 0, climb = clamp((pc - 0.35) / 0.5, 0, 1), plunge = clamp((-pc - 0.5) / 0.5, 0, 1);
-    if (base === POSES.cruise && climb > 0) base = blend(base, POSES.hero, 0.85 * climb);
-    else if (base === POSES.hero && plunge > 0) base = blend(base, POSES.turbo, plunge);
+    // braços como os heróis de Invencível: um punho à frente no turbo (ou subindo forte), os dois muito rápido ou
+    // mergulhando. Cada troca é uma decisão com folga (não fica indo e voltando perto do limite) e acontece uma vez,
+    // devagar; entre uma troca e outra os braços ficam retos e parados à frente
+    const pc = s.pitch || 0, tb = s.turbo > 0.5;
+    this.twoUp = tb && (this.twoUp ? s.speed > 480 || pc < -0.35 : s.speed > 600 || pc < -0.75);
+    this.oneUp = tb || (this.oneUp ? pc > 0.4 : pc > 0.6);
+    [this.twoMix, this.twoV] = damp(this.twoMix, this.twoV, this.twoUp ? 1 : 0, 7, dt);
+    [this.oneMix, this.oneV] = damp(this.oneMix, this.oneV, this.oneUp ? 1 : 0, 7, dt);
+    let base = blend(POSES.cruise, blend(POSES.hero, POSES.turbo, clamp(this.twoMix, 0, 1)), clamp(this.oneMix, 0, 1));
     this.brakeMix = lerp(this.brakeMix, clamp(s.brake || 0, 0, 1) * clamp((s.speed - 10) / 25, 0, 1), K(5));
     this.bank = lerp(this.bank, clamp((s.turn || 0) * 0.7, -1, 1), K(4));
     const out = blend(base, POSES.flare, ease(this.brakeMix)), b = this.bank * (1 - this.brakeMix);

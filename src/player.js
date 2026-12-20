@@ -134,6 +134,11 @@ export const BOOSTS = [
   { name: 'Orbital', cruise: 160, top: 7800, run: 24 },
   { name: 'Máximo', cruise: 200, top: Infinity, run: 28 },
 ];
+// mola criticamente amortecida (começa e termina sem tranco, não passa do ponto); devolve [valor, velocidade]
+export const spring = (x, v, target, om, dt) => {
+  const e = om * dt, ex = 1 / (1 + e + 0.48 * e * e + 0.235 * e * e * e), ch = x - target, tp = (v + om * ch) * dt;
+  return [target + (ch + tp) * ex, (v - om * tp) * ex];
+};
 const angDiff = (a, b) => { let d = (a - b) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 const MAX_WALK_SLOPE = 1.4; // desnível por metro horizontal, como no limite de paredão das árvores
@@ -154,6 +159,7 @@ export class Player {
     this.jumps = 0; this.coyote = 0; this.jumpBuf = 0; this.dashT = 0; this.dashT0 = -9; this.fallMax = 0;
     this.phys = null; this.pfloor = -Infinity;
     this.dir = new THREE.Vector3(0, 0, -1); this.L = new THREE.Vector3(); this.tmp = new THREE.Vector3();
+    this.stickX = 0; this.stickXV = 0; this.turnRate = 0; this.turnRateV = 0; // voo: analógico e curva com inércia
   }
   forward(out) {
     if (this.speed > 2) return out.set(this.vx, this.vy, this.vz).multiplyScalar(1 / this.speed);
@@ -368,13 +374,22 @@ export class Player {
         this.dashT0 = this.t; this.events.push('dashFly');
       }
       if (flight || dashReq) {
-        // voo rápido: voa para onde a câmera aponta; o analógico vira (X) e acelera/freia (Y)
-        cam.yaw += inp.mx * lerp(1.5, 0.55, clamp(s / 1500, 0, 1)) * dt;
+        // voo rápido: voa para onde a câmera aponta; o analógico vira (X) e acelera/freia (Y). O analógico entra com
+        // mola (a curva começa e termina macia, como num avião, mesmo com o dedo pulando no celular)
+        [this.stickX, this.stickXV] = spring(this.stickX, this.stickXV, inp.mx, 7, dt);
+        cam.yaw += this.stickX * lerp(1.5, 0.55, clamp(s / 1500, 0, 1)) * dt;
         if (s < 1.5) d.copy(L);
-        // só muda de rumo quando o jogador pilota (analógico ou turbo); sem comando, segue reto e a visão fica livre
+        // só muda de rumo quando o jogador pilota (analógico ou turbo); sem comando, segue reto e a visão fica livre.
+        // O corpo tem inércia de giro: acelera a curva aos poucos, gira até ~3 rad/s devagar e vai suavizando ao chegar
+        // na direção da câmera (sem parar seco nem sacudir)
         const steer = fwd > 0.05 || turbo || Math.abs(inp.mx) > 0.05;
-        const ang = d.angleTo(L), w = lerp(3.2, 1.3, clamp(s / 1200, 0, 1)) * dt;
-        if (steer && ang > 1e-4) { this.tmp.copy(L).sub(d).multiplyScalar(Math.min(1, w / ang)); d.add(this.tmp).normalize(); }
+        const ang = d.angleTo(L), wMax = lerp(3.2, 1.3, clamp(s / 1200, 0, 1));
+        // (giro com aceleração limitada: ganha velocidade aos poucos e freia na medida certa para parar exatamente
+        // na direção da câmera, sem parada seca)
+        const aMax = 6, rT = steer ? Math.min(wMax, Math.sqrt(2 * aMax * ang), ang * 5) : 0;
+        this.turnRate += clamp(rT - this.turnRate, -3 * aMax * dt, aMax * dt); // (freia mais rápido do que acelera)
+        const step = Math.min(ang, Math.max(this.turnRate, 0) * dt);
+        if (ang > 1e-4 && step > 1e-7) { this.tmp.copy(L).sub(d).multiplyScalar(step / ang); d.add(this.tmp).normalize(); }
         if (inp.brake || back > 0.15) s -= (s * 2.3 + 14) * dt * Math.max(back, inp.brake ? 1 : 0);
         else if (sT > s) s = Math.min(sT, s + (turbo ? (B.top === Infinity ? 26 + s * 0.55 : Math.max((sT - s) * 0.85, 12)) : (sT - s) * 1.3 + 5) * dt);
         else s = Math.max(sT, s - (Math.sqrt(rho) * 0.4 * (s - sT) + 2.5 * Math.sqrt(rho)) * dt);
@@ -382,10 +397,11 @@ export class Player {
         this.vx = d.x * s; this.vy = d.y * s; this.vz = d.z * s;
         const yawT = Math.atan2(d.x, -d.z);
         const dy = angDiff(yawT, this.yaw);
-        this.roll = lerp(this.roll, clamp(-dy / Math.max(dt, 1e-3) * 0.55 - inp.mx * 0.5, -1.1, 1.1) * clamp(s / 30, 0.3, 1), 1 - Math.exp(-dt * 4));
+        this.roll = lerp(this.roll, clamp(-dy / Math.max(dt, 1e-3) * 0.55 - this.stickX * 0.5, -1.1, 1.1) * clamp(s / 30, 0.3, 1), 1 - Math.exp(-dt * 4));
         this.yaw = yawT; this.pitch = Math.asin(clamp(d.y, -1, 1));
       } else {
         // pairando: move-se em qualquer direção relativa à câmera (para a frente segue o olhar)
+        this.stickX = this.stickXV = this.turnRate = this.turnRateV = 0;
         let wx = 0, wy = 0, wz = 0;
         if (this.landing) {
           // descendo para pousar, como um paraquedista: o analógico desloca o corpo (deriva para os lados, para a
@@ -468,7 +484,8 @@ export class CameraRig {
   constructor(camera) {
     this.camera = camera; this.mode = 0; // 0 normal, 1 perto, 2 primeira pessoa
     this.yaw = 0; this.pitch = -0.12; this.dist = 8; this.shake = 0; this.fov = 65;
-    this.L = new THREE.Vector3(); this.look = new THREE.Vector3();
+    this.L = new THREE.Vector3(); this.look = new THREE.Vector3(); this.tmpA = new THREE.Vector3(); this.tmpB = new THREE.Vector3();
+    this.t = 0; this.pv = null; this.acc = new THREE.Vector3(); this.off = new THREE.Vector3(); this.offV = new THREE.Vector3(); // tremor e atraso da câmera
   }
   next() { this.mode = (this.mode + 1) % 3; return ['Câmera normal', 'Câmera próxima', 'Primeira pessoa'][this.mode]; }
   turn(dx, dy) { this.yaw += dx; this.pitch = clamp(this.pitch - dy, -1.45, 1.45); }
@@ -492,6 +509,19 @@ export class CameraRig {
     this.near = !fp && dist < 1.1; // parede logo atrás: a câmera encosta na cabeça e o personagem some (senão o capacete tapa a tela)
     const up = fp ? (ground ? 0.72 : 0.2) : ground ? 0.95 : p.hover ? 1.0 : 1.25;
     const C = { x: p.x - L.x * dist + (fp ? L.x * 0.25 : 0), y: p.y + up - L.y * dist, z: p.z - L.z * dist + (fp ? L.z * 0.25 : 0) };
+    // voando, a câmera sente a aceleração: fica um pouco para trás ao acelerar, se adianta ao frear e abre por fora
+    // nas curvas, e volta com mola (sem isso ela andava colada no personagem, sem sensação de peso nem de velocidade)
+    this.t += dt;
+    const air = !ground && !fp && p.vx !== undefined;
+    if (air && this.pv && dt > 0 && dt < 0.2) {
+      const ax = (p.vx - this.pv.x) / dt, ay = (p.vy - this.pv.y) / dt, az = (p.vz - this.pv.z) / dt;
+      if (ax * ax + ay * ay + az * az < 3000 * 3000) this.acc.lerp(this.tmpA.set(ax, ay, az), 1 - Math.exp(-dt * 5)); // (teletransporte não conta)
+    } else if (!air) this.acc.set(0, 0, 0);
+    if (p.vx !== undefined) (this.pv ||= new THREE.Vector3()).set(p.vx, p.vy, p.vz);
+    const ot = this.tmpB.copy(this.acc).multiplyScalar(air ? -0.0045 : 0);
+    if (ot.length() > 1.6) ot.setLength(1.6);
+    for (const a of ['x', 'y', 'z']) [this.off[a], this.offV[a]] = spring(this.off[a], this.offV[a], ot[a], 4.5, dt);
+    C.x += this.off.x; C.y += this.off.y; C.z += this.off.z;
     // Filtrar somente a altura visual dos passos. A física continua sobre
     // o triângulo exato, e a proteção contra encostas tem a última palavra.
     if (p.mode === 'walk' && p.onGround) {
@@ -508,11 +538,16 @@ export class CameraRig {
     const trans = Math.exp(-((m - 1) ** 2) / 0.01) * 0.25;
     const sh = this.shake + (v > 200 ? Math.min((v - 200) / 3000, 0.12) : 0) * Math.exp(-p.y / 15000) + trans;
     this.shake = Math.max(0, this.shake - dt * 1.5);
-    this.camera.position.set((Math.random() - 0.5) * sh, C.y + (Math.random() - 0.5) * sh, 0);
+    // (tremor suave, de vento: soma de ondas em vez de sorteio a cada quadro, que dava um chacoalhar seco; nos impactos
+    // as ondas são mais rápidas)
+    const t = this.t, f = 1 + Math.min(this.shake, 1) * 2.5;
+    const nx = Math.sin(t * 17 * f) * 0.5 + Math.sin(t * 31 * f + 1.3) * 0.3 + Math.sin(t * 53 * f + 2.1) * 0.2;
+    const ny = Math.sin(t * 19 * f + 0.7) * 0.5 + Math.sin(t * 29 * f + 2.6) * 0.3 + Math.sin(t * 47 * f + 0.4) * 0.2;
+    this.camera.position.set(nx * sh * 0.5, C.y + ny * sh * 0.5, 0);
     this.look.set(L.x, C.y + L.y, L.z);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.look);
-    if (!ground) this.camera.rotateZ(p.roll * (fp ? 0.8 : 0.22));
+    if (!ground) this.camera.rotateZ(p.roll * (fp ? 0.8 : 0.3));
     // a lente abre com a velocidade (sensação de rapidez perto do chão); no espaço não há nada perto para dar essa
     // sensação e a lente aberta (até 96° na vertical, 136° na horizontal com o celular deitado) encolhia e
     // arredondava a Terra como num olho de peixe: lá em cima a lente volta a uma câmera normal (52°, como as fotos

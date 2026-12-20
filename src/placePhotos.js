@@ -152,33 +152,161 @@ export const articles = {
   "Linha de Kármán": "Kármán line"
 };
 
-// Miniaturas do Commons por destino. Os dois primeiros dígitos do MD5
-// do nome do arquivo determinam o diretório do CDN. Usar o tamanho padrão.
+// Foto de cada destino, escolhida e conferida uma a uma no Wikimedia Commons: vista do próprio lugar (sem mapa,
+// chão, recorte, detalhe ou bicho). Os dois primeiros dígitos do MD5 do nome do arquivo determinam o diretório do CDN.
+// Não há mais busca automática: a busca às vezes trazia foto de outra coisa. Se a foto não carregar, o quadro fica
+// com o nome da região e tenta de novo mais tarde.
 export const covers = {
-  "Sugarloaf Mountain": "fe/Enseada_de_Botafogo_e_Pao_de_Acucar.jpg",
+  "Mont Blanc": "4b/Mont_Blanc_depuis_Valmorel_2.jpg",
+  "Sugarloaf Mountain": "8d/Pão_de_Açucar_-_Sugarloaf_Mountain_-_Zuckerhut_-_2022.jpg",
+  "Grand Canyon": "af/Grand_Canyon_view_from_Pima_Point_2010.jpg",
   "Mount Everest": "e7/Everest_North_Face_toward_Base_Camp_Tibet_Luca_Galuzzi_2006.jpg",
   "Geirangerfjord": "78/Geirangerfjord_(6-2007).jpg",
-  "Grand Canyon": "af/Grand_Canyon_view_from_Pima_Point_2010.jpg",
-  "Mont Blanc": "4b/Mont_Blanc_depuis_Valmorel_2.jpg",
-  "Yosemite Valley": "33/Yosemite_Valley_from_Tunnel_View,_CA,_USA_-_May_2007.jpg",
-  "Mount Fuji": "1c/Mount_Fuji_from_Lake_Kawaguchi.jpg",
+  "Yosemite Valley": "13/Tunnel_View,_Yosemite_Valley,_Yosemite_NP_-_Diliff.jpg",
+  "Mount Fuji": "f8/View_of_Mount_Fuji_from_Ōwakudani_20211202.jpg",
+  "Torres del Paine National Park": "be/Towers_of_Paine_-_Torres_del_Paine_National_Park_13.jpg",
   "Machu Picchu": "eb/Machu_Picchu,_Peru.jpg",
+  "Tre Cime di Lavaredo": "4f/2019_Tre_Cime.jpg",
+  "Manhattan": "7a/View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_(cropped).jpg",
+  "Lençóis Maranhenses National Park": "a7/Lençóis_Maranhenses_2018.jpg",
+  "Landmannalaugar": "52/Landmannalaugar_Campsite.jpg",
+  "Burj Khalifa": "90/Burj_Khalifa_(worlds_tallest_building)_and_the_Dubai_skyline_(25781049892).jpg",
+  "Mount Kilimanjaro": "6c/Kilimanjaro_from_Amboseli.jpg",
+  "Eiffel Tower": "85/Tour_Eiffel_Wikimedia_Commons_(cropped).jpg",
+  "Big Ben": "05/Elizabeth_Tower_and_the_north_front_of_the_Palace_of_Westminster,_London.jpg",
   "Giza pyramid complex": "af/All_Gizah_Pyramids.jpg",
+  "Tokyo Skytree": "84/Tokyo_Skytree_2014_Ⅲ.jpg",
+  "North Pole": "58/Sun_glint_off_a_sea_ice_lead_in_an_otherwise_heavily_ridged_ice_pack,_Canada_Basin.jpg",
+  "South Pole": "32/Ceremonial_South_Pole.jpg",
+  "Arctic sea ice": "b1/Methane_Leaking_through_the_Cracks_-_NASA_Earth_Observatory.jpg",
   "The Blue Marble": "97/The_Earth_seen_from_Apollo_17.jpg",
+  "Earth": "2d/Meteosat-12-fci-march-equinox-2025-noon.jpg",
+  "Christ the Redeemer (statue)": "4f/Christ_the_Redeemer_-_Cristo_Redentor.jpg",
+  "Copacabana, Rio de Janeiro": "62/Praia_de_Copacabana_-_Rio_de_Janeiro,_Brasil.jpg",
+  "Maracanã Stadium": "a4/Maracana_2022.jpg",
+  "Iguazu Falls": "91/Aerial_Foz_de_Iguaçu_26_Nov_2005.jpg",
+  "Paulista Avenue": "b0/Avenida_Paulista.jpg",
+  "Ibirapuera Park": "11/Parque_do_ibirapuera_visto_do_céu.jpg",
+  "National Congress Palace": "93/National_Congress_of_Brazil.jpg",
+  "Historic Center of Salvador": "24/Centro_Histórico_Salvador_Vista_Aérea_2021-0933.jpg",
+  "Fernando de Noronha": "91/EDUARDO_MURUCI_-_BAIA_DOS_PORCOS-(recorte).jpg",
+  "Jericoacoara Beach": "5c/Anderps_067.JPG",
+  "Olinda": "1c/Convento_de_São_Francisco_-_Olinda_-_Pernambuco_-_Brasil.jpg",
+  "Chapada Diamantina": "2b/Chapada_Diamantina_Panorama.jpg",
+  "Chapada dos Veadeiros National Park": "7c/ChapadaVeadeiros,_Alto_Paraiso_GO.jpg",
+  "Meeting of Waters": "84/Encontro_das_Águas_-_Manaus.jpg",
+  "Amazon Theatre": "42/Noite_no_Teatro_Amazonas_(cropped).jpg",
+  "Amazon rainforest": "56/Amazon17_(5641020319).jpg",
+  "Mount Roraima": "35/Roraima3_(79).JPG",
+  "Pantanal": "6e/Pantanal,_south-central_South_America_5170.jpg",
+  "Bonito, Mato Grosso do Sul": "34/Abismo_Anhumas,_Bonito,_MS.JPG",
+  "Ouro Preto": "4d/Conjunto_arquitetônico_e_urbanístico_de_Ouro_Preto.JPG",
+  "Botanical Garden of Curitiba": "c7/Curitiba_Botanic_Garden.jpg",
+  "Hercílio Luz Bridge": "97/Ponte_Hercilio_Luz_-_Florianopolis_-_Santa_Catarina.jpg",
+  "Balneário Camboriú": "a4/Orla_da_Praia_Central,_Balneário_Camboriú_SC.JPG",
+  "Serra do Rio do Rastro": "aa/Serra_do_Rio_do_Rastro_(SC-390).jpg",
+  "Itaimbezinho": "43/Itaimbézinho_Canyon_2006.jpg",
+  "Gramado": "df/GRAMADO_-_RIO_GRANDE_DO_SUL_-_BRASIL_BY_AUGUSTO_JANISCKI_JUNIOR_(14281900109).jpg",
+  "Caracol Falls": "b7/Cascata_do_Caracol.jpg",
+  "Porto Alegre": "e5/IBPA_17398_-_Vista_aérea_da_Orla_Moacyr_Scliar,_na_capital._O_-_2018-10-02_-_Luciano_Lanes-PMPA_(cropped).jpg",
+  "Tramandaí": "4f/Rio_Tramandaí.jpg",
+  "Statue of Liberty": "89/Front_view_of_Statue_of_Liberty_(cropped).jpg",
+  "Empire State Building": "10/Empire_State_Building_(aerial_view).jpg",
+  "Golden Gate Bridge": "bf/Golden_Gate_Bridge_as_seen_from_Battery_East.jpg",
+  "Washington Monument": "80/Washington_Monument_2022.jpg",
+  "The Pentagon": "2a/The_Pentagon,_Headquarters_of_the_US_Department_of_Defense_(cropped2).jpg",
+  "Gateway Arch": "00/St_Louis_night_expblend_cropped.jpg",
+  "Willis Tower": "7d/Sears_Tower,_Wacker_Drive_and_Jackson_Boulevard,_Chicago,_IL_-_54189600901.jpg",
+  "Las Vegas Strip": "ee/Las_Vegas_Strip_09_2017_4897.jpg",
+  "Hollywood Sign": "2f/Hollywood_sign_(8485145044).jpg",
+  "Monument Valley": "78/Monument_Valley,_Utah,_USA_(23611451292).jpg",
+  "Grand Prismatic Spring": "89/Grand_Prismatic_Spring_2013.jpg",
+  "Miami Beach, Florida": "bf/Ocean_drive_day_2009j.JPG",
+  "Denali": "91/Wonder_Lake_and_Denali.jpg",
+  "Niagara Falls": "ab/3Falls_Niagara.jpg",
+  "CN Tower": "65/Toronto_Skyline_Summer_2020.jpg",
+  "Moraine Lake": "c5/Moraine_Lake_17092005.jpg",
+  "Zócalo": "5d/Zócalo,_Ciudad_de_México_(32846556446)_(cropped).jpg",
+  "Teotihuacan": "a7/ZA77_Teotihuacán_edo_de_mex_Herberto_de_la_rosa.jpg",
+  "Chichen Itza": "51/Chichen_Itza_3.jpg",
+  "Cancún": "d8/Cancun_Strand_Luftbild_(22143397586).jpg",
+  "Havana": "12/DJI_0197_crp_wiki.jpg",
+  "Panama Canal": "f7/Panama_Canal_Gatun_Locks.jpg",
+  "Cartagena, Colombia": "12/Cartagena_de_Indias.jpg",
+  "Angel Falls": "e9/SaltoAngel1.jpg",
+  "Salar de Uyuni": "4a/Salar_Uyuni_au01.jpg",
+  "Atacama Desert": "eb/Valle_de_la_Luna.jpg",
+  "Osorno (volcano)": "26/Volcán_Osorno_y_lago_Llanquihue_desde_el_sector_Los_Riscos_2.jpg",
+  "Obelisco de Buenos Aires": "6b/Panorama_Obelisco_de_Buenos_Aires_2019.jpg",
+  "Perito Moreno Glacier": "c8/Perito_Moreno_Glacier_2023.jpg",
+  "Fitz Roy": "4b/Monte_Fitz_Roy.jpg",
+  "Colosseum": "de/Colosseo_2020.jpg",
+  "Leaning Tower of Pisa": "4b/Italy_-_Pisa_-_Leaning_Tower.jpg",
+  "St. Peter's Basilica": "f5/Basilica_di_San_Pietro_in_Vaticano_September_2015-1a.jpg",
+  "Piazza San Marco": "17/Piazza_San_Marco_(Venice)_at_night-msu-2021-6449-.jpg",
+  "Amalfi Coast": "3d/Amalfi_Coast_(Italy,_October_2020)_-_75_(50558355441).jpg",
+  "Mount Etna": "39/Mt_Etna_and_Catania1.jpg",
+  "Sagrada Família": "23/Fachada_de_la_Sagrada_Familia_-_2026_-_a.jpg",
+  "Belém Tower": "65/Torre_Belém_April_2009-4a.jpg",
+  "Dom Luís I Bridge": "e8/Puente_Don_Luis_I,_Oporto,_Portugal,_2012-05-09,_DD_02.JPG",
+  "Santorini": "4a/Santorini_Oia.jpg",
+  "Acropolis of Athens": "2c/1029_Acropolis_of_Athens_in_Greece_at_night_Photo_by_Giles_Laurent.jpg",
+  "Matterhorn": "60/Matterhorn_from_Domhütte_-_2.jpg",
+  "Neuschwanstein Castle": "f8/Schloss_Neuschwanstein_2013.jpg",
+  "Brandenburg Gate": "a6/Brandenburger_Tor_abends.jpg",
+  "Canals of Amsterdam": "57/Imagen_de_los_canales_concéntricos_en_Ámsterdam.png",
+  "Charles Bridge": "22/Prague_07-2016_view_from_Lesser_Town_Tower_of_Charles_Bridge_img3.jpg",
+  "Mont-Saint-Michel": "78/Mont-Saint-Michel_vu_du_ciel.jpg",
+  "Stonehenge": "3c/Stonehenge2007_07_30.jpg",
+  "Edinburgh Castle": "bb/Edinburgh_Castle_from_Esplanade_20211019.jpg",
+  "Cliffs of Moher": "d1/Cliffs-Of-Moher-OBriens-From-South.JPG",
+  "Reine": "af/Reine,_Lofoten.jpg",
+  "Saint Basil's Cathedral": "18/Saint_Basil's_Cathedral_in_Moscow.jpg",
+  "Hagia Sophia": "4a/Hagia_Sophia_(228968325).jpeg",
   "Taj Mahal": "bd/Taj_Mahal,_Agra,_India_edit3.jpg",
   "Great Wall of China": "23/The_Great_Wall_of_China_at_Jinshanling-edit.jpg",
-  "Colosseum": "de/Colosseo_2020.jpg",
-  "Stonehenge": "3c/Stonehenge2007_07_30.jpg",
-  "Golden Gate Bridge": "bf/Golden_Gate_Bridge_as_seen_from_Battery_East.jpg",
+  "Forbidden City": "ef/The_Forbidden_City_-_View_from_Coal_Hill.jpg",
+  "Pudong": "64/Shanghai_skyline_from_the_bund.jpg",
+  "Victoria Harbour": "96/Hong_Kong_Skyline_viewed_from_Victoria_Peak.jpg",
+  "Zhangjiajie National Forest Park": "77/1_tianzishan_wulingyuan_zhangjiajie_2012.jpg",
+  "Li River": "c3/87318-Li-River.jpg",
+  "Fushimi Inari-taisha": "0e/Torii_path_with_lantern_at_Fushimi_Inari_Taisha_Shrine,_Kyoto,_Japan.jpg",
+  "N Seoul Tower": "03/Seoul_at_night.jpg",
+  "Marina Bay Sands": "c7/Marina_Bay_Sands_(I).jpg",
+  "Wat Arun": "2a/เจดีย์ประธานทรงปรางค์วัดอรุณ2.jpg",
+  "Angkor Wat": "41/Angkor_Wat.jpg",
+  "Hạ Long Bay": "79/Ha_Long_Bay_in_2019.jpg",
+  "Bali": "7f/Ulun_Danu_Beratan_Temple.jpg",
+  "Mount Bromo": "8e/Bromo-Semeru-Batok-Widodaren.jpg",
+  "K2": "c9/Chogori.jpg",
+  "Maldives": "83/Malé.jpg",
+  "Al-Khazneh": "ed/Al_khazneh.jpg",
+  "Old City of Jerusalem": "f6/2014-06_East_Jerusalem_090_(14936890061).jpg",
+  "Cappadocia": "59/Cappadocia_balloon_trip,_Ortahisar_Castle_(11893715185).jpg",
+  "Great Sphinx of Giza": "42/Sphinx_with_the_third_pyramid.jpg",
+  "Abu Simbel": "b5/Ramsis,_Aswan_Governorate,_Egypt_-_panoramio.jpg",
+  "Jemaa el-Fnaa": "79/Djemaa_el_Fna.jpg",
+  "Erg Chebbi": "84/Merzouga_Dunes_2011.jpg",
+  "Serengeti": "95/Serengeti_plains.jpg",
+  "Ngorongoro Conservation Area": "76/Ngorongoro-1001-2.jpg",
+  "Stone Town": "73/Zanzibar_sultan_palace.jpg",
+  "Victoria Falls": "da/Cataratas_Victoria,_Zambia-Zimbabue,_2018-07-27,_DD_04.jpg",
+  "Deadvlei": "c0/Dead_Vlei_4.jpg",
+  "Table Mountain": "dc/Table_Mountain_DanieVDM.jpg",
+  "Avenue of the Baobabs": "38/Adansonia_grandidieri_Pat_Hooper.jpg",
   "Sydney Opera House": "7c/Sydney_Opera_House_-_Dec_2008.jpg",
-  "Chichen Itza": "51/Chichen_Itza_3.jpg",
   "Uluru": "c2/Uluru,_helicopter_view,_cropped.jpg",
-  "Neuschwanstein Castle": "f8/Schloss_Neuschwanstein_2013.jpg",
-  "Mount Kilimanjaro": "e4/Kibo_summit_of_Mt_Kilimanjaro_001.JPG",
-  "Niagara Falls": "ff/Niagara_Falls_from_Skylon_Tower_2008.JPG",
-  "Victoria Falls": "2e/Victoria_Falls_from_the_air.jpg",
-  "Monument Valley": "5a/Monument_Valley_2.jpg",
-  "Grand Prismatic Spring": "89/Grand_Prismatic_Spring_2013.jpg"
+  "Whitehaven Beach": "8f/Whitehaven_Beach,_Whitsunday_Island,_Queensland.jpg",
+  "Milford Sound": "b6/Milford_Sound_(New_Zealand).JPG",
+  "Aoraki / Mount Cook": "bf/Aoraki_Mount_Cook.JPG",
+  "Bora Bora": "2c/Bora_Bora.jpg",
+  "Waikiki": "fd/City_of_Waikiki_view.jpg",
+  "Kīlauea": "40/Episode_4_of_Kilauea's_December_2024_eruption_2025-01-16.jpg",
+  "Ahu Tongariki": "41/Ahu-Tongariki-from-south-west-2013.jpg",
+  "Paradise Harbour": "75/Paradise_Harbour,_Antarctica_(6087257019).jpg",
+  "Longyearbyen": "06/Longyearbyen-spisshus-2022.jpg",
+  "Ilulissat Icefjord": "69/Ilulissat_Icefjord.jpg",
+  "Kármán line": "7e/ISS043-E-143486_-_View_of_Earth.jpg"
 };
 
 function preferred(title) {
@@ -188,20 +316,6 @@ function preferred(title) {
   return {pageimage, thumbnail:{source:
     `https://upload.wikimedia.org/wikipedia/commons/thumb/${hash[0]}/${hash}/${file}/500px-${file}`}};
 }
-
-// Pontos de vista específicos evitam que a foto de um detalhe represente o destino.
-const viewpoints = {
-  'Grand Canyon': 'Grand Canyon Mather Point',
-  'Sugarloaf Mountain': 'Sugarloaf Mountain Rio de Janeiro bay',
-  'Mount Everest': 'Mount Everest from Kala Patthar',
-  'Geirangerfjord': 'Geirangerfjord Flydalsjuvet',
-  'Mont Blanc': 'Mont Blanc Chamonix panorama',
-  'Mount Fuji': 'Mount Fuji Lake Kawaguchi',
-  'Manhattan': 'Manhattan skyline',
-  'Giza pyramid complex': 'Giza pyramids panorama',
-  'Yosemite Valley': 'Yosemite Tunnel View',
-  'Iguazu Falls': 'Iguazu Falls panorama'
-};
 
 export function scenicScore(photo, title = "", flexible = false) {
   const name = photo?.pageimage?.replaceAll('_',' ') || '';
@@ -220,95 +334,17 @@ export function scenicScore(photo, title = "", flexible = false) {
   return 4 - Math.abs(ratio-1.85) + (scene ? 3 : 0) + (subject ? 2 : 0);
 }
 
-// Pesquisa apenas miniaturas da área visível. A licença e o autor ficam na página do arquivo.
-async function scenicAlternatives(title) {
-  const query = new URLSearchParams({
-    action:'query', format:'json', formatversion:'2', origin:'*', generator:'search',
-    gsrnamespace:'6', gsrlimit:'8', gsrsearch:(viewpoints[title] || title) + ' filetype:bitmap',
-    prop:'imageinfo', iiprop:'url|size', iiurlwidth:'500'
-  });
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(),5000);
-  try {
-    const response = await fetch('https://commons.wikimedia.org/w/api.php?' + query, {signal:controller.signal});
-    if (!response.ok) return [];
-    const data = await response.json();
-    return (data.query?.pages || []).map(page => {
-      const info = page.imageinfo?.[0];
-      return {pageimage:page.title.replace(/^File:/,''), thumbnail:{
-        source:info?.thumburl, width:info?.width, height:info?.height
-      }};
-    }).filter(p => scenicScore(p)>=0).sort((a,b) => scenicScore(b,title)-scenicScore(a,title));
-  } finally { clearTimeout(timer); }
-}
-
-// Uma consulta por grupo visível. A Wikipédia pode redirecionar um título.
-async function thumbnails(group) {
-  const query = new URLSearchParams({
-    action:'query', format:'json', formatversion:'2', origin:'*', redirects:'1',
-    prop:'pageimages', piprop:'name|thumbnail', pilicense:'free', pithumbsize:'500',
-    pilimit:String(group.length), titles:group.map(item => item.title).join('|')
-  });
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const result = await fetch('https://en.wikipedia.org/w/api.php?' + query, {signal:controller.signal});
-    if (!result.ok) return;
-    const {query:q} = await result.json();
-    if (!q?.pages) return;
-    for (const item of group) {
-      let title = item.title;
-      for (const alias of [...(q.normalized || []), ...(q.redirects || [])]) {
-        if (alias.from === title) title = alias.to;
-      }
-      const page = q.pages.find(p => p.title === title);
-      if (scenicScore(page,title,true)>=0) item.photo = page;
-    }
-  } finally { clearTimeout(timer); }
-}
-
-// A API REST de resumos pode continuar disponível quando uma consulta
-// em lote falha ou atinge o limite da API de pesquisa.
-async function summaryPhoto(title) {
-  const article = encodeURIComponent(title.replaceAll(' ','_'));
-  const response = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+article,
-    {signal:AbortSignal.timeout(5000)});
-  if (!response.ok) return null;
-  const {thumbnail,originalimage,type} = await response.json();
-  if (type==='disambiguation' || !originalimage?.source) return null;
-  const pageimage = decodeURIComponent(originalimage.source.split('/').pop());
-  const photo = {pageimage,thumbnail};
-  return scenicScore(photo,title,true)>=0 ? photo : null;
-}
-
-// A imagem de capa da Wikipédia pode ser um mapa, montagem ou brasão.
-// A galeria do mesmo artigo oferece outras vistas sem trocar o destino.
-async function gallery(title) {
-  const params = new URLSearchParams({
-    action:'query',format:'json',formatversion:'2',origin:'*',redirects:'1',
-    titles:title,generator:'images',gimlimit:'40',prop:'imageinfo',iiprop:'size|url',iiurlwidth:'500'
-  });
-  const response = await fetch('https://en.wikipedia.org/w/api.php?' + params,
-    {signal:AbortSignal.timeout(6000)});
-  if (!response.ok) return [];
-  const pages = (await response.json()).query?.pages || [];
-  return pages.map(p => {
-    const info = p.imageinfo?.[0];
-    const photo = {pageimage:p.title.replace(/^File:/,''), thumbnail:{
-      source:info?.thumburl, width:info?.width, height:info?.height
-    }};
-    return {photo, score:scenicScore(photo,title,true)};
-  }).filter(p=>p.score>=0).sort((a,b)=>b.score-a.score).map(p=>p.photo);
-}
-
 // Cache separado por instalação, inclusive para a prévia. Cada entrada inclui
 // o nome do arquivo original, para preservar o crédito mesmo sem consultar a API.
+// (v2: as fotos guardadas na v1 podiam ser as erradas da busca automática; a v1 é apagada)
+const CACHE = 'atlas-places-v2';
 const cacheKey = title => new URL('./place-covers/'+encodeURIComponent(title),document.baseURI).href;
 async function savedPhoto(title) {
   try {
-    const response = await caches.match(cacheKey(title),{cacheName:'atlas-places-v1'});
+    const response = await caches.match(cacheKey(title),{cacheName:CACHE});
     if (!response) return null;
     const pageimage = decodeURIComponent(response.headers.get('X-Photo'));
+    if (preferred(title)?.pageimage !== pageimage) return null; // a foto escolhida mudou
     return {pageimage, thumbnail:{source:URL.createObjectURL(await response.blob())}};
   } catch { return null; }
 }
@@ -319,12 +355,13 @@ async function remember(title,photo) {
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) return;
     const data = await response.blob();
     if (data.size>512000) return;
-    const cache = await caches.open('atlas-places-v1');
+    const cache = await caches.open(CACHE);
     await cache.put(cacheKey(title),new Response(data,{headers:{'X-Photo':encodeURIComponent(photo.pageimage)}}));
   } catch { /* O navegador pode limitar a persistência. A foto já está visível. */ }
 }
 
 export function placePhotos(places) {
+  if ('caches' in window) caches.delete('atlas-places-v1').catch(() => {});
   const list = document.getElementById('menu-places');
   const credits = document.getElementById('credits');
   const pending = new Map();
@@ -389,24 +426,14 @@ export function placePhotos(places) {
       tried.add(url);
       return display(item,candidate);
     }
-    const cover = preferred(title);
-    if (cover) {
-      if (await attempt(cover)) return;
-      try { await thumbnails([item]); } catch { /* tentar as outras fontes */ }
-    }
-    const {photo} = item;
-    if (photo && !Object.hasOwn(viewpoints,title) && scenicScore(photo,title)>0 && await attempt(photo)) return;
-    if (!photo && await attempt(await summaryPhoto(title).catch(()=>null))) return;
-    const alternatives = await scenicAlternatives(title).catch(() => []);
-    for (const candidate of alternatives.slice(0,3)) if (await attempt(candidate)) return;
-    if (await attempt(photo)) return;
-    const images = await gallery(title).catch(() => []);
-    for (const candidate of images.slice(0,4)) if (await attempt(candidate)) return;
+    // só a foto escolhida para o destino; sem ela (ou sem internet), o quadro fica com o nome da região
+    if (await attempt(preferred(title))) return;
     failed.set(item.button,item);
     if (!item.retried) {
       item.retried=true;
       setTimeout(retry,15000);
     }
+    tried.clear();
   }
   async function flush() {
     if (busy || !pending.size) return;
@@ -427,10 +454,7 @@ export function placePhotos(places) {
       }
       missing.push(item);
     }));
-    const lookup = missing.filter(item => !Object.hasOwn(covers,item.title));
     missing.filter(item => Object.hasOwn(covers,item.title)).forEach(enqueue);
-    try { if (lookup.length) await thumbnails(lookup); } catch { /* consulta direta ao Commons */ }
-    lookup.forEach(enqueue);
     busy = false;
     if (pending.size) setTimeout(flush, 350);
   }
