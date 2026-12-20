@@ -3,7 +3,7 @@
 // trejeitos de quem está parado, cabeça acompanhando a câmera, desequilíbrio na beirada e voo subindo e mergulhando.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Hero, damp, blend, POSES, arcAim, flailPose, FIDGETS, headLook, wobble } from '../../src/hero.js';
+import { Hero, damp, blend, POSES, arcAim, flailPose, FIDGETS, headLook, wobble, armTwist } from '../../src/hero.js';
 import * as THREE from 'three';
 import { Player, DRIFT, DIVE_TRACK, spring } from '../../src/player.js';
 
@@ -288,4 +288,40 @@ test('mola do voo e da câmera: sem passar do ponto', () => {
   let x = 0, v = 0, peak = 0;
   for (let i = 0; i < 200; i++) { [x, v] = spring(x, v, 1, 7, 1 / 60); peak = Math.max(peak, x); }
   assert.ok(peak <= 1 + 1e-9 && x > 0.999);
+});
+
+const ang = (a, b) => { const x = unit(a), y = unit(b); return Math.acos(Math.min(1, x[0] * y[0] + x[1] * y[1] + x[2] * y[2])); };
+test('punho à frente no voo não fica invertido: o braço gira até a palma ficar para a frente do corpo (para o chão)', () => {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  // braço esquerdo erguido com a palma para fora e o polegar para baixo (o giro mais curto da pose de descanso)
+  const d = V(0.05, 1, 0.08).normalize(), a = armTwist(d, V(1, -0.05, 0), V());
+  assert.ok(Math.abs(a + Math.PI / 2) < 0.12, 'gira 90° para dentro: ' + a);
+  const p = V(1, -0.05, 0).applyAxisAngle(d, a); p.addScaledVector(d, -p.dot(d)).normalize();
+  assert.ok(p.z > 0.99, 'palma para a frente do corpo');
+  // o direito é o espelho
+  assert.ok(Math.abs(armTwist(V(-0.05, 1, 0.08).normalize(), V(-1, -0.05, 0), V()) - Math.PI / 2) < 0.12);
+  // palma já certa: não gira; palma exatamente ao contrário: limitado, sem trocar de lado
+  assert.ok(Math.abs(armTwist(d, V(0, 0, 1), V())) < 0.1);
+  assert.ok(Math.abs(armTwist(d, V(0.001, 0, -1), V())) <= 2.6);
+  // braço apontando para a frente do corpo: nada a corrigir
+  assert.equal(armTwist(V(0, 0, 1), V(1, 0, 0), V()), 0);
+});
+test('pairando: braços retos e presos ao corpo, indo para os lados o corpo inteiro inclina e os braços vão junto', () => {
+  assert.ok(ang(POSES.hover.LA, POSES.hover.LF) < 0.1 && ang(POSES.hover.RA, POSES.hover.RF) < 0.1, 'cotovelos retos');
+  const h = rig(), p0 = run(h, Hero.prototype.hoverPose, { vf: 0, vr: 0, vy: 0 }, 0.5);
+  for (const s of [{ vf: 0, vr: 11, vy: 0 }, { vf: 0, vr: -11, vy: 0 }, { vf: 11, vr: 0, vy: 0 }, { vf: 0, vr: 0, vy: -9 }]) {
+    const q = rig(), p = run(q, Hero.prototype.hoverPose, s, 2);
+    for (const k of ['LA', 'LF', 'RA', 'RF']) assert.ok(ang(p[k], p0[k]) < 0.02, k + ' não se mexe em relação ao corpo: ' + JSON.stringify(s));
+    if (s.vr) {
+      assert.ok(Math.abs(q.hoverLean) > 0.25 && Math.sign(q.hoverLean) === -Math.sign(s.vr), 'o corpo inteiro inclina para onde vai');
+      assert.ok(Math.abs(unit(p.LU)[0] - unit(p0.LU)[0]) < 0.1, 'as pernas só arrastam um pouco');
+    }
+  }
+});
+test('voo rápido na curva: o corpo inclina inteiro, braços parados e pernas quase sem abrir', () => {
+  const a = rig(), b = rig();
+  const p0 = run(a, Hero.prototype.flightPose, { speed: 300, turbo: 1 }, 2), p1 = run(b, Hero.prototype.flightPose, { speed: 300, turbo: 1, turn: 1.5 }, 2);
+  for (const k of ['LA', 'LF', 'RA', 'RF']) assert.ok(ang(p0[k], p1[k]) < 1e-6, k);
+  for (const k of ['LU', 'LL', 'RU', 'RL']) assert.ok(ang(p0[k], p1[k]) < 0.06, k + ' abre pouco');
+  assert.ok(ang(p0.HD, p1.HD) > 0.2, 'a cabeça olha para dentro da curva');
 });

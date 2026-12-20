@@ -30,9 +30,9 @@ export const POSES = {
   // voo de super-herói: um braço à frente (punho fechado), o outro junto ao corpo
   hero: { SP: [0, 1, -0.05], HD: [0, 0.66, -0.75], RA: [-0.1, 1, 0.12], RF: [-0.04, 1, 0.1], LA: [0.22, -0.96, -0.1], LF: [0.16, -0.98, -0.04], LU: [0.07, -1, -0.02], LL: [0.07, -1, -0.05], RU: [-0.05, -1, 0.06], RL: [-0.04, -0.94, -0.33] },
   glide: mirror({ SP: [0, 1, -0.1], HD: [0, 0.68, -0.73], LA: [0.86, -0.5, -0.05], LF: [0.9, -0.42, -0.02], LU: [0.33, -0.94, -0.03], LL: [0.3, -0.95, -0.08] }),
-  // pairando como os heróis de Invencível: em pé, peito aberto e queixo erguido, braços soltos ao lado do corpo com os
+  // pairando como os heróis de Invencível: em pé, peito aberto e queixo erguido, braços retos ao lado do corpo com os
   // punhos fechados, pernas penduradas com os joelhos um pouco dobrados (a direita um pouco atrás da esquerda)
-  hover: { SP: [0, 1, -0.05], HD: [0, 1, -0.08], LA: [0.2, -0.97, -0.02], LF: [0.14, -0.95, 0.24], RA: [-0.2, -0.97, -0.02], RF: [-0.14, -0.95, 0.24],
+  hover: { SP: [0, 1, -0.05], HD: [0, 1, -0.08], LA: [0.2, -0.97, -0.02], LF: [0.18, -0.98, 0.03], RA: [-0.2, -0.97, -0.02], RF: [-0.18, -0.98, 0.03],
     LU: [0.07, -1, 0.07], LL: [0.05, -0.95, -0.28], RU: [-0.05, -1, -0.06], RL: [-0.04, -0.92, -0.38] },
   // parado no ar por uns segundos: cruza os braços (o antebraço esquerdo por cima)
   cross: { SP: [0, 1, -0.07], HD: [0, 1, -0.13], LA: [0.05, -0.8, 0.6], LF: [-0.9, 0.36, 0.24], RA: [-0.02, -0.86, 0.5], RF: [0.93, 0.18, 0.3] },
@@ -89,6 +89,16 @@ export const arcAim = (c, t, out) => {
   out.set(t.x - d * c.x, t.y - d * c.y, t.z - d * c.z);
   if (out.lengthSq() < 1e-4) out.set(c.z, 0, -c.x).lengthSq() > 1e-4 || out.set(0, c.z, -c.y); // oposto exato: por um lado
   return out.normalize();
+};
+// quanto girar o braço em volta da própria direção d (espaço do corpo) para a palma p ir para a frente do corpo (+Z);
+// tudo perpendicular a d. Limitado a 150° para não trocar de lado quando a palma está exatamente ao contrário
+export const armTwist = (d, p, tmp) => {
+  p.addScaledVector(d, -p.dot(d));
+  tmp.set(-d.z * d.x, -d.z * d.y, 1 - d.z * d.z); // +Z sem a parte na direção do braço
+  if (p.lengthSq() < 1e-8 || tmp.lengthSq() < 1e-8) return 0;
+  p.normalize(); tmp.normalize();
+  const a = Math.atan2(d.x * (p.y * tmp.z - p.z * tmp.y) + d.y * (p.z * tmp.x - p.x * tmp.z) + d.z * (p.x * tmp.y - p.y * tmp.x), p.dot(tmp));
+  return clamp(a, -2.6, 2.6);
 };
 export const PACK = 1.3; // tamanho da mochila-jato em relação ao modelo original
 const TAKE = 0.8, BURST = 0.7, HIT = 0.55; // duração (s): decolagem, arrancada do turbo, trombada
@@ -218,6 +228,7 @@ export class Hero {
     this.handL = new THREE.Vector3(); this.handR = new THREE.Vector3();
     this.colors = { suit: '#1c3f9e', acc: '#ff6a1a', wing: '#eeeeee' };
     this.q1 = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.mq = new THREE.Quaternion(); this.v1 = new THREE.Vector3(); this.v2 = new THREE.Vector3();
+    this.q4 = new THREE.Quaternion(); this.q5 = new THREE.Quaternion(); this.v4 = new THREE.Vector3(); this.v5 = new THREE.Vector3(); this.tw = {}; // torção do braço
     this.cache = {}; this.C = null; this.onSwap = null;
     // membranas do wingsuit (compartilhadas pelos personagens)
     this.wingGeo = new THREE.BufferGeometry();
@@ -294,12 +305,15 @@ export class Hero {
     // c = onde ficou a junta na malha, no espaço do osso; o giro é feito em volta dela
     const skins = []; model.traverse((o) => { if (o.isSkinnedMesh) skins.push(o); });
     const shaped = !!base && kind === 'f';
-    const fingers = [];
+    const fingers = [], twist = {};
     for (const [S, side] of [['Left', 1], ['Right', -1]]) {
       const H = bones[S + 'Hand'], I = bones[S + 'HandIndex1'], M = bones[S + 'HandMiddle1'], P = bones[S + 'HandPinky1'];
       if (!H || !I || !M || !P) continue;
       const f = wp(M).sub(wp(H)).normalize(), l = wp(I).sub(wp(P)).normalize();
       const palm = new THREE.Vector3().crossVectors(f, l).multiplyScalar(side).normalize();
+      // a palma no espaço do braço e do antebraço (com a mão na pose de descanso ela gira junto com eles)
+      for (const [key, bn] of [[S[0] + 'A', S + 'Arm'], [S[0] + 'F', S + 'ForeArm']]) if (bones[bn])
+        twist[key] = { palm: palm.clone().applyQuaternion(bones[bn].getWorldQuaternion(new THREE.Quaternion()).invert()), k: key[1] === 'A' ? 0.5 : 1 };
       for (const F of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) for (const n of [1, 2, 3]) {
         const bn = bones[S + 'Hand' + F + n], tip = bones[S + 'Hand' + F + (n + 1)];
         if (!bn || !tip) continue;
@@ -374,7 +388,7 @@ export class Hero {
     const contact = [['LeftToeBase', 0], ['RightToeBase', 0], ['LeftFoot', 0.07], ['RightFoot', 0.07], ['LeftLeg', 0.06], ['RightLeg', 0.06], ['Hips', 0.1], ['Spine2', 0.12],
       ['Head', 0.1], ['HeadTop_End', 0.03], ['LeftHand', 0.04], ['RightHand', 0.04], ['LeftForeArm', 0.05], ['RightForeArm', 0.05], ['LeftArm', 0.07], ['RightArm', 0.07]]
       .filter(([n]) => bones[n]).map(([n, r]) => ({ bone: bones[n], r }));
-    return { kind, body, model, bones, mats, rest, neutral, mixer, act, flames, accMat, fingers, contact };
+    return { kind, body, model, bones, mats, rest, neutral, mixer, act, flames, accMat, fingers, contact, twist };
   }
   setColors(suit, acc, wing) {
     this.colors = { suit, acc, wing };
@@ -548,8 +562,9 @@ export class Hero {
       this.inr.set(-Math.tanh(this.accB.x / 25) * io, -Math.tanh(this.accB.y / 25) * io, -Math.tanh(this.accB.z / 25) * io);
       if ((pose && !pose.partial) || (!pose && this.w > 0.003)) for (const N of C.neutral) N.bone.quaternion.slerp(N.q, this.w);
       const om = pose?.om ?? (pose && pose.fast ? 26 : 13);
-      // voando para a frente os braços ficam retos e parados (sem oscilar, tremer nem balançar nas curvas)
-      const armsStill = s.mode === 'fly' && !s.hover && !s.descend;
+      // voando (para a frente ou pairando) os braços ficam retos e presos ao corpo: sem oscilar, tremer nem ficar para
+      // trás nas curvas e ao ir para os lados (vão junto com o corpo)
+      const armsStill = s.mode === 'fly' && !s.descend;
       for (const key of ORDER) {
         let target = pose && pose[key], wt = this.w;
         if (waving && (key === 'RA' || key === 'RF')) { target = key === 'RA' ? POSES.wave.RA : [-0.3 + Math.sin(this.t * 9) * 0.38, 0.9, 0.12]; wt = Math.max(wt, Math.min(1, this.waveT * 3, (2.4 - this.waveT) * 4)); }
@@ -558,7 +573,7 @@ export class Hero {
         // (numa pose parcial, como um trejeito, só os membros que ela mexe)
         const hold = !target && !pose && wt >= 0.003 && this.live[key];
         if (target) this.live[key] = true; else if (pose) this.live[key] = false;
-        if ((!target && !hold) || wt < 0.003) continue;
+        if ((!target && !hold) || wt < 0.003) { if (this.tw[key]) this.tw[key][0] = this.tw[key][1] = 0; continue; }
         const c = this.cur[key], vel = this.vel[key], R = C.rest[key];
         R.bone.parent.getWorldQuaternion(this.q1);
         if (hold) vel.set(0, 0, 0);
@@ -571,9 +586,21 @@ export class Hero {
           if (io && !still) this.v1.addScaledVector(this.inr, INR[key]);
           dampV(c, vel, arcAim(c, this.v1.normalize(), this.v3), om, dt); c.normalize();
         }
-        this.q1.invert();
+        this.q4.copy(this.q1); this.q1.invert();
         this.v2.copy(c).applyQuaternion(this.mq).applyQuaternion(this.q1);
         this.q2.setFromUnitVectors(R.dir, this.v2).multiply(R.q);
+        // braço erguido (punho à frente no voo, decolagem, aceno, queda livre): o giro mais curto a partir da pose de
+        // descanso deixava a palma virada para fora e o polegar para baixo (punho invertido). Gira o braço em volta do
+        // próprio eixo até a palma ficar para a frente do corpo (no voo deitado, para o chão: os nós dos dedos para
+        // cima, como o Super-Homem); metade no ombro, o resto no antebraço
+        // (com mola: o braço que sobe rápido, como na decolagem, gira a mão aos poucos, sem virar de uma vez)
+        const T = C.twist && C.twist[key];
+        if (T) {
+          const tf = smooth(0.45, 0.85, c.y) * T.k, tw = this.tw[key] ||= [0, 0];
+          const goal = tf > 1e-3 ? armTwist(c, this.v4.copy(T.palm).applyQuaternion(this.q2).applyQuaternion(this.q4).applyQuaternion(this.q5.copy(this.mq).invert()), this.v5) * tf : 0;
+          [tw[0], tw[1]] = damp(tw[0], tw[1], goal, 12, dt);
+          if (Math.abs(tw[0]) > 1e-4) this.q2.premultiply(this.q5.setFromAxisAngle(this.v2.normalize(), tw[0]));
+        }
         R.bone.quaternion.slerp(this.q2, wt);
       }
     }
@@ -663,18 +690,17 @@ export class Hero {
     const calm = clamp(1 - mv / 4, 0, 1), ph = t * 2.5;
     this.bob = lerp(this.bob, Math.sin(ph) * 0.045 * calm, K(8));
     const lag = Math.cos(ph) * calm * 0.07, br = Math.sin(t * 1.7) * 0.015;
-    const lf = this.leanF, lr = this.leanR, up = this.rise, dn = Math.max(-up, 0), cr = ease(clamp(this.cross, 0, 1));
+    const lf = this.leanF, lr = this.leanR, up = this.rise, cr = ease(clamp(this.cross, 0, 1));
     const p = blend(POSES.hover, POSES.cross, cr);
     nudge(p, 'SP', 0, 0, br);
     nudge(p, 'HD', -0.12 * lr, 0, -0.25 * Math.max(lf, 0));
     nudge(p, 'LL', 0, 0, -lag); nudge(p, 'RL', 0, 0, -lag * 1.2);
-    for (const key of ['LU', 'RU']) nudge(p, key, 0.22 * lr, 0, -0.34 * lf);
-    for (const key of ['LL', 'RL']) nudge(p, key, 0.22 * lr, 0, -0.28 * lf + 0.22 * up);
-    const free = 1 - cr; // de braços cruzados, os braços ficam onde estão
-    nudge(p, 'LA', 0.28 * dn * free, 0.12 * dn * free, -0.22 * lf * free); nudge(p, 'RA', -0.28 * dn * free, 0.12 * dn * free, -0.22 * lf * free);
-    nudge(p, 'LF', 0.2 * dn * free, 0.1 * dn * free, 0); nudge(p, 'RF', -0.2 * dn * free, 0.1 * dn * free, 0);
+    // indo para os lados o corpo inteiro inclina para onde vai, como uma peça só: os braços vão junto (retos, presos
+    // ao corpo) e as pernas só arrastam um pouco
+    for (const key of ['LU', 'RU']) nudge(p, key, 0.07 * lr, 0, -0.34 * lf);
+    for (const key of ['LL', 'RL']) nudge(p, key, 0.07 * lr, 0, -0.28 * lf + 0.22 * up);
     this.hoverProne = 0.03 + (lf > 0 ? 0.36 : 0.2) * lf;
-    this.hoverLean = -0.12 * lr;
+    this.hoverLean = -0.3 * lr;
     return p;
   }
   // Voo rápido: cruzeiro, voo de super-herói (um braço à frente) ou turbo máximo (os dois braços). Freando, o corpo se
@@ -694,8 +720,10 @@ export class Hero {
     this.brakeMix = lerp(this.brakeMix, clamp(s.brake || 0, 0, 1) * clamp((s.speed - 10) / 25, 0, 1), K(5));
     this.bank = lerp(this.bank, clamp((s.turn || 0) * 0.7, -1, 1), K(4));
     const out = blend(base, POSES.flare, ease(this.brakeMix)), b = this.bank * (1 - this.brakeMix);
+    // na curva o corpo inclina inteiro (a rolagem vem do jogador); só a cabeça olha para dentro da curva e as pernas
+    // abrem só um pouco, para o corpo não entortar e os braços seguirem retos com ele
     nudge(out, 'HD', -0.32 * b, 0, 0);
-    for (const key of ['LU', 'LL', 'RU', 'RL']) nudge(out, key, 0.14 * b, 0, 0);
+    for (const key of ['LU', 'LL', 'RU', 'RL']) nudge(out, key, 0.04 * b, 0, 0);
     let e = 0;
     if (this.burstT > 0) {
       e = Math.sin(Math.PI * (1 - this.burstT / BURST)) ** 2;
