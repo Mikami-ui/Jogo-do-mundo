@@ -104,6 +104,13 @@ export const PACK = 1.3; // tamanho da mochila-jato em relação ao modelo origi
 const TAKE = 0.8, BURST = 0.7, HIT = 0.55; // duração (s): decolagem, arrancada do turbo, trombada
 // punho fechado: quanto cada falange dobra (rad); o polegar dobra menos e por cima dos dedos
 const CURL = { 1: 1.15, 2: 1.4, 3: 0.95 }, THUMB = { 1: 0.25, 2: 0.55, 3: 0.5 };
+// polegar do punho fechado: no fim deita por cima do indicador e do médio, em vez de ficar espetado para fora da palma.
+// [ω do polegar 1 no referencial da mão (dedo, palma, lado do indicador; espelhado entre as mãos), dobra do 2, do 3],
+// ajustado sobre a pose dos dedos da animação de cada mão e sobre a malha (na esquerda a última falange do polegar é
+// presa ao osso 2, então só o 1 e o 2 a movem). Até uns 70% fechado ele segue o caminho de antes (para fora),
+// que não cruza o indicador enquanto este dobra; daí para cima vai para a posição deitada
+const THUMB_WRAP = { Right: [-1.18, -1.07, -0.64, 0.85, 0.89], Left: [-0.69, -0.85, -1.07, 1.44, 0] };
+export const thumbWrap = (k) => smooth(0.7, 1, k);
 const ROLL_LAND = 0.7, SKID = 0.45; // duração (s): rolamento ao pousar correndo, derrapagem ao frear a corrida
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // entra e sai devagar (trejeitos)
@@ -311,6 +318,7 @@ export class Hero {
       if (!H || !I || !M || !P) continue;
       const f = wp(M).sub(wp(H)).normalize(), l = wp(I).sub(wp(P)).normalize();
       const palm = new THREE.Vector3().crossVectors(f, l).multiplyScalar(side).normalize();
+      const lat = new THREE.Vector3().crossVectors(palm, f).multiplyScalar(side), w = THUMB_WRAP[S];
       // a palma no espaço do braço e do antebraço (com a mão na pose de descanso ela gira junto com eles)
       for (const [key, bn] of [[S[0] + 'A', S + 'Arm'], [S[0] + 'F', S + 'ForeArm']]) if (bones[bn])
         twist[key] = { palm: palm.clone().applyQuaternion(bones[bn].getWorldQuaternion(new THREE.Quaternion()).invert()), k: key[1] === 'A' ? 0.5 : 1 };
@@ -319,18 +327,27 @@ export class Hero {
         if (!bn || !tip) continue;
         const ax = new THREE.Vector3().crossVectors(wp(tip).sub(wp(bn)).normalize(), palm);
         if (ax.lengthSq() < 1e-6) continue;
-        ax.normalize().applyQuaternion(bn.getWorldQuaternion(new THREE.Quaternion()).invert());
+        const toBone = bn.getWorldQuaternion(new THREE.Quaternion()).invert();
+        ax.normalize().applyQuaternion(toBone);
         const fg = { bone: bn, axis: ax, ang: (F === 'Thumb' ? THUMB : CURL)[n] };
+        if (F === 'Thumb') { // giro final do polegar deitado (no espaço do osso)
+          const wa = f.clone().multiplyScalar(w[0]).addScaledVector(palm, w[1]).addScaledVector(lat, w[2]).multiplyScalar(-side);
+          const wl = wa.length();
+          fg.wrap = n === 1 ? new THREE.Quaternion().setFromAxisAngle(wa.normalize().applyQuaternion(toBone), wl) : new THREE.Quaternion().setFromAxisAngle(ax, w[n + 1]);
+        }
         const sm = shaped && skins.find((o) => o.skeleton.bones.includes(bn));
         if (sm) {
           const inv = sm.skeleton.boneInverses[sm.skeleton.bones.indexOf(bn)];
           // (bindMatrixInverse acompanha a malha a cada quadro; aqui vale a matriz do momento da amarração)
           const j = new THREE.Vector3().setFromMatrixPosition(inv.clone().invert()).applyMatrix4(sm.bindMatrix.clone().invert());
           const c = new THREE.Vector3(...femaleShape(j.x, j.y, j.z)).applyMatrix4(sm.bindMatrix).applyMatrix4(inv);
-          if (c.lengthSq() > 1e-12) Object.assign(fg, { c, d: new THREE.Vector3(), p0: null });
+          if (c.lengthSq() > 1e-12) fg.c = c;
         } else if (shaped && n > 1 && fingers.at(-1)?.c) { // falange fora da pele (sem matriz própria): a do pai, deslocada
-          Object.assign(fg, { c: fingers.at(-1).c.clone().sub(bn.position), d: new THREE.Vector3(), p0: null });
+          fg.c = fingers.at(-1).c.clone().sub(bn.position);
         }
+        // k = a mesma junta no espaço do pai, onde a falange de trás da malha a deixa. Qualquer giro do dedo (o da
+        // animação e o do punho) tem de manter a junta ali: posição do osso = k − Q·c
+        if (fg.c) fg.k = fg.c.clone().applyQuaternion(bn.quaternion).add(bn.position);
         fingers.push(fg);
       }
     }
@@ -388,7 +405,7 @@ export class Hero {
     const contact = [['LeftToeBase', 0], ['RightToeBase', 0], ['LeftFoot', 0.07], ['RightFoot', 0.07], ['LeftLeg', 0.06], ['RightLeg', 0.06], ['Hips', 0.1], ['Spine2', 0.12],
       ['Head', 0.1], ['HeadTop_End', 0.03], ['LeftHand', 0.04], ['RightHand', 0.04], ['LeftForeArm', 0.05], ['RightForeArm', 0.05], ['LeftArm', 0.07], ['RightArm', 0.07]]
       .filter(([n]) => bones[n]).map(([n, r]) => ({ bone: bones[n], r }));
-    return { kind, body, model, bones, mats, rest, neutral, mixer, act, flames, accMat, fingers, contact, twist };
+    return { kind, body, model, bones, mats, rest, neutral, mixer, act, flames, accMat, fingers, contact, twist, pivots: fingers.some((F) => F.k) };
   }
   setColors(suit, acc, wing) {
     this.colors = { suit, acc, wing };
@@ -608,15 +625,16 @@ export class Hero {
     // e ao acenar. Por cima da animação dos dedos (que o misturador refaz a cada quadro, então não acumula)
     [this.fist, this.fistV] = damp(this.fist, this.fistV || 0, waving ? 0 : fist, 14, dt);
     const closing = this.fist > 0.01;
-    if (C.fingers && (closing || C.fistOn)) {
+    // No traje feminino o giro é sempre em volta da junta da malha, também com a mão aberta (a animação dobra os dedos)
+    if (C.fingers && (closing || C.fistOn || C.pivots)) {
+      const wrap = thumbWrap(this.fist);
       for (const F of C.fingers) {
-        this.q1.setFromAxisAngle(F.axis, closing ? F.ang * this.fist : 0);
-        if (F.c) { // giro em volta da junta da malha: desloca o osso de (c − R·c), no espaço do pai
-          if (F.p0 && F.bone.position.equals(F.p0)) F.bone.position.sub(F.d); // o misturador não reescreveu a posição
-          F.d.copy(F.c).sub(this.v1.copy(F.c).applyQuaternion(this.q1)).applyQuaternion(F.bone.quaternion);
-          F.bone.position.add(F.d); (F.p0 ||= new THREE.Vector3()).copy(F.bone.position);
+        if (closing) {
+          this.q1.setFromAxisAngle(F.axis, F.ang * this.fist);
+          if (F.wrap && wrap > 0) this.q1.slerp(F.wrap, wrap);
+          F.bone.quaternion.multiply(this.q1);
         }
-        F.bone.quaternion.multiply(this.q1);
+        if (F.k) F.bone.position.copy(F.k).sub(this.v1.copy(F.c).applyQuaternion(F.bone.quaternion));
       }
       C.fistOn = closing;
     }
